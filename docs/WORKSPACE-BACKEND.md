@@ -1,0 +1,135 @@
+# Shared workspace backend
+
+Implemented 2026-10-29. Authenticated dashboard, task views, calendar, planned daily reports, team, preferences, and administration now use the shared PostgreSQL APIs. Public `/preview` remains browser-local and isolated. No demo records are imported into PostgreSQL, and missing configuration/schema never silently loads sample company records.
+
+## Development setup
+
+Use a dedicated development Supabase database in local `DATABASE_URL`, preferably the IPv4-compatible session pooler on port 5432. Set `DATABASE_SSL_CA_FILE=supabase/prod-ca-2021.crt` for verified TLS, or supply PEM text through `DATABASE_SSL_CA`. Better Auth's tables must exist before the application migration because memberships reference auth user IDs. See the README for setup and deployment variables.
+
+```powershell
+pnpm auth:check
+pnpm auth:migrate
+pnpm workspace:check
+pnpm workspace:migrate
+```
+
+`workspace:check` reports pending SQL without creating tables. `workspace:migrate` applies the versioned files under `db/migrations/`, records checksums in `tm_migration`, and uses a transaction/advisory lock. Repeating it does not reapply a file. Never edit an applied migration; add another numbered SQL file. SQL line endings are normalized before checksumming for Windows/Linux consistency. Migrations are not run automatically during startup or builds.
+
+An initial workspace needs a real auth user, but no account/email is required to develop or run automated tests. When an administrator has registered, set these server-only variables locally:
+
+```dotenv
+WORKSPACE_ID=coliconstruct
+WORKSPACE_ADMIN_USER_ID=existing-better-auth-user-id
+```
+
+Then run `pnpm workspace:init`. This trusted CLI creates the empty workspace and its initial Admin membership. It does not create auth accounts, sample projects, or tasks. Repeating it preserves an existing membership's role and active state. The CLI can deliberately add another existing user as an admin; restrict shell/database access accordingly.
+
+Both private pages and APIs require active **database membership**. `ADMIN_USER_IDS` no longer grants access. Users who sign up without membership see an access-pending screen. The admin UI can add a registered account by exact email, then update its database role and active state. Profile names/emails are read-only here; invitations and account creation are separate features.
+
+Alternatively, after migrations, `pnpm auth:seed-admin` creates an auth account and initializes its database membership. Existing roles/active state are preserved, rather than reset by rerunning a seed. Never put seed passwords into deployed environment variables.
+
+## Data and authorization
+
+Tables: `tm_workspace`, `tm_membership`, `tm_project`, `tm_task`, `tm_activity`, `tm_audit`, plus migration ledger `tm_migration`. Better Auth owns its existing auth/session tables.
+
+Migration `002_server_only_access.sql` enables RLS without browser policies on these tables and Better Auth's tables. Supabase's browser roles cannot access their rows directly. The trusted server database role must own the tables or have `BYPASSRLS`; server APIs enforce Better Auth sessions and workspace roles. Supabase Auth accounts and JWTs do not replace Better Auth accounts or grant workspace membership.
+
+- The server chooses `WORKSPACE_ID` (default `coliconstruct`). A request cannot select another workspace or supply its own actor/role.
+- An authenticated account without active membership receives 403. Public signup never creates a membership automatically.
+- Admins manage workspace settings and memberships. Admins and Managers manage all projects/tasks **within this configured workspace**. Project-specific manager scopes are not implemented yet.
+- Members read their currently assigned tasks/activity and update those tasks' status only. They may read workspace settings, projects, and a minimal team directory (names, IDs, active state, roles). Full membership/email details and exact-email account lookup are Admin-only.
+- Client labels and browser-local demo roles do not grant permissions. The shared UI derives capabilities from the database viewer role returned by the API.
+- Membership/project/settings changes write audit records. Task changes and their before/after activity event commit together or roll back together.
+- Task completion sets `completed_at`; reopening clears the current timestamp while retaining prior completion events.
+- Membership deactivation preserves task references, blocks future workspace access, and revokes all of that user's Better Auth sessions (including sessions used for other workspaces).
+- The last active admin cannot be demoted/deactivated. Workspace-level transaction locks serialize writes and membership checks so eligibility/last-admin checks cannot race. This favors correctness for the initial small company; review locking granularity when scaling.
+- Projects can be renamed/archived/restored without changing task references. New assignments require active members and projects; old references survive deactivation/archiving.
+- There is no hard-delete API. Activity is read-only through the API. Database-owner access is privileged and is not constrained by application permissions.
+
+## HTTP contract
+
+Base: `/api/workspace`. All requests require a valid Better Auth session cookie. Responses use `Cache-Control: private, no-store`. Mutations also require `Content-Type: application/json` and an `Origin` exactly matching `BETTER_AUTH_URL`'s origin. Maximum request body is 64 KiB.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/workspace` | Workspace settings |
+| PATCH | `/api/workspace` | Admin updates name/description/timezone/week start |
+| GET | `/api/workspace/members` | Admin lists registered memberships |
+| GET | `/api/workspace/directory` | Members see minimal directory profiles without email addresses |
+| POST | `/api/workspace/member-lookup` | Admin looks up one registered account by exact email |
+| PUT | `/api/workspace/members/:authUserId` | Admin adds an existing registered account or updates its membership |
+| PATCH | `/api/workspace/members/:authUserId` | Same membership operation; requires version when updating |
+| GET | `/api/workspace/projects` | List projects |
+| POST | `/api/workspace/projects` | Admin/Manager creates a project |
+| PATCH | `/api/workspace/projects/:id` | Edit, rename, archive/restore |
+| GET | `/api/workspace/tasks` | Tasks visible to the current member |
+| POST | `/api/workspace/tasks` | Admin/Manager creates a task |
+| PATCH | `/api/workspace/tasks/:id` | Authorized edit/status change/archive/restore |
+| GET | `/api/workspace/activity` | Activity for currently visible tasks |
+| GET | `/api/workspace/report` | Historical daily activity filtered by date/actor/project, with full-result summaries |
+| GET | `/api/workspace/history` | Read-only task history; current task owners or their own past contributions |
+
+Collection reads accept `?limit=50&cursor=...`, with a maximum limit of 100. They return `{ items, nextCursor }`. Follow `nextCursor` to retrieve subsequent pages; no silent full-list truncation. Task/project IDs are server-generated UUIDs. Responses currently expose database column names in snake_case; mutation JSON uses the fields below.
+
+Allowed mutation fields:
+
+- Workspace: `name`, `description`, `timezone`, `weekStartsOn`, `version`.
+- Membership: `role` (`Admin`, `Manager`, `Member`), `active`, `version`.
+- Project: `name`, `description`, `archived`, `version`.
+- Task: `title`, `description`, `projectId`, `assigneeId`, `status`, `priority`, `dueDate`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
+
+Existing records require the last read `version`. Successful updates increment it. Stale saves return 409; reload before retrying instead of overwriting other users' work. Members can submit only `status` and `version` for their assigned task.
+
+Dates are `YYYY-MM-DD`. Scheduled instants require an explicit offset or `Z`. Provide both scheduled start/end with end after start, or an all-day date; do not mix them. Due dates are independent. Use `null` to clear a schedule/assignee/due date; switch both schedule endpoints to null when changing to all-day.
+
+Example project creation:
+
+```json
+{ "name": "Site works", "description": "Inspections and site coordination" }
+```
+
+Example task creation (substitute IDs returned by the APIs):
+
+```json
+{
+  "title": "Review structural drawings",
+  "projectId": "project-uuid-from-api",
+  "assigneeId": "registered-auth-user-id",
+  "status": "To do",
+  "priority": "High",
+  "dueDate": "2026-11-03",
+  "allDayDate": "2026-11-02"
+}
+```
+
+Example Member progress update:
+
+```json
+{ "version": 1, "status": "In progress" }
+```
+
+Errors: 400 invalid fields/references, 401 no valid session, 403 missing membership/role or invalid origin, 404 inaccessible/missing record, 409 duplicate/stale/last-admin conflict, 413 oversized body, 415 wrong content type, 503 incomplete configuration/schema. Internal errors return a generic 500 without database details or credentials.
+
+## Verification
+
+Run `pnpm test:workspace`. Tests use [PGlite's ephemeral PostgreSQL engine](https://pglite.dev/docs/api); no `.env` file, hosted database, or production user account is used. The test adapter serializes a single embedded connection. Client tests also verify timezone handling, preservation of scheduled intervals, and loading beyond 100 records. Tests do not simulate independent PostgreSQL connections contending for locks; include a multi-connection Neon development smoke before company rollout.
+
+Covered: migration preview/checksums/reapply, empty/idempotent bootstrap, membership/role enforcement, cross-workspace IDs, task versions, completion/reopen events, forced activity-insert rollback, duplicate project names, archival/reference preservation, invalid schedules, pagination, deactivation/session revocation, last-admin protection.
+
+For full-stack verification, run `pnpm build` then `pnpm test:workspace-ui`. It uses PGlite's local socket, the real `pg` driver, Better Auth migrations and sessions, an isolated production-mode Next.js server, and separate Edge browser contexts. Test-only accounts/data are created in ephemeral memory and removed on teardown. `DATABASE_POOL_MAX=1` is used for the single-connection embedded engine; normal deployments default to 5 connections. It verifies actual browser login, pending membership, member addition, project/task/settings saves, two-user progress, draft preservation on 409, directory privacy, project renaming, mobile containment, and deactivation/session revocation.
+
+## Connected UI behavior and remaining work
+
+- The provider loads all cursor pages and maps actual auth/project/task IDs. It does not write authenticated data to browser storage. Empty databases display empty states; create a project before adding tasks.
+- Saves wait for server confirmation. Loading/retry states and refresh-on-focus/manual Refresh data are available. A 409 keeps the draft open and offers explicit discard/reload; other save errors remain visible in the editor. Committed creations are not retried automatically if the follow-up read fails.
+- Existing scheduled instants survive metadata-only edits. The editor supports optional due date, all-day tasks, timed start/end, and an end date for work crossing midnight. Times are interpreted in the workspace timezone. Clearing the date creates an unscheduled task.
+- Calendar → report navigation opens the selected day's planned tasks. Daily activity/history now use recorded snapshots, actor attribution, local-day bounds, and date/user/project/view URL filters. See [DAILY-REPORTS.md](DAILY-REPORTS.md) for counting and permission rules.
+
+Remaining work:
+
+1. Add invitation delivery/acceptance, account verification/recovery, and project-specific Manager scope if needed.
+2. Add optional narrative work updates, report export/printing, and further search/filter persistence.
+3. Add task archive/restore controls to the screens (the API already supports them) and day/week calendar views. The task-history panel is implemented.
+4. Apply reviewed migrations and initialize membership in the chosen hosted environment, then run hosted authenticated smoke checks with independent connections, expired sessions, and two devices. None of these production changes run automatically from tests/builds.
+
+The runtime build flagged vulnerabilities in Next.js 16.4.0. Next.js and its ESLint configuration were patched to 16.4.1, the advisory's patched release: [Next.js advisory](https://github.com/advisories/GHSA-2464-fhr4-w9xw). Recheck dependency audit as part of release validation.

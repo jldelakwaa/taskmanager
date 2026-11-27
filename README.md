@@ -2,6 +2,10 @@
 
 Next.js application with a Coliconstruct task workspace, Better Auth, email/password authentication, optional Google sign-in, and PostgreSQL sessions.
 
+See [ROADMAP.md](ROADMAP.md) for the reviewed implementation status, next build phases, proposed data model, and application flow.
+
+The connected workspace is documented in [docs/WORKSPACE-BACKEND.md](docs/WORKSPACE-BACKEND.md): versioned migrations, database memberships, projects/tasks, authorization, version conflicts, and activity/audit history. Authenticated screens now load/save through these APIs; only the public preview and unconfigured local development mode use sample data. `pnpm test:workspace` runs isolated PostgreSQL and client tests without requiring account setup.
+
 ## Public home page and workspace preview
 
 Run `pnpm dev` and open http://localhost:3000. The public product page introduces the task manager with the company logo, white and blue theme, interactive product views, feature explanations, workflow, FAQs, and links to the preview and team sign-in. It works before database setup. Public account access and launch details are presented as upcoming; there are no fabricated customer claims, pricing, or contact forms.
@@ -10,9 +14,9 @@ The full interactive workspace is available at http://localhost:3000/preview. Th
 
 The public page has a blue-tinted sticky navigation bar that keeps its color while shrinking after scrolling, plus a moon/sun theme toggle. The selected light or dark theme is remembered in browser local storage. Theme colors are scoped to the public page.
 
-The preview includes board, table, and monthly calendar views; task creation and editing; status changes by dropdown or drag; search and filters; and a daily report of tasks scheduled per user. Sample tasks and team members are illustrative. Edits are saved only in browser local storage and are separate from authenticated company records. Daily reports show the current status of scheduled tasks; historical activity reporting will require the database workflow.
+The preview includes board, table, and monthly calendar views; task creation and editing; status changes by dropdown or drag; search and filters; and planned daily tasks per user. Sample tasks and team members are illustrative. Edits are saved only in browser local storage and are separate from authenticated company records. Recorded activity and task history are available in the authenticated workspace; the preview does not invent historical records.
 
-## Workspace and administration prototype
+## Shared workspace and administration
 
 The workspace has real page routes and a shared sidebar:
 
@@ -21,19 +25,21 @@ The workspace has real page routes and a shared sidebar:
 | `/dashboard` | Task summary, board, daily agenda, and team progress |
 | `/tasks` | Task board and table, search, filters, creation, and editing |
 | `/calendar` | Monthly calendar and date links to reports |
-| `/reports` | Tasks scheduled per date and team member |
-| `/team` | Searchable sample directory with task counts |
+| `/reports` | Recorded daily activity by actor/project, plus planned tasks by assignee |
+| `/team` | Searchable workspace directory with counts for tasks the viewer can access |
 | `/settings` | Shared light/dark appearance preferences |
 | `/admin` | Administration summary |
-| `/admin/users` | Sample members, demo roles, activation, and duplicate protection |
-| `/admin/projects` | Sample projects, descriptions, archiving, and restoration |
+| `/admin/users` | Registered membership, real workspace roles, deactivation/reactivation |
+| `/admin/projects` | Shared projects, renaming, descriptions, archiving, and restoration |
 | `/admin/settings` | Workspace name, description, and calendar week start |
 
-With authentication unconfigured, these pages are explicitly labeled as a browser-local prototype. No real accounts, invitations, or server permissions are changed. Sample members and projects are available in task forms; deactivation and archiving preserve existing task references. At least one active demo administrator and project must remain.
+In local development with authentication unconfigured, these pages remain an explicitly labeled browser-local prototype. In production, missing auth configuration shows a setup message. The public `/preview` always uses isolated browser-local sample data.
 
-Once authentication is configured, every workspace page validates the server session. Admin routes additionally require the signed-in Better Auth user ID to be listed in the server-only `ADMIN_USER_IDS` environment variable (comma-separated). An empty allowlist grants nobody actual admin access. Editing a browser-local demo role never grants real administrator access. Restart after changing the allowlist.
+Once authentication is configured, private pages require a valid session and active database membership. Admin routes require the database Admin role. `ADMIN_USER_IDS` is no longer an authorization mechanism. Accounts without membership see an access-pending screen; missing application tables show a setup screen. Editing browser-local sample roles does not grant access.
 
-Task and directory storage is still local to the browser even when a user is signed in. Shared database task storage, actual user management, invitations, and a complete task permission model remain future work.
+Tasks, members, projects, and workspace settings are shared through PostgreSQL. Members can update their assigned task progress; Admins and Managers can manage workspace tasks. Administrators add already registered accounts by exact email and manage their roles/access. This does not send invitations or create login accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest shared records. Theme preferences remain browser-local.
+
+Daily reports now separate **Activity** from **Planned tasks**, with date/user/project filters saved in the URL. Task history shows who changed which fields and when. Historical attribution survives reassignment and later edits; Member access remains scoped. See [docs/DAILY-REPORTS.md](docs/DAILY-REPORTS.md) for counting rules, timezone boundaries, and permissions.
 
 Sign-in and sign-up share the home page's branding, gradient palette, and saved light/dark preference. Password visibility and existing validation are preserved. Database and Google OAuth configuration are still required for real sign-in.
 
@@ -51,20 +57,22 @@ Set `BETTER_AUTH_SECRET` to the generated value. Keep `BETTER_AUTH_URL=http://lo
 
 ## PostgreSQL
 
-The selected setup is hosted PostgreSQL using Neon. No local PostgreSQL server or Docker installation is needed. `DATABASE_URL` is currently blank; authentication cannot create accounts or sessions until it is configured.
+The selected setup is hosted PostgreSQL using Supabase. No local PostgreSQL server or Docker installation is needed. Set `DATABASE_URL` in your local and deployed environments; a newly copied `.env.example` leaves it blank. Apply both auth and workspace migrations to the chosen database before using the connected screens. Better Auth continues to manage application accounts and sessions; Supabase provides the PostgreSQL database.
 
-### Hosted PostgreSQL with Neon
+### Hosted PostgreSQL with Supabase
 
-1. Sign in at https://console.neon.tech/ and create a project named `taskmanager`.
-2. Choose an available region near your users. Use a dedicated development database for this setup.
-3. Open **Connect**, select the database and role, and enable **Connection pooling**.
-4. Copy the PostgreSQL connection string into the existing `DATABASE_URL=` line in `.env`. Preserve its TLS parameters. Do not put the URL in a `NEXT_PUBLIC_` variable or commit it.
-5. Keep the existing generated `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://localhost:3000`.
-6. Run the authentication table commands below, then restart the app.
+1. In your Supabase project, open **Connect** and select **Session pooler** (port 5432, IPv4 compatible).
+2. Copy its PostgreSQL URL into `DATABASE_URL` in your ignored `.env`. An exported `POSTGRES_URL_NON_POOLING` using the session pooler on port 5432 also works. URL-encode reserved characters in the password.
+3. Set `DATABASE_SSL_CA_FILE=supabase/prod-ca-2021.crt` to use the supplied public root CA. Alternatively, set `DATABASE_SSL_CA` to the PEM certificate text in a hosted secret. The driver verifies the certificate and hostname; URL SSL flags cannot override this configuration.
+4. Set a random `BETTER_AUTH_SECRET` and keep `BETTER_AUTH_URL=http://localhost:3000` locally. Use the actual HTTPS application origin when deploying.
+5. Run `pnpm auth:check`, `pnpm auth:migrate`, `pnpm workspace:check`, then `pnpm workspace:migrate`.
+6. Seed the first administrator as described below, then restart the app.
 
-The pooled hostname includes `-pooler`. The existing `pg` driver connects directly to Neon; no Neon SDK or separate hosted authentication service is required. Keep certificate verification enabled.
+The existing `pg` driver connects to Supabase; no Supabase SDK or Supabase Auth migration is required. The app and all CLI commands share the same TLS configuration. The certificate is included in Next.js deployment tracing. Configure `DATABASE_URL`, the CA variable, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, and `WORKSPACE_ID` in deployed environments too; seed credentials stay local.
 
-Reference: https://neon.com/docs/get-started-with-neon/connect-neon
+Migration `002_server_only_access.sql` enables RLS on application and Better Auth tables with no browser policies. Supabase browser roles cannot access their rows directly. The server connection must use the table owner or a trusted `BYPASSRLS` role; workspace permissions remain enforced by the Next.js APIs. No projects or tasks are seeded.
+
+References: https://supabase.com/docs/guides/database/connecting-to-postgres and https://node-postgres.com/features/ssl
 
 ### Optional alternative: local PostgreSQL with Docker Desktop
 
@@ -92,6 +100,18 @@ pnpm dev
 
 Visit http://localhost:3000/sign-up to create an account.
 
+### Seed the first administrator
+
+First run `pnpm workspace:check` and `pnpm workspace:migrate`. Set `ADMIN_SEED_EMAIL` in your ignored `.env` to the administrator's email. Optionally set `ADMIN_SEED_NAME` and a 12-128 character `ADMIN_SEED_PASSWORD`. With no password set, the command generates a strong password and saves it in an ignored `.artifacts/admin-credentials-*.txt` file; it never prints passwords.
+
+```powershell
+pnpm auth:seed-admin
+```
+
+The seed creates a real Better Auth email/password account using its password hashing and initializes database Admin membership for `WORKSPACE_ID` (default `coliconstruct`). Existing membership roles/active state are preserved on repeats. It does not verify the email, create a login session, or reset existing passwords. To initialize membership for an existing account, run `pnpm auth:seed-admin --existing-user`. Deliberate role changes for an existing membership belong in the administrator UI.
+
+For an existing account without the password-seeding workflow, set `WORKSPACE_ADMIN_USER_ID` to its auth user ID and run `pnpm workspace:init`. This also preserves existing membership state. In Vercel, set the same `WORKSPACE_ID`, the database/auth configuration, and redeploy the reviewed code; do not add seed passwords to Vercel. Sign in and open `/admin`. Remove local seed password variables after setup and store generated credentials securely. Do not run seed/init commands automatically during builds or application startup.
+
 ## Google sign-in
 
 1. Open https://console.cloud.google.com/ and select or create a project.
@@ -111,14 +131,14 @@ Reference: https://better-auth.com/docs/authentication/google
 ## Current authentication behavior
 
 - `/sign-in` and `/sign-up`: email/password forms and Google sign-in.
-- Workspace routes: browser-local prototype before authentication setup; server-validated session required after setup.
+- Workspace routes: server-validated session plus active database membership when configured; production setup errors never fall back to sample records.
 - `/`: public product presentation page.
 - `/preview`: browser-local sample workspace, separate from the authenticated dashboard.
 - `/api/auth/*`: Better Auth endpoints; return 503 until environment configuration is present.
 - Passwords require 12-128 characters; Better Auth hashes them.
 - Sessions expire after seven days and refresh after one day of activity.
 - Rate limits persist in PostgreSQL, including five email login attempts per minute.
-- Signup is public. Demo roles exist in the admin prototype; real admin page access uses `ADMIN_USER_IDS`. Invitations, email verification, and password reset emails are not implemented yet.
+- Signup is public but never grants company membership. Database roles control real admin access. Invitations, email verification, and password reset emails are not implemented yet.
 - Automatic account linking is disabled until email verification is implemented. Use the original login method for an existing email address; choosing another method does not automatically merge accounts.
 - Call `requireSession()` inside future protected pages, server actions, and data access functions. Future API endpoints must validate sessions and enforce task/user permissions separately. Hiding UI is not authorization.
 - Session data is not placed in a shared application cache.
@@ -129,6 +149,9 @@ Reference: https://better-auth.com/docs/authentication/google
 pnpm lint
 pnpm exec tsc --noEmit
 pnpm build
+pnpm test:workspace
+pnpm test:database
+pnpm test:workspace-ui
 ```
 
-After connecting PostgreSQL, verify account creation, invalid-password rejection, sign-out, session persistence after refresh, and blocked access to `/dashboard` after sign-out. Google sign-in additionally requires real OAuth credentials and browser consent.
+`test:workspace-ui` requires a fresh build and installed Microsoft Edge. It starts an ephemeral PGlite PostgreSQL socket and an isolated Next.js server with test-only credentials, then exercises real login, membership, task/project/settings saves, conflict handling, and two-browser permissions. It does not load production credentials or create production accounts. Google sign-in still requires separate real OAuth/browser-consent verification. Before company rollout, also verify hosted signup/recovery and independent PostgreSQL connection behavior.

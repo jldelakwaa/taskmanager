@@ -1,67 +1,145 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
-import {
-  DEFAULT_DIRECTORY,
-  DIRECTORY_EVENT,
-  DIRECTORY_KEY,
-  parseDirectory,
-  type Directory,
-} from "@/lib/workspace-directory";
-import {
-  parseTasks,
-  readStoredTasks,
-  subscribeToTasks,
-} from "@/lib/preview-tasks";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
+import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
+import { loadWorkspace, taskMutation, workspaceRequest, WorkspaceRequestError, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import { SignOutButton } from "./sign-out-button";
 
+type Data = {
+  directory: Directory; tasks: Task[]; remote: boolean; role: AccessRole; userId: string | null;
+  saving: boolean; refreshing: boolean; error: string; conflict: boolean;
+  refresh: () => Promise<void>;
+  saveDirectory: (value: Directory) => Promise<boolean>;
+  saveTasks: (tasks: Task[]) => Promise<boolean>;
+};
+const Context = createContext<Data | null>(null);
 function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(DIRECTORY_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(DIRECTORY_EVENT, callback);
-  };
+  window.addEventListener("storage", callback); window.addEventListener(DIRECTORY_EVENT, callback);
+  return () => { window.removeEventListener("storage", callback); window.removeEventListener(DIRECTORY_EVENT, callback); };
 }
-function read() {
-  try {
-    return localStorage.getItem(DIRECTORY_KEY);
-  } catch {
-    return null;
-  }
-}
-const Context = createContext<{
-  directory: Directory;
-  saveDirectory: (value: Directory) => boolean;
-}>({ directory: DEFAULT_DIRECTORY, saveDirectory: () => false });
+function read(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 
-export function WorkspaceDataProvider({ children }: { children: ReactNode }) {
-  const raw = useSyncExternalStore(subscribe, read, () => null);
-  const directory = useMemo(() => parseDirectory(raw), [raw]);
-  function saveDirectory(value: Directory) {
-    try {
-      localStorage.setItem(DIRECTORY_KEY, JSON.stringify(value));
-      window.dispatchEvent(new Event(DIRECTORY_EVENT));
-      return true;
-    } catch {
-      return false;
-    }
+export function WorkspaceDataProvider({ children, scope = "workspace", remote = false }: { children: ReactNode; scope?: "public" | "workspace"; remote?: boolean }) {
+  return remote ? <RemoteData>{children}</RemoteData> : <DemoData scope={scope}>{children}</DemoData>;
+}
+function DemoData({ children, scope }: { children: ReactNode; scope: "public" | "workspace" }) {
+  const directoryKey = scope === "public" ? "coliconstruct-public-directory-v1" : DIRECTORY_KEY;
+  const taskKey = scope === "public" ? "coliconstruct-public-tasks-v1" : STORAGE_KEY;
+  const readDirectory = useCallback(() => read(directoryKey), [directoryKey]);
+  const readTasks = useCallback(() => readStoredTasks(taskKey), [taskKey]);
+  const directoryRaw = useSyncExternalStore(subscribe, readDirectory, () => null);
+  const taskRaw = useSyncExternalStore(subscribeToTasks, readTasks, () => null);
+  const directory = useMemo(() => parseDirectory(directoryRaw), [directoryRaw]);
+  const tasks = useMemo(() => parseTasks(taskRaw), [taskRaw]);
+  const [error, setError] = useState("");
+  async function saveDirectory(value: Directory) {
+    try { localStorage.setItem(directoryKey, JSON.stringify(value)); window.dispatchEvent(new Event(DIRECTORY_EVENT)); setError(""); return true; }
+    catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
-  return <Context value={{ directory, saveDirectory }}>{children}</Context>;
+  async function saveTasks(value: Task[]) {
+    try { storeTasks(value, taskKey); setError(""); return true; }
+    catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
+  }
+  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, saveDirectory, saveTasks }}>{children}</Context>;
+}
+function RemoteData({ children }: { children: ReactNode }) {
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const busy = useRef(false);
+  const generation = useRef(0);
+  const refresh = useCallback(async () => {
+    const current = ++generation.current;
+    try {
+      const next = await loadWorkspace();
+      if (generation.current !== current) return;
+      setSnapshot(next); setError(""); setConflict(false);
+    } catch (cause) {
+      if (generation.current !== current) return;
+      setError(cause instanceof Error ? cause.message : "Unable to load the workspace.");
+      if (cause instanceof WorkspaceRequestError && [401, 403].includes(cause.status)) setSnapshot(null);
+    } finally { if (generation.current === current) setRefreshing(false); }
+  }, []);
+  useEffect(() => {
+    const requestGeneration = generation;
+    const current = ++requestGeneration.current;
+    loadWorkspace().then(next => {
+      if (requestGeneration.current === current) { setSnapshot(next); setError(""); }
+    }).catch(cause => {
+      if (requestGeneration.current === current) setError(cause instanceof Error ? cause.message : "Unable to load the workspace.");
+    }).finally(() => {
+      if (requestGeneration.current === current) setRefreshing(false);
+    });
+    const onFocus = () => { if (!busy.current) { setRefreshing(true); void refresh(); } };
+    window.addEventListener("focus", onFocus);
+    return () => { requestGeneration.current++; window.removeEventListener("focus", onFocus); };
+  }, [refresh]);
+
+  async function mutate(action: () => Promise<unknown>) {
+    if (busy.current) return false;
+    busy.current = true; setSaving(true); setError(""); setConflict(false);
+    try {
+      await action();
+      // Update only after the server confirms success. A refresh failure is reported
+      // separately: the committed mutation must not be retried as a new creation.
+      setRefreshing(true); await refresh();
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save. Please try again.");
+      setConflict(cause instanceof WorkspaceRequestError && cause.status === 409);
+      if (cause instanceof WorkspaceRequestError && [401, 403].includes(cause.status)) setSnapshot(null);
+      return false;
+    } finally { busy.current = false; setSaving(false); }
+  }
+  if (!snapshot) return <main className="workspace-loading workspace-data-state" aria-busy={refreshing}>
+    <h1>{refreshing ? "Loading your workspace…" : "Workspace unavailable"}</h1>
+    {error && <p role="alert">{error}</p>}
+    {!refreshing && <button className="primary-button" onClick={() => { setRefreshing(true); void refresh(); }}>Try again</button>}
+    <Link href="/sign-in">Sign In</Link><SignOutButton />
+  </main>;
+
+  async function saveTasks(next: Task[]) {
+    if (!snapshot) return false;
+    const changed = next.filter(task => JSON.stringify(task) !== JSON.stringify(snapshot.tasks.find(old => old.id === task.id)));
+    if (!changed.length && next.length === snapshot.tasks.length) return true;
+    if (changed.length !== 1 || next.length < snapshot.tasks.length) { setError("Save one task at a time."); return false; }
+    const task = changed[0]; const old = snapshot.tasks.find(item => item.id === task.id);
+    return mutate(async () => workspaceRequest(old ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks", old ? "PATCH" : "POST",
+      taskMutation(task, old, snapshot.directory.settings.timezone || "Asia/Manila", snapshot.role)));
+  }
+  async function saveDirectory(next: Directory) {
+    if (!snapshot) return false;
+    const old = snapshot.directory;
+    const members = next.members.filter(item => JSON.stringify(item) !== JSON.stringify(old.members.find(previous => previous.id === item.id)));
+    const projects = next.projects.filter(item => JSON.stringify(item) !== JSON.stringify(old.projects.find(previous => previous.id === item.id)));
+    const settingsChanged = JSON.stringify(next.settings) !== JSON.stringify(old.settings);
+    if (!members.length && !projects.length && !settingsChanged) return true;
+    if (members.length + projects.length + Number(settingsChanged) !== 1) { setError("Save one change at a time."); return false; }
+    return mutate(async () => {
+      if (members.length) {
+        const member = members[0]; const existing = old.members.find(item => item.id === member.id);
+        const user = existing || await workspaceRequest<{ id: string }>("/member-lookup", "POST", { email: member.email });
+        return workspaceRequest(`/members/${encodeURIComponent(user.id)}`, "PUT", { role: member.accessRole, active: member.active, version: member.version });
+      }
+      if (projects.length) {
+        const project = projects[0]; const existing = old.projects.find(item => item.id === project.id);
+        return workspaceRequest(existing ? `/projects/${encodeURIComponent(project.id)}` : "/projects", existing ? "PATCH" : "POST", {
+          name: project.name, description: project.description, archived: project.archived, version: project.version,
+        });
+      }
+      return workspaceRequest("", "PATCH", { name: next.settings.name, description: next.settings.description, timezone: next.settings.timezone,
+        weekStartsOn: next.settings.weekStartsOn, version: next.settings.version });
+    });
+  }
+  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory }}>{children}</Context>;
 }
 export function useWorkspaceData() {
-  return useContext(Context);
+  const value = useContext(Context);
+  if (!value) throw new Error("Workspace data provider is required.");
+  return value;
 }
-export function useWorkspaceTasks() {
-  const raw = useSyncExternalStore(
-    subscribeToTasks,
-    readStoredTasks,
-    () => null,
-  );
-  return useMemo(() => parseTasks(raw), [raw]);
-}
+export function useWorkspaceTasks() { return useWorkspaceData().tasks; }

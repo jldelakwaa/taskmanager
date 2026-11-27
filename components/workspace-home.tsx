@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { WorkspaceDataProvider, useWorkspaceData } from "./workspace-data";
+import { useRouter, useSearchParams } from "next/navigation";
+import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { useMarketingTheme } from "./marketing-theme";
 import { SignOutButton } from "./sign-out-button";
+import { DailyReports } from "./daily-reports";
+import { TaskHistory } from "./task-history";
 import {
   WORKSPACE_ROUTES,
   type WorkspaceSection,
@@ -15,10 +17,8 @@ import { localId } from "@/lib/local-id";
 import "@/app/workspace.css";
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -59,12 +59,8 @@ import {
 import {
   calendarDays,
   displayDate,
-  parseTasks,
-  readStoredTasks,
   STATUSES,
   statusClass,
-  storeTasks,
-  subscribeToTasks,
   type Status,
   type Task,
 } from "@/lib/preview-tasks";
@@ -124,7 +120,7 @@ type WorkspaceProps = {
 };
 export function WorkspaceHome(props: WorkspaceProps) {
   return (
-    <WorkspaceDataProvider>
+    <WorkspaceDataProvider scope={props.routed ? "workspace" : "public"} remote={props.access?.mode === "authenticated"}>
       <WorkspaceContent {...props} />
     </WorkspaceDataProvider>
   );
@@ -136,16 +132,13 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { directory } = useWorkspaceData();
+  const { directory, saveTasks, remote, role, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
+  const canManage = !remote || role !== "Member";
   const members = directory.members;
   const router = useRouter();
+  const params = useSearchParams();
   const { theme, setTheme } = useMarketingTheme();
-  const raw = useSyncExternalStore(
-    subscribeToTasks,
-    readStoredTasks,
-    () => null,
-  );
-  const tasks = useMemo(() => parseTasks(raw), [raw]);
+  const tasks = useWorkspaceTasks();
   const [page, setPage] = useState<Page>(initialPage);
   const [view, setView] = useState<View>(
     initialPage === "calendar" ? "calendar" : "board",
@@ -153,7 +146,8 @@ function WorkspaceContent({
   const [query, setQuery] = useState("");
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
-  const [reportDate, setReportDate] = useState(today);
+  const selectedDate = params.get("date");
+  const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [newTaskStatus, setNewTaskStatus] = useState<Status>("To do");
@@ -167,7 +161,7 @@ function WorkspaceContent({
   );
   const visibleNav = navItems.filter((item) =>
     routed
-      ? item.id !== "admin" || access?.isAdmin
+      ? item.id !== "admin" || (remote ? role === "Admin" : access?.isAdmin)
       : ["overview", "tasks", "calendar", "reports"].includes(item.id),
   );
   const filtered = tasks.filter(
@@ -202,9 +196,9 @@ function WorkspaceContent({
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  function navigate(next: Page) {
+  function navigate(next: Page, date?: string) {
     if (routed) {
-      router.push(WORKSPACE_ROUTES[next]);
+      router.push(WORKSPACE_ROUTES[next] + (date ? `?date=${encodeURIComponent(date)}${next === "reports" ? "&view=planned" : ""}` : ""));
       setSidebarOpen(false);
       return;
     }
@@ -214,20 +208,21 @@ function WorkspaceContent({
     if (next === "tasks" && view === "calendar") setView("table");
   }
 
-  function save(next: Task[]) {
+  async function save(next: Task[]) {
     try {
-      storeTasks(next);
+      if (!await saveTasks(next)) return false;
       setNotice("");
       return true;
     } catch {
       setNotice(
-        "Your browser could not save this change. Please allow browser storage and try again.",
+        "Unable to save this task. Please try again.",
       );
       return false;
     }
   }
 
   function openNew(nextStatus: Status = "To do") {
+    if (!canManage || saving || !directory.projects.some(project => !project.archived)) return;
     setNewTaskStatus(nextStatus);
     setEditing(null);
   }
@@ -314,11 +309,11 @@ function WorkspaceContent({
             <Sparkles size={18} />
             <strong>
               {access?.mode === "authenticated"
-                ? "Workspace prototype"
+                ? "Company workspace"
                 : "A preview of what’s next"}
             </strong>
-            <p>Explore with sample tasks. Changes stay in this browser.</p>
-            <span className="preview-note-tag">PREVIEW WORKSPACE</span>
+            <p>{remote ? "Shared tasks and progress for your team." : "Explore with sample tasks. Changes stay in this browser."}</p>
+            <span className="preview-note-tag">{remote ? "SHARED WORKSPACE" : "PREVIEW WORKSPACE"}</span>
           </div>
           {!routed && (
             <Link href="/dashboard" className="workspace-open-link">
@@ -363,7 +358,7 @@ function WorkspaceContent({
             Workspace <ChevronRight size={14} />
             <span>{pageTitle}</span>
           </div>
-          {isTaskPage && (
+          {isTaskPage && page !== "reports" && (
             <label className="global-search">
               <Search size={17} />
               <input
@@ -378,7 +373,7 @@ function WorkspaceContent({
           )}
           <span className="preview-indicator">
             <span />
-            Preview
+            {remote ? "Shared" : "Preview"}
           </span>
           <button
             className="workspace-theme-button"
@@ -426,13 +421,19 @@ function WorkspaceContent({
                             : "Everything your team is working toward, in one place."}
               </p>
             </div>
-            {isTaskPage && (
-              <button className="primary-button" onClick={() => openNew()}>
+            {isTaskPage && canManage && (
+              <button className="primary-button" onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Administration first" : undefined}>
                 <Plus size={18} />
                 New task
               </button>
             )}
           </div>
+          {remote && <div className="workspace-sync-row">
+            <span>{saving ? "Saving…" : refreshing ? "Refreshing…" : "Changes are saved to your company workspace."}</span>
+            <button className="secondary-button" disabled={saving || refreshing} onClick={() => void refresh()}>Refresh data</button>
+          </div>}
+          {dataError && <div role="alert" className="workspace-notice">{dataError}</div>}
+          {remote && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Administration before adding tasks.</div>}
           {notice && (
             <div role="alert" className="workspace-notice">
               {notice}
@@ -457,7 +458,7 @@ function WorkspaceContent({
                     year: "numeric",
                   }).format(new Date(today + "T12:00:00"))}
                 </span>
-                <span className="sample-label">Sample team & tasks</span>
+                <span className="sample-label">{remote ? "Tasks you can access" : "Sample team & tasks"}</span>
               </div>
               <section className="stats-grid" aria-label="Task summary">
                 {[
@@ -532,7 +533,7 @@ function WorkspaceContent({
                         : page === "calendar"
                           ? "Team calendar"
                           : "All tasks"}
-                    <span className="section-count">{visibleCount}</span>
+                    {page !== "reports" && <span className="section-count">{visibleCount}</span>}
                   </h2>
                   {page === "overview" && <p>Small steps. Shared progress.</p>}
                 </div>
@@ -566,7 +567,7 @@ function WorkspaceContent({
                   </div>
                 )}
               </div>
-              <div className="task-toolbar">
+              {page !== "reports" && <div className="task-toolbar">
                 <div className="filter-group">
                   <label className="filter-select">
                     <Users size={15} />
@@ -610,103 +611,14 @@ function WorkspaceContent({
                   )}
                 </div>
                 <span className="toolbar-hint">
-                  {page === "reports"
-                    ? "Tasks scheduled for the selected day"
-                    : view === "board" && page !== "calendar"
+                  {view === "board" && page !== "calendar"
                       ? "Drag a task to update its status"
                       : `${filtered.length} tasks in view`}
                 </span>
-              </div>
+              </div>}
 
               {page === "reports" ? (
-                <div className="daily-report">
-                  <div className="report-date">
-                    <label htmlFor="report-date">
-                      <CalendarDays size={18} />
-                      Report date
-                    </label>
-                    <input
-                      id="report-date"
-                      type="date"
-                      value={reportDate}
-                      onChange={(event) => {
-                        if (event.target.value)
-                          setReportDate(event.target.value);
-                      }}
-                    />
-                  </div>
-                  <div className="report-grid">
-                    {members
-                      .filter(
-                        (person) =>
-                          assignee === "all" || person.id === assignee,
-                      )
-                      .map((person) => {
-                        const personTasks = filtered
-                          .filter(
-                            (task) =>
-                              task.assignee === person.id &&
-                              task.date === reportDate,
-                          )
-                          .sort((a, b) => a.time.localeCompare(b.time));
-                        return (
-                          <article className="person-report" key={person.id}>
-                            <header>
-                              <Avatar id={person.id} />
-                              <div>
-                                <h3>{person.name}</h3>
-                                <p>{person.role}</p>
-                              </div>
-                              <span className="section-count">
-                                {personTasks.length}
-                              </span>
-                            </header>
-                            <div className="report-statuses">
-                              {STATUSES.map((item) => (
-                                <span key={item} className={statusClass(item)}>
-                                  <i />
-                                  {
-                                    personTasks.filter(
-                                      (task) => task.status === item,
-                                    ).length
-                                  }{" "}
-                                  {item}
-                                </span>
-                              ))}
-                            </div>
-                            {personTasks.length ? (
-                              personTasks.map((task) => (
-                                <button
-                                  className="report-task"
-                                  key={task.id}
-                                  onClick={() => setEditing(task)}
-                                >
-                                  <span
-                                    className={`task-check ${statusClass(task.status)}`}
-                                  >
-                                    {task.status === "Done" && (
-                                      <Check size={12} />
-                                    )}
-                                  </span>
-                                  <span>
-                                    <strong>{task.title}</strong>
-                                    <small>
-                                      {task.time || "All day"} · {task.project}
-                                    </small>
-                                  </span>
-                                  <ChevronRight size={15} />
-                                </button>
-                              ))
-                            ) : (
-                              <p className="empty-copy">
-                                No tasks scheduled for this day.
-                              </p>
-                            )}
-                          </article>
-                        );
-                      })}
-                  </div>
-                </div>
+                <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
               ) : page === "calendar" || view === "calendar" ? (
                 <div className="calendar-view">
                   <div className="calendar-toolbar">
@@ -762,7 +674,7 @@ function WorkspaceContent({
                             aria-label={`View report for ${day.date}`}
                             onClick={() => {
                               setReportDate(day.date);
-                              navigate("reports");
+                              navigate("reports", day.date);
                             }}
                           >
                             {day.day}
@@ -884,20 +796,21 @@ function WorkspaceContent({
                           <Icon size={15} />
                           <h3>{column}</h3>
                           <span>{columnTasks.length}</span>
-                          <button
+                          {canManage && <button
                             className="icon-button"
                             aria-label={`Add task to ${column}`}
+                            disabled={saving || !directory.projects.some(project => !project.archived)}
                             onClick={() => openNew(column)}
                           >
                             <Plus size={16} />
-                          </button>
+                          </button>}
                         </div>
                         <div className="column-cards">
                           {columnTasks.map((task) => (
                             <article
                               key={task.id}
                               className="task-card"
-                              draggable
+                              draggable={!saving}
                               onDragStart={(event) => {
                                 event.dataTransfer.setData(
                                   "text/plain",
@@ -976,13 +889,14 @@ function WorkspaceContent({
                                 : "A little breathing room."}
                             </div>
                           )}
-                          <button
+                          {canManage && <button
                             className="add-column-task"
+                            disabled={saving || !directory.projects.some(project => !project.archived)}
                             onClick={() => openNew(column)}
                           >
                             <Plus size={15} />
                             Add task
-                          </button>
+                          </button>}
                         </div>
                       </div>
                     );
@@ -1092,12 +1006,12 @@ function WorkspaceContent({
       {editing !== undefined && (
         <TaskDialog
           task={editing}
-          initialDate={page === "reports" ? reportDate : today}
+          initialDate={page === "reports" ? selectedDate && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : reportDate : today}
           initialStatus={newTaskStatus}
           onClose={() => setEditing(undefined)}
-          onSave={(task) => {
+          onSave={async (task) => {
             if (
-              save(
+              await save(
                 editing
                   ? tasks.map((item) => (item.id === task.id ? task : item))
                   : [...tasks, task],
@@ -1122,14 +1036,15 @@ function TaskDialog({
   initialDate: string;
   initialStatus: Status;
   onClose: () => void;
-  onSave: (task: Task) => void;
+  onSave: (task: Task) => Promise<void>;
 }) {
-  const { directory } = useWorkspaceData();
+  const { directory, remote, role, saving, error, conflict, refresh } = useWorkspaceData();
+  const progressOnly = remote && role === "Member";
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
   const projects = directory.projects.filter(
-    (project) => !project.archived || project.name === task?.project,
+    (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -1137,9 +1052,13 @@ function TaskDialog({
     element?.showModal();
     return () => element?.close();
   }, []);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (progressOnly && task) {
+      await onSave({ ...task, status: form.get("status") as Status });
+      return;
+    }
     const title = String(form.get("title") ?? "").trim();
     if (!title) {
       (
@@ -1147,24 +1066,28 @@ function TaskDialog({
       ).focus();
       return;
     }
-    onSave({
+    const projectValue = String(form.get("project"));
+    await onSave({
+      ...task,
       id: task?.id ?? localId(),
       title,
       description: String(form.get("description") ?? "").trim(),
       status: form.get("status") as Status,
       priority: form.get("priority") as Task["priority"],
       assignee: String(form.get("assignee")),
-      project: String(form.get("project")),
+      project: remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue,
+      projectId: remote ? projectValue : undefined,
       date: String(form.get("date")),
       time: String(form.get("time")),
+      ...(remote ? { dueDate: String(form.get("dueDate") || ""), endTime: String(form.get("endTime") || ""), endDate: String(form.get("endDate") || form.get("date") || "") } : {}),
     });
   }
   return (
     <dialog
       ref={dialog}
-      onCancel={onClose}
+      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!saving && event.target === event.currentTarget) onClose();
       }}
       className="task-dialog"
       aria-labelledby="task-dialog-title"
@@ -1181,6 +1104,7 @@ function TaskDialog({
             className="icon-button"
             type="button"
             aria-label="Close task editor"
+            disabled={saving}
             onClick={onClose}
           >
             <X size={20} />
@@ -1190,6 +1114,7 @@ function TaskDialog({
           Task name
           <input
             name="title"
+            readOnly={progressOnly}
             required
             maxLength={150}
             defaultValue={task?.title ?? ""}
@@ -1201,6 +1126,7 @@ function TaskDialog({
           Description
           <textarea
             name="description"
+            readOnly={progressOnly}
             rows={3}
             maxLength={2000}
             defaultValue={task?.description ?? ""}
@@ -1212,8 +1138,10 @@ function TaskDialog({
             Assignee
             <select
               name="assignee"
-              defaultValue={task?.assignee ?? members[0].id}
+              disabled={progressOnly}
+              defaultValue={task?.assignee ?? members[0]?.id ?? ""}
             >
+              {remote && <option value="">Unassigned</option>}
               {members.map((person) => (
                 <option key={person.id} value={person.id}>
                   {person.name}
@@ -1225,10 +1153,12 @@ function TaskDialog({
             Project
             <select
               name="project"
-              defaultValue={task?.project ?? projects[0]?.name ?? ""}
+              disabled={progressOnly}
+              required
+              defaultValue={remote ? task?.projectId ?? projects[0]?.id ?? "" : task?.project ?? projects[0]?.name ?? ""}
             >
               {projects.map((project) => (
-                <option key={project.id} value={project.name}>
+                <option key={project.id} value={remote ? project.id : project.name}>
                   {project.name}
                 </option>
               ))}
@@ -1246,7 +1176,7 @@ function TaskDialog({
           </label>
           <label>
             Priority
-            <select name="priority" defaultValue={task?.priority ?? "Medium"}>
+            <select name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
               {["High", "Medium", "Low"].map((item) => (
                 <option key={item}>{item}</option>
               ))}
@@ -1258,8 +1188,9 @@ function TaskDialog({
             Scheduled date
             <input
               name="date"
+              disabled={progressOnly}
               type="date"
-              required
+              required={!remote}
               defaultValue={task?.date ?? initialDate}
             />
           </label>
@@ -1267,17 +1198,29 @@ function TaskDialog({
             Time
             <input
               name="time"
+              disabled={progressOnly}
               type="time"
-              defaultValue={task?.time ?? "09:00"}
+              defaultValue={task?.time ?? (remote ? "" : "09:00")}
             />
           </label>
         </div>
+        {remote && <>
+          <p className="workspace-form-note">Times use {directory.settings.timezone}. Leave the time blank for an all-day task.</p>
+          <div className="form-row">
+            <label>End time<input name="endTime" type="time" disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></label>
+            <label>End date (if different)<input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></label>
+          </div>
+          <label>Due date<input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></label>
+        </>}
+        {remote && task && <TaskHistory taskId={task.id} version={task.version} />}
+        {error && <p role="alert" className="dialog-error">{error}</p>}
+        {conflict && <button type="button" className="secondary-button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>
-          <span>Saved in this browser’s preview.</span>
-          <button type="button" className="secondary-button" onClick={onClose}>
+          <span>{remote ? "Saved to your company workspace." : "Saved in this browser’s preview."}</span>
+          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
             Cancel
           </button>
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={saving}>
             <Check size={16} />
             {task ? "Save changes" : "Create task"}
           </button>

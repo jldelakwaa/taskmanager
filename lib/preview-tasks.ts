@@ -2,6 +2,13 @@ export const STATUSES = ["To do", "In progress", "Done", "On Hold"] as const;
 export type Status = (typeof STATUSES)[number];
 export type Priority = "High" | "Medium" | "Low";
 export type Task = {
+  version?: number;
+  projectId?: string;
+  dueDate?: string;
+  endTime?: string;
+  endDate?: string;
+  scheduledStart?: string | null;
+  scheduledEnd?: string | null;
   id: string;
   title: string;
   description: string;
@@ -149,9 +156,9 @@ export function subscribeToTasks(callback: () => void) {
   };
 }
 
-export function readStoredTasks() {
+export function readStoredTasks(key = STORAGE_KEY) {
   try {
-    return window.localStorage.getItem(STORAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -189,8 +196,8 @@ export function parseTasks(raw: string | null): Task[] {
   }
 }
 
-export function storeTasks(tasks: Task[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+export function storeTasks(tasks: Task[], key = STORAGE_KEY) {
+  window.localStorage.setItem(key, JSON.stringify(tasks));
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
@@ -204,6 +211,7 @@ export function statusClass(status: Status) {
 }
 
 export function displayDate(date: string, today: string) {
+  if (!date || !Number.isFinite(Date.parse(date + "T12:00:00"))) return "Unscheduled";
   if (date === today) return "Today";
   return new Intl.DateTimeFormat("en", {
     month: "short",

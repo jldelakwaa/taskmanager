@@ -2,6 +2,7 @@ import { TEAM } from "./preview-tasks";
 
 export type AccessRole = "Admin" | "Manager" | "Member";
 export type Member = {
+  version?: number;
   id: string;
   name: string;
   email: string;
@@ -12,6 +13,7 @@ export type Member = {
   active: boolean;
 };
 export type Project = {
+  version?: number;
   id: string;
   name: string;
   description: string;
@@ -21,6 +23,8 @@ export type Directory = {
   members: Member[];
   projects: Project[];
   settings: {
+    version?: number;
+    timezone?: string;
     name: string;
     description: string;
     weekStartsOn: "Sunday" | "Monday";

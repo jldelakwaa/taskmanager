@@ -42,7 +42,7 @@ const tabs = [
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
 export function AdminWorkspace({ section }: { section: AdminSection }) {
-  const { directory, saveDirectory } = useWorkspaceData();
+  const { directory, saveDirectory, remote, saving, conflict, role: viewerRole, error: dataError } = useWorkspaceData();
   const tasks = useWorkspaceTasks();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
@@ -55,6 +55,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     Project | null | undefined
   >(undefined);
   const [archived, setArchived] = useState(false);
+  const settingsVersion = useRef<number | undefined>(undefined);
   const activeAdmins = directory.members.filter(
     (member) => member.active && member.accessRole === "Admin",
   ).length;
@@ -73,7 +74,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         .includes(query.trim().toLowerCase()),
   );
 
-  function saveMember(member: Member) {
+  async function saveMember(member: Member) {
     setError("");
     if (
       directory.members.some(
@@ -82,7 +83,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           item.email.trim().toLowerCase() === member.email.trim().toLowerCase(),
       )
     ) {
-      setError("A sample member with this email already exists.");
+      setError("A member with this email already exists.");
       return;
     }
     const previous = directory.members.find((item) => item.id === member.id);
@@ -92,29 +93,29 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       (!member.active || member.accessRole !== "Admin") &&
       activeAdmins <= 1
     ) {
-      setError("Keep at least one active sample administrator.");
+      setError("Keep at least one active administrator.");
       return;
     }
     const next = editingMember
       ? directory.members.map((item) => (item.id === member.id ? member : item))
       : [...directory.members, member];
-    if (!saveDirectory({ ...directory, members: next })) {
+    if (!await saveDirectory({ ...directory, members: next })) {
       setError("Unable to save. Check that browser storage is available.");
       return;
     }
     setEditingMember(undefined);
     setMessage(
-      "Sample member saved. No account or email invitation was created.",
+      remote ? "Workspace member saved." : "Sample member saved. No account or email invitation was created.",
     );
   }
-  function toggleMember(member: Member) {
+  async function toggleMember(member: Member) {
     setError("");
     if (member.active && member.accessRole === "Admin" && activeAdmins <= 1) {
-      setError("Keep at least one active sample administrator.");
+      setError("Keep at least one active administrator.");
       return;
     }
     if (
-      !saveDirectory({
+      !await saveDirectory({
         ...directory,
         members: directory.members.map((item) =>
           item.id === member.id ? { ...item, active: !item.active } : item,
@@ -125,10 +126,10 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       return;
     }
     setMessage(
-      `Sample member ${member.active ? "deactivated" : "reactivated"}. Real account access is unchanged.`,
+      remote ? `Member ${member.active ? "deactivated; sessions revoked" : "reactivated"}.` : `Sample member ${member.active ? "deactivated" : "reactivated"}. Real account access is unchanged.`,
     );
   }
-  function saveProject(project: Project) {
+  async function saveProject(project: Project) {
     setError("");
     if (
       directory.projects.some(
@@ -145,24 +146,24 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           item.id === project.id ? project : item,
         )
       : [...directory.projects, project];
-    if (!saveDirectory({ ...directory, projects: next })) {
+    if (!await saveDirectory({ ...directory, projects: next })) {
       setError("Unable to save. Check browser storage.");
       return;
     }
     setEditingProject(undefined);
-    setMessage("Sample project saved. It is available when creating a task.");
+    setMessage(remote ? "Project saved." : "Sample project saved. It is available when creating a task.");
   }
-  function toggleProject(project: Project) {
+  async function toggleProject(project: Project) {
     setError("");
     if (
-      !project.archived &&
+      !remote && !project.archived &&
       directory.projects.filter((item) => !item.archived).length <= 1
     ) {
       setError("Keep at least one active project for new tasks.");
       return;
     }
     if (
-      !saveDirectory({
+      !await saveDirectory({
         ...directory,
         projects: directory.projects.map((item) =>
           item.id === project.id ? { ...item, archived: !item.archived } : item,
@@ -178,7 +179,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         : "Project archived. Existing tasks are preserved.",
     );
   }
-  function saveSettings(event: FormEvent<HTMLFormElement>) {
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     const form = new FormData(event.currentTarget);
@@ -188,9 +189,11 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       return;
     }
     if (
-      !saveDirectory({
+      !await saveDirectory({
         ...directory,
         settings: {
+          ...directory.settings,
+          version: settingsVersion.current ?? directory.settings.version,
           name,
           description: clean(String(form.get("description") ?? "")),
           weekStartsOn: form.get("weekStartsOn") as "Sunday" | "Monday",
@@ -200,19 +203,20 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       setError("Unable to save. Check browser storage.");
       return;
     }
-    setMessage("Workspace settings saved in this browser.");
+    settingsVersion.current = undefined;
+    setMessage(remote ? "Workspace settings saved for the team." : "Workspace settings saved in this browser.");
   }
 
+  if (remote && viewerRole !== "Admin") return <div className="workspace-empty"><h2>Administrator access required</h2><p>Your workspace role has changed. Open the dashboard to continue.</p><Link href="/dashboard">Back to dashboard</Link></div>;
   return (
-    <div className="workspace-page-stack">
+    <div className="workspace-page-stack" aria-busy={saving}>
       <div className="admin-preview-banner">
         <ShieldCheck size={20} />
         <div>
-          <strong>Administration preview</strong>
+          <strong>{remote ? "Workspace administration" : "Administration preview"}</strong>
           <p>
-            Manage sample members, projects, and workspace settings. These
-            changes stay in this browser and do not modify real accounts or
-            permissions.
+            {remote ? "Manage team access, projects, and settings for your company workspace."
+              : "Manage sample members, projects, and workspace settings. These changes stay in this browser and do not modify real accounts or permissions."}
           </p>
         </div>
       </div>
@@ -260,7 +264,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                 label: "Administrators",
                 value: activeAdmins,
                 icon: ShieldCheck,
-                note: "Sample administrator roles",
+                note: remote ? "Workspace administrators" : "Sample administrator roles",
               },
               {
                 label: "Active projects",
@@ -302,7 +306,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                   <h3>{tab.label}</h3>
                   <p>
                     {tab.id === "users"
-                      ? "Maintain sample team members and their demo roles."
+                      ? remote ? "Manage registered members and their workspace roles." : "Maintain sample team members and their demo roles."
                       : tab.id === "projects"
                         ? "Create project spaces and archive completed work areas."
                         : "Set the workspace name and calendar week start."}
@@ -337,7 +341,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                       ).length
                     }
                   </strong>
-                  <span>sample members</span>
+                  <span>{remote ? "workspace members" : "sample members"}</span>
                 </div>
               ))}
             </div>
@@ -349,7 +353,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           <div className="workspace-section-toolbar">
             <div>
               <h2>People make the workspace.</h2>
-              <p>Add sample members and organize their demo roles.</p>
+              <p>{remote ? "Add registered accounts and manage their workspace roles." : "Add sample members and organize their demo roles."}</p>
             </div>
             <button
               className="primary-button"
@@ -359,7 +363,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               }}
             >
               <Plus size={16} />
-              Add sample member
+              {remote ? "Add member" : "Add sample member"}
             </button>
           </div>
           <div className="workspace-section-toolbar filter-toolbar">
@@ -581,11 +585,11 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
             <div>
               <h2>A workspace that feels like yours.</h2>
               <p>
-                These settings apply to the sample workspace on this browser.
+                {remote ? "These settings apply to everyone in the company workspace." : "These settings apply to the sample workspace on this browser."}
               </p>
             </div>
           </header>
-          <form onSubmit={saveSettings} className="workspace-settings-form">
+          <form onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="workspace-settings-form">
             <label>
               Workspace name
               <input
@@ -617,14 +621,15 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </label>
               <label>
                 Time zone
-                <input readOnly value="Asia/Manila (UTC+08:00)" />
+                <input readOnly value={directory.settings.timezone || "Asia/Manila"} />
               </label>
             </div>
+            {remote && conflict && <button className="secondary-button" type="button" disabled={saving} onClick={() => window.location.reload()}>Discard draft and reload</button>}
             <footer>
               <span className="workspace-form-note">
                 Task records and account permissions are preserved.
               </span>
-              <button className="primary-button" type="submit">
+              <button className="primary-button" type="submit" disabled={saving}>
                 <Check size={16} />
                 Save settings
               </button>
@@ -635,7 +640,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       {editingMember !== undefined && (
         <MemberDialog
           member={editingMember}
-          error={error}
+          error={dataError || error}
           onClose={() => {
             setEditingMember(undefined);
             setError("");
@@ -646,7 +651,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       {editingProject !== undefined && (
         <ProjectDialog
           project={editingProject}
-          error={error}
+          error={dataError || error}
           onClose={() => {
             setEditingProject(undefined);
             setError("");
@@ -667,22 +672,24 @@ function MemberDialog({
   member: Member | null;
   error: string;
   onClose: () => void;
-  onSave: (member: Member) => void;
+  onSave: (member: Member) => Promise<void>;
 }) {
+  const { remote, saving, conflict, refresh } = useWorkspaceData();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = clean(String(form.get("name") ?? ""));
-    if (!name) return;
-    onSave({
+    if (!name && !remote) return;
+    await onSave({
+      ...member,
       id: member?.id ?? localId(),
-      name,
+      name: name || "Registered member",
       email: String(form.get("email")).trim().toLowerCase(),
       role: clean(String(form.get("job") ?? "")),
       accessRole: form.get("accessRole") as AccessRole,
@@ -700,40 +707,43 @@ function MemberDialog({
     <dialog
       ref={ref}
       className="task-dialog directory-dialog"
-      onCancel={onClose}
+      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
       aria-labelledby="member-dialog-title"
     >
       <form onSubmit={submit}>
         <header>
           <div>
-            <span className="eyebrow">DEMO DIRECTORY</span>
+            <span className="eyebrow">{remote ? "WORKSPACE MEMBERS" : "DEMO DIRECTORY"}</span>
             <h2 id="member-dialog-title">
-              {member ? "Edit sample member" : "Add sample member"}
+              {remote ? member ? "Edit member access" : "Add registered member" : member ? "Edit sample member" : "Add sample member"}
             </h2>
           </div>
           <button
             type="button"
             className="icon-button"
             aria-label="Close member editor"
+            disabled={saving}
             onClick={onClose}
           >
             <X size={20} />
           </button>
         </header>
-        <label>
+        {(!remote || member) && <label>
           Full name
           <input
             name="name"
+            readOnly={remote}
             required
             maxLength={100}
             defaultValue={member?.name}
             autoFocus
           />
-        </label>
+        </label>}
         <label>
-          Email (demo)
+          {remote ? "Registered email" : "Email (demo)"}
           <input
             name="email"
+            readOnly={remote && Boolean(member)}
             required
             type="email"
             maxLength={254}
@@ -741,12 +751,12 @@ function MemberDialog({
           />
         </label>
         <div className="form-row">
-          <label>
+          {!remote && <label>
             Job title
             <input name="job" maxLength={80} defaultValue={member?.role} />
-          </label>
+          </label>}
           <label>
-            Demo role
+            {remote ? "Workspace role" : "Demo role"}
             <select
               name="accessRole"
               defaultValue={member?.accessRole ?? "Member"}
@@ -763,14 +773,15 @@ function MemberDialog({
           </p>
         )}
         <p className="workspace-form-note">
-          This creates a sample directory entry. No login account or invitation
-          is created.
+          {remote ? "The person must already have an account. This grants workspace access; no invitation email is sent. Profile names and emails are managed by the account owner."
+            : "This creates a sample directory entry. No login account or invitation is created."}
         </p>
+        {conflict && <button className="secondary-button" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>
-          <button type="button" className="secondary-button" onClick={onClose}>
+          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
             Cancel
           </button>
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={saving}>
             <UserCheck size={16} />
             Save member
           </button>
@@ -789,20 +800,22 @@ function ProjectDialog({
   project: Project | null;
   error: string;
   onClose: () => void;
-  onSave: (project: Project) => void;
+  onSave: (project: Project) => Promise<void>;
 }) {
+  const { remote, saving, conflict, refresh } = useWorkspaceData();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const name = project?.name ?? clean(String(form.get("name") ?? ""));
+    const name = remote ? clean(String(form.get("name") ?? "")) : project?.name ?? clean(String(form.get("name") ?? ""));
     if (!name) return;
-    onSave({
+    await onSave({
+      ...project,
       id: project?.id ?? localId(),
       name,
       description: clean(String(form.get("description") ?? "")),
@@ -813,7 +826,7 @@ function ProjectDialog({
     <dialog
       ref={ref}
       className="task-dialog directory-dialog"
-      onCancel={onClose}
+      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
       aria-labelledby="project-dialog-title"
     >
       <form onSubmit={submit}>
@@ -828,6 +841,7 @@ function ProjectDialog({
             className="icon-button"
             type="button"
             aria-label="Close project editor"
+            disabled={saving}
             onClick={onClose}
           >
             <X size={20} />
@@ -840,7 +854,7 @@ function ProjectDialog({
             required
             maxLength={80}
             defaultValue={project?.name}
-            readOnly={Boolean(project)}
+            readOnly={!remote && Boolean(project)}
             autoFocus
           />
         </label>
@@ -858,11 +872,12 @@ function ProjectDialog({
             {error}
           </p>
         )}
+        {conflict && <button className="secondary-button" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>
-          <button className="secondary-button" type="button" onClick={onClose}>
+          <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>
             Cancel
           </button>
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={saving}>
             <Check size={16} />
             Save project
           </button>

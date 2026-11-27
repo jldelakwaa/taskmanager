@@ -1,0 +1,97 @@
+import type { Task, Status, Priority } from "./preview-tasks";
+import type { AccessRole, Directory } from "./workspace-directory";
+
+export class WorkspaceRequestError extends Error {
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+export async function workspaceRequest<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/api/workspace${path}`, {
+    method, credentials: "same-origin", cache: "no-store", signal,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new WorkspaceRequestError(response.status, result.message || "Unable to complete this request.");
+  return result as T;
+}
+
+export function plannedOnDate(task: Task, date: string) {
+  if (!task.date) return false;
+  if (!task.time) return task.date === date;
+  const end = task.endDate || task.date;
+  return task.date <= date && date <= end && !(date === end && task.endTime === "00:00");
+}
+async function allPages<T>(resource: string): Promise<T[]> {
+  const items: T[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ limit: "100" });
+    if (cursor) params.set("cursor", cursor);
+    const page: { items: T[]; nextCursor: string | null } = await workspaceRequest(`/${resource}?${params}`);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (cursor && seen.has(cursor)) throw new Error("The workspace could not finish loading. Please reload.");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return items;
+}
+
+function zonedParts(instant: string | Date, timezone: string) {
+  return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(instant)).map(part => [part.type, part.value]));
+}
+export function zonedInstant(date: string, time: string, timezone: string) {
+  const desired = Date.parse(`${date}T${time}:00Z`);
+  if (!Number.isFinite(desired)) throw new Error("Choose a valid scheduled date and time.");
+  let guess = desired;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const p = zonedParts(new Date(guess), timezone);
+    const actual = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
+    if (actual === desired) return new Date(guess).toISOString();
+    guess += desired - actual;
+  }
+  throw new Error("This local time does not exist in the workspace timezone. Choose another time.");
+}
+
+type WorkspaceRow = { name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
+type MemberRow = { user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
+type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
+type TaskRow = { id: string; title: string; description: string; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
+export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
+
+export async function loadWorkspace(): Promise<WorkspaceSnapshot> {
+  const workspace = await workspaceRequest<WorkspaceRow>();
+  const [members, projects, rows] = await Promise.all([
+    allPages<MemberRow>(workspace.viewer.role === "Admin" ? "members" : "directory"),
+    allPages<ProjectRow>("projects"), allPages<TaskRow>("tasks"),
+  ]);
+  const directory: Directory = {
+    settings: { name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
+    members: members.map((row, index) => ({ id: row.user_id, name: row.name, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,
+      initials: row.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(), color: ["blue", "purple", "orange"][index % 3] })),
+    projects: projects.map(row => ({ id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
+  };
+  const tasks = rows.filter(row => !row.archived_at).map(row => {
+    const start = row.scheduled_start ? zonedParts(row.scheduled_start, workspace.timezone) : null;
+    const end = row.scheduled_end ? zonedParts(row.scheduled_end, workspace.timezone) : null;
+    return { id: row.id, title: row.title, description: row.description, status: row.status, priority: row.priority,
+      assignee: row.assignee_id ?? "", projectId: row.project_id, project: projects.find(project => project.id === row.project_id)?.name ?? "Project",
+      date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : "",
+      dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
+  });
+  return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId };
+}
+
+export function taskMutation(task: Task, old: Task | undefined, timezone: string, role: AccessRole) {
+  if (role === "Member") return { version: task.version, status: task.status };
+  const scheduleChanged = !old || old.date !== task.date || old.time !== task.time || old.endTime !== task.endTime || old.endDate !== task.endDate;
+  const schedule = !scheduleChanged ? {} : task.date && task.time ? {
+    scheduledStart: zonedInstant(task.date, task.time, timezone),
+    scheduledEnd: zonedInstant(task.endDate || task.date, task.endTime || task.time, timezone), allDayDate: null,
+  } : { scheduledStart: null, scheduledEnd: null, allDayDate: task.date || null };
+  return { version: task.version, title: task.title, description: task.description, status: task.status, priority: task.priority,
+    projectId: task.projectId, assigneeId: task.assignee || null, dueDate: task.dueDate || null, ...schedule };
+}

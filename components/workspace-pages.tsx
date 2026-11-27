@@ -15,7 +15,7 @@ import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { useMarketingTheme } from "./marketing-theme";
 
 export function TeamPageContent() {
-  const { directory } = useWorkspaceData();
+  const { directory, remote } = useWorkspaceData();
   const tasks = useWorkspaceTasks();
   const [query, setQuery] = useState("");
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -31,7 +31,7 @@ export function TeamPageContent() {
       <div className="workspace-section-toolbar">
         <div>
           <h2>Your people. A shared purpose.</h2>
-          <p>A sample directory of the people moving work forward.</p>
+          <p>{remote ? "Your workspace members. Counts reflect the tasks you can access." : "A sample directory of the people moving work forward."}</p>
         </div>
         <label className="workspace-search">
           <Search size={16} />
@@ -107,14 +107,15 @@ export function TeamPageContent() {
         </div>
       )}
       <div className="workspace-inline-note">
-        Sample members are managed in the admin area. Their roles do not change
-        real account access.
+        {remote ? "Workspace membership and roles are managed by administrators."
+          : "Sample members are managed in the admin area. Their roles do not change real account access."}
       </div>
     </div>
   );
 }
 
 export function PreferencesContent() {
+  const { directory, remote } = useWorkspaceData();
   const { theme, setTheme } = useMarketingTheme();
   return (
     <div className="workspace-page-stack">
@@ -185,11 +186,11 @@ export function PreferencesContent() {
         <dl className="workspace-detail-list">
           <div>
             <dt>Time zone</dt>
-            <dd>Asia/Manila (UTC+08:00)</dd>
+            <dd>{directory.settings.timezone || "Asia/Manila"}</dd>
           </div>
           <div>
-            <dt>Data in this prototype</dt>
-            <dd>Sample tasks and members, stored in this browser</dd>
+            <dt>Workspace data</dt>
+            <dd>{remote ? "Shared tasks and members, saved to your company database" : "Sample tasks and members, stored in this browser"}</dd>
           </div>
           <div>
             <dt>Task statuses</dt>

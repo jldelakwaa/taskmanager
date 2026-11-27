@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { chromium } from "playwright";
+import { migrateWorkspace } from "./migrate-workspace.mjs";
+import { bootstrapWorkspace } from "../lib/workspace-store.mjs";
+
+// Full browser -> Next.js -> Better Auth -> pg -> ephemeral PostgreSQL flow.
+// Never load .env or use production credentials. Build first with pnpm build.
+const db = await PGlite.create();
+const socket = new PGLiteSocketServer({ db, host: "127.0.0.1", port: 0, maxConnections: 10 });
+let child, browser, pool;
+try {
+  await socket.start();
+  const reservation = createServer(); reservation.listen(0, "127.0.0.1"); await once(reservation, "listening");
+  const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
+  const origin = `http://127.0.0.1:${port}`;
+  Object.assign(process.env, { DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres`,
+    DATABASE_POOL_MAX: "1", DATABASE_SSL_CA: "", DATABASE_SSL_CA_FILE: "", BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"), BETTER_AUTH_URL: origin,
+    GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", WORKSPACE_ID: "smoke-company", ADMIN_USER_IDS: "" });
+  const { betterAuth } = await import("better-auth");
+  const { getMigrations } = await import("better-auth/db/migration");
+  const { authOptions, pool: authPool } = await import("../lib/auth-options.mjs"); pool = authPool;
+  await (await getMigrations(authOptions)).runMigrations();
+  await migrateWorkspace(pool, true);
+  const auth = betterAuth({ ...authOptions, emailAndPassword: { ...authOptions.emailAndPassword, autoSignIn: false }, logger: { disabled: true } });
+  const password = randomBytes(24).toString("base64url");
+  const admin = (await auth.api.signUpEmail({ body: { name: "Seed Admin", email: "admin@example.test", password } })).user;
+  const member = (await auth.api.signUpEmail({ body: { name: "Seed Member", email: "member@example.test", password } })).user;
+  await bootstrapWorkspace(pool, admin.id, "smoke-company");
+
+  child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    cwd: process.cwd(), env: { ...process.env, NODE_ENV: "production" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+  });
+  child.stdout.resume(); child.stderr.resume();
+  for (let attempt = 0; ; attempt++) {
+    try { if ((await fetch(`${origin}/api/auth/get-session`)).ok) break; } catch {}
+    if (attempt > 100 || child.exitCode !== null) throw new Error("The isolated app server did not start. Run pnpm build first.");
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const adminContext = await browser.newContext(); const memberContext = await browser.newContext();
+  await adminContext.addInitScript(() => localStorage.setItem("coliconstruct-task-preview-v1", JSON.stringify([{ id: "browser-only", title: "Browser sample", description: "", status: "To do", priority: "Low", assignee: "alex", project: "Engineering", date: "2026-10-29", time: "" }])));
+  const adminPage = await adminContext.newPage(); const memberPage = await memberContext.newPage();
+  const errors = []; for (const page of [adminPage, memberPage]) {
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error" && /hydrat/i.test(message.text())) errors.push(message.text()); });
+  }
+  async function login(page, email) {
+    await page.goto(`${origin}/sign-in`);
+    await page.locator('input[name="email"]').fill(email); await page.locator('input[name="password"]').fill(password);
+    await page.locator('button[type="submit"]').click(); await page.waitForURL("**/dashboard");
+  }
+  async function ready(page) { await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor(); await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" }); }
+  await login(memberPage, member.email);
+  await memberPage.getByRole("heading", { name: "Workspace access pending" }).waitFor();
+  await login(adminPage, admin.email); await ready(adminPage);
+  assert.ok(!(await adminPage.locator("body").innerText()).includes("Review structural drawings"));
+  assert.ok(!(await adminPage.locator("body").innerText()).includes("Browser sample"));
+  assert.equal((await (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json()).items.length, 0);
+  assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).isDisabled(), true);
+  console.log("Real login, pending membership, empty workspace without sample fallback: passed");
+
+  await adminPage.goto(`${origin}/admin/users`); await ready(adminPage);
+  await adminPage.getByRole("button", { name: "Add member", exact: true }).click();
+  await adminPage.getByRole("dialog").locator('input[name="email"]').fill(member.email);
+  await adminPage.getByRole("button", { name: "Save member", exact: true }).click();
+  await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
+  await adminPage.getByRole("row").filter({ hasText: "Seed Member" }).waitFor();
+  await memberPage.reload(); await ready(memberPage);
+  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
+  await memberPage.goto(`${origin}/admin`); await memberPage.getByRole("heading", { name: "Administrator access required" }).waitFor();
+  console.log("Admin adds registered user; Member access and admin restriction: passed");
+
+  await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
+  await adminPage.route("**/api/workspace/projects", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage." }) }), { times: 1 });
+  await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+  await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Live project");
+  await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
+  await adminPage.getByRole("dialog").getByRole("alert").waitFor();
+  assert.equal(await adminPage.getByRole("dialog").locator('input[name="name"]').inputValue(), "Live project");
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 0);
+  await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
+  await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 1);
+  console.log("Failed save preserves draft; explicit retry creates one record: passed");
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  let dialog = adminPage.getByRole("dialog");
+  await dialog.locator('input[name="title"]').fill("Shared inspection");
+  await dialog.locator('select[name="assignee"]').selectOption(member.id);
+  await dialog.locator('input[name="date"]').fill("2026-11-02");
+  await dialog.locator('input[name="time"]').fill("09:00");
+  await dialog.locator('input[name="endTime"]').fill("10:00");
+  await dialog.locator('input[name="dueDate"]').fill("2026-11-03");
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const persisted = (await pool.query("SELECT *,due_date::text AS due FROM tm_task WHERE title='Shared inspection'")).rows[0];
+  assert.equal(persisted.assignee_id, member.id); assert.equal(persisted.due, "2026-11-03");
+  assert.equal(new Date(persisted.scheduled_start).toISOString(), "2026-11-02T01:00:00.000Z");
+  await adminPage.reload(); await ready(adminPage); await adminPage.getByText("Shared inspection", { exact: true }).first().waitFor();
+  await memberPage.goto(`${origin}/tasks`); await ready(memberPage);
+  await memberPage.getByText("Shared inspection", { exact: true }).first().click();
+  dialog = memberPage.getByRole("dialog"); assert.equal(await dialog.locator('input[name="title"]').getAttribute("readonly"), "");
+  await dialog.locator('select[name="status"]').selectOption("Done"); await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal((await pool.query("SELECT status FROM tm_task WHERE id=$1", [persisted.id])).rows[0].status, "Done");
+  console.log("Project/task CRUD, timezone, database persistence, second-browser progress: passed");
+
+  await adminPage.reload(); await ready(adminPage);
+  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  dialog = adminPage.getByRole("dialog");
+  await dialog.locator('input[name="title"]').fill("Unscheduled review");
+  await dialog.locator('input[name="date"]').fill(""); await dialog.locator('select[name="assignee"]').selectOption("");
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
+  assert.match(await adminPage.locator("body").innerText(), /Unscheduled/);
+  console.log("Unscheduled/unassigned tasks render without sample fallback or date errors: passed");
+
+  await adminPage.reload(); await ready(adminPage); await adminPage.getByText("Shared inspection", { exact: true }).first().click();
+  dialog = adminPage.getByRole("dialog"); await dialog.locator('input[name="title"]').fill("Unsaved draft");
+  const current = (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json();
+  const version = (await current).items.find(item => item.id === persisted.id).version;
+  const changed = await adminPage.request.patch(`${origin}/api/workspace/tasks/${persisted.id}`, { headers: { Origin: origin }, data: { version, status: "On Hold" } }); assert.equal(changed.status(), 200);
+  await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  await dialog.getByRole("alert").waitFor(); assert.match(await dialog.getByRole("alert").innerText(), /changed/);
+  assert.equal(await dialog.locator('input[name="title"]').inputValue(), "Unsaved draft");
+  await dialog.getByRole("button", { name: "Discard draft and reload" }).click(); await ready(adminPage);
+  assert.equal((await pool.query("SELECT title FROM tm_task WHERE id=$1", [persisted.id])).rows[0].title, "Shared inspection");
+  console.log("409 conflict preserves draft; explicit discard/reload: passed");
+
+  const forbidden = await memberPage.request.post(`${origin}/api/workspace/projects`, { headers: { Origin: origin }, data: { name: "Forbidden" } }); assert.equal(forbidden.status(), 403);
+  const lookup = await memberPage.request.post(`${origin}/api/workspace/member-lookup`, { headers: { Origin: origin }, data: { email: admin.email } }); assert.equal(lookup.status(), 403);
+  const directory = await memberPage.request.get(`${origin}/api/workspace/directory`); assert.ok(!(await directory.text()).includes(admin.email));
+  console.log("Direct-request role enforcement and directory email privacy: passed");
+
+  const activityDate = (await pool.query("SELECT (created_at AT TIME ZONE 'Asia/Manila')::date::text AS date FROM tm_activity WHERE task_id=$1 AND actor_id=$2 ORDER BY id DESC LIMIT 1", [persisted.id, member.id])).rows[0].date;
+  const currentTask = (await (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json()).items.find(item => item.id === persisted.id);
+  const reassigned = await adminPage.request.patch(`${origin}/api/workspace/tasks/${persisted.id}`, { headers: { Origin: origin }, data: { version: currentTask.version, assigneeId: admin.id, title: "Reassigned inspection" } });
+  assert.equal(reassigned.status(), 200);
+  await memberPage.goto(`${origin}/reports?date=${activityDate}`); await ready(memberPage);
+  const memberFeed = memberPage.getByRole("region", { name: "Daily activity", exact: true });
+  await memberFeed.locator(".activity-event").first().waitFor();
+  assert.match(await memberFeed.innerText(), /Shared inspection/);
+  assert.ok(!(await memberFeed.innerText()).includes("Reassigned inspection"));
+  assert.equal(await memberFeed.locator(".activity-summary > div").filter({ hasText: "Completed" }).locator("strong").innerText(), "1");
+  await memberFeed.getByRole("button", { name: "View task history", exact: true }).first().click();
+  const historyDialog = memberPage.getByRole("dialog", { name: "Task history", exact: true });
+  await historyDialog.locator(".activity-event").first().waitFor();
+  assert.equal(await historyDialog.locator(".activity-event").count(), 1);
+  assert.ok(!(await historyDialog.innerText()).includes("Reassigned inspection"));
+  await historyDialog.getByRole("button", { name: "Close task history", exact: true }).click();
+  const forbiddenReport = await memberPage.request.get(`${origin}/api/workspace/report?date=${activityDate}&userId=${admin.id}`);
+  assert.equal(forbiddenReport.status(), 403);
+  const reassignedRow = await reassigned.json();
+  const restoredTask = await adminPage.request.patch(`${origin}/api/workspace/tasks/${persisted.id}`, { headers: { Origin: origin }, data: { version: reassignedRow.version, assigneeId: member.id, title: "Shared inspection" } });
+  assert.equal(restoredTask.status(), 200);
+  console.log("Historical work stays attributed after reassignment; former-assignee history stays scoped: passed");
+
+  await pool.query(`INSERT INTO tm_activity(workspace_id,task_id,actor_id,event_type,before_value,after_value,created_at)
+    SELECT t.workspace_id,t.id,$2,'task.updated',to_jsonb(t),to_jsonb(t),($3::date + TIME '12:00') AT TIME ZONE 'Asia/Manila'
+    FROM tm_task t CROSS JOIN generate_series(1,55) WHERE t.id=$1`, [persisted.id, member.id, activityDate]);
+  await adminPage.goto(`${origin}/reports?date=${activityDate}&user=${member.id}&project=${persisted.project_id}`); await ready(adminPage);
+  const feed = adminPage.getByRole("region", { name: "Daily activity", exact: true });
+  await feed.locator(".activity-event").first().waitFor();
+  assert.equal(await feed.locator(".activity-event").count(), 50);
+  assert.equal(await feed.locator(".activity-summary > div").filter({ hasText: "Completed" }).locator("strong").innerText(), "1");
+  await feed.getByRole("button", { name: "Load more activity", exact: true }).click();
+  await feed.getByRole("button", { name: "Load more activity", exact: true }).waitFor({ state: "hidden" });
+  assert.equal(await feed.locator(".activity-event").count(), 56);
+  await adminPage.reload(); await ready(adminPage);
+  assert.equal(await adminPage.getByRole("combobox", { name: "Report user", exact: true }).inputValue(), member.id);
+  assert.equal(await adminPage.getByRole("combobox", { name: "Report project", exact: true }).inputValue(), persisted.project_id);
+  await adminPage.getByRole("button", { name: "Planned tasks", exact: true }).click();
+  await adminPage.waitForURL("**view=planned*");
+  await adminPage.locator("#report-date").fill("2026-11-02");
+  await adminPage.waitForURL("**date=2026-11-02*");
+  await adminPage.getByRole("button", { name: /Shared inspection/ }).first().click();
+  const taskEditor = adminPage.getByRole("dialog", { name: "Task details", exact: true });
+  await taskEditor.locator(".task-history-panel > summary").click();
+  const taskTimeline = taskEditor.getByRole("region", { name: "Task history events", exact: true });
+  await taskTimeline.locator(".activity-event").first().waitFor();
+  await taskTimeline.getByRole("button", { name: "Load more activity", exact: true }).click();
+  await taskTimeline.getByRole("button", { name: "Load more activity", exact: true }).waitFor({ state: "hidden" });
+  assert.match(await taskTimeline.innerText(), /Seed Admin/); assert.match(await taskTimeline.innerText(), /Seed Member/);
+  assert.match(await taskTimeline.innerText(), /Created/); assert.match(await taskTimeline.innerText(), /Completed/);
+  const originalVersion = (await pool.query("SELECT version FROM tm_task WHERE id=$1", [persisted.id])).rows[0].version;
+  await taskTimeline.getByRole("button", { name: "Refresh activity", exact: true }).click();
+  await taskTimeline.locator(".activity-event").first().waitFor();
+  assert.equal((await pool.query("SELECT version FROM tm_task WHERE id=$1", [persisted.id])).rows[0].version, originalVersion);
+  await taskEditor.getByRole("button", { name: "Close task editor", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Activity", exact: true }).click();
+  await adminPage.waitForURL("**view=activity*");
+  await adminPage.locator("#report-date").fill(activityDate);
+  await adminPage.waitForURL(`**date=${activityDate}*`);
+  await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
+  mkdirSync(".artifacts", { recursive: true });
+  await adminPage.screenshot({ path: ".artifacts/daily-activity-desktop.png" });
+  await adminPage.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await adminPage.screenshot({ path: ".artifacts/daily-activity-mobile-dark.png" });
+  await adminPage.getByRole("button", { name: "View task history", exact: true }).first().click();
+  const mobileHistory = adminPage.getByRole("dialog", { name: "Task history", exact: true });
+  await mobileHistory.locator(".activity-event").first().waitFor();
+  assert.ok(await mobileHistory.evaluate(element => element.scrollWidth <= element.clientWidth));
+  await adminPage.screenshot({ path: ".artifacts/task-history-mobile-dark.png" });
+  await mobileHistory.getByRole("button", { name: "Close task history", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await adminPage.setViewportSize({ width: 1280, height: 900 });
+  console.log("Daily actor/project/date filters, complete pagination, planned mode, and read-only task history: passed");
+
+  await adminPage.goto(`${origin}/admin/settings`); await ready(adminPage);
+  await adminPage.locator('input[name="name"]').fill("Shared company");
+  await adminPage.locator('select[name="weekStartsOn"]').selectOption("Monday");
+  await adminPage.getByRole("button", { name: "Save settings", exact: true }).click();
+  await adminPage.getByText("Workspace settings saved for the team.", { exact: true }).waitFor();
+  await memberPage.goto(`${origin}/calendar`); await ready(memberPage);
+  assert.match(await memberPage.locator("body").innerText(), /Shared company/);
+  await memberPage.getByRole("button", { name: /^View report for/ }).first().click();
+  await memberPage.waitForURL("**/reports?date=*"); await ready(memberPage);
+  assert.ok(new URL(memberPage.url()).searchParams.has("date"));
+  assert.equal(await memberPage.locator('#report-date').inputValue(), new URL(memberPage.url()).searchParams.get("date"));
+  console.log("Shared settings and calendar/report date navigation: passed");
+
+  await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
+  await adminPage.getByRole("button", { name: /Edit/, exact: false }).first().click();
+  await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Renamed project");
+  await adminPage.getByRole("button", { name: "Save project", exact: true }).click(); await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
+  await memberPage.goto(`${origin}/tasks`); await ready(memberPage); await memberPage.getByText("Renamed project", { exact: true }).first().waitFor();
+  await adminPage.route("**/api/workspace/tasks?*", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Temporary read failure." }) }), { times: 1 });
+  await adminPage.goto(`${origin}/team`);
+  await adminPage.getByRole("heading", { name: "Workspace unavailable", exact: true }).waitFor();
+  assert.ok(!(await adminPage.locator("body").innerText()).includes("Browser sample"));
+  await adminPage.getByRole("button", { name: "Try again", exact: true }).click(); await ready(adminPage);
+  console.log("Failed load never falls back to samples; retry restores database view: passed");
+  await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
+  await adminPage.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await adminPage.setViewportSize({ width: 390, height: 844 }); await adminPage.reload(); await ready(adminPage);
+  assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await adminPage.locator(".workspace-app").getAttribute("data-theme"), "dark");
+  await adminPage.goto(`${origin}/admin/users`); await ready(adminPage);
+  const memberRow = adminPage.getByRole("row").filter({ hasText: "Seed Member" });
+  await memberRow.getByRole("button", { name: "Deactivate Seed Member", exact: true }).click();
+  await adminPage.getByText("Member deactivated; sessions revoked.", { exact: true }).waitFor();
+  await memberPage.goto(`${origin}/tasks`); await memberPage.waitForURL("**/sign-in");
+  assert.equal((await pool.query("SELECT assignee_id FROM tm_task WHERE id=$1", [persisted.id])).rows[0].assignee_id, member.id);
+  await adminPage.goto(`${origin}/preview`);
+  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  dialog = adminPage.getByRole("dialog"); await dialog.locator('input[name="title"]').fill("Public demonstration");
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
+  await adminPage.reload({ waitUntil: "networkidle" }); await adminPage.getByText("Public demonstration", { exact: true }).first().waitFor();
+  assert.match(await adminPage.locator("body").innerText(), /Public demonstration/);
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_task WHERE title='Public demonstration'")).rows[0].count, 0);
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+  assert.ok(!(await adminPage.locator("body").innerText()).includes("Public demonstration"));
+  assert.deepEqual(errors, []);
+  console.log("Project rename, mobile containment, deactivation and session revocation: passed");
+  console.log("Public preview persistence stays separate from authenticated company records: passed");
+  console.log("Isolated full-stack workspace smoke passed. No production accounts or data changed.");
+} finally {
+  if (browser) await browser.close();
+  if (child && child.exitCode === null) { const exited = once(child, "exit"); child.kill(); await exited; }
+  if (pool) await pool.end();
+  await socket.stop(); await db.close();
+}
