@@ -17,7 +17,7 @@
   font-size: 13px;
   color-scheme: light;
 }
-.auth-page[data-theme="dark"] {
+:is(.auth-page[data-theme="dark"], html[data-theme="dark"] .auth-page) {
   --auth-bg: #0d1c2b;
   --auth-surface: #162a3e;
   --auth-soft: #1d354e;
@@ -47,7 +47,7 @@
   width: 100%;
   height: auto;
 }
-.auth-page[data-theme="dark"] .auth-brand {
+:is(.auth-page[data-theme="dark"], html[data-theme="dark"] .auth-page) .auth-brand {
   background: #f0f6fc;
   border-radius: 6px;
   padding: 3px 7px;
@@ -375,7 +375,7 @@
   line-height: 1.8;
   margin-top: 17px;
 }
-.auth-page[data-theme="dark"] .auth-error {
+:is(.auth-page[data-theme="dark"], html[data-theme="dark"] .auth-page) .auth-error {
   background: #422e2b;
   border-color: #714f46;
   color: #edbcab;

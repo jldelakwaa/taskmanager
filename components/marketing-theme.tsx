@@ -9,7 +9,7 @@ let fallbackTheme: Theme = "light";
 
 function subscribe(callback: () => void) {
   function storageChanged(event: StorageEvent) {
-    if (event.key === THEME_KEY || event.key === null) callback();
+    if (event.key === THEME_KEY || event.key === null) { applyDocumentTheme(readTheme()); callback(); }
   }
   window.addEventListener(THEME_EVENT, callback);
   window.addEventListener("storage", storageChanged);
@@ -31,10 +31,16 @@ function serverTheme(): Theme {
   return "light";
 }
 
+function applyDocumentTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
 export function useMarketingTheme() {
   const theme = useSyncExternalStore(subscribe, readTheme, serverTheme);
   function setTheme(next: Theme) {
     fallbackTheme = next;
+    applyDocumentTheme(next);
     try {
       window.localStorage.setItem(THEME_KEY, next);
     } catch {

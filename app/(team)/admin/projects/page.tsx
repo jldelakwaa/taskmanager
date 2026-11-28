@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { WorkspaceRoute } from "@/components/workspace-route";
 import { AdminWorkspace } from "@/components/admin-workspace";
 
 export const metadata: Metadata = {
@@ -8,8 +7,8 @@ export const metadata: Metadata = {
 };
 export default function Page() {
   return (
-    <WorkspaceRoute section="admin">
-      <AdminWorkspace key="users" section="users" />
-    </WorkspaceRoute>
+    <>
+      <AdminWorkspace key="projects" section="projects" />
+    </>
   );
 }

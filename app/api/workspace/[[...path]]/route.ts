@@ -1,6 +1,6 @@
 import { authConfigured, getAuth } from "@/lib/auth";
 import { pool } from "@/lib/auth-options.mjs";
-import { listRecords, lookupAccount, mutateRecord, WorkspaceError } from "@/lib/workspace-store.mjs";
+import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, WorkspaceError } from "@/lib/workspace-store.mjs";
 import { getSessionCookie } from "better-auth/cookies";
 import { readActivity } from "@/lib/workspace-reports.mjs";
 
@@ -38,14 +38,18 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const workspaceId = process.env.WORKSPACE_ID || "coliconstruct";
     const parts = (await context.params).path ?? [];
     const [resource = "workspace", id] = parts;
-    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history"].includes(resource)) {
+    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot"].includes(resource)) {
       return json({ message: "Resource not found." }, 404);
     }
     if (request.method === "GET") {
       if (id) return json({ message: "Use the paginated collection endpoint." }, 404);
       const query = Object.fromEntries(new URL(request.url).searchParams);
+      if (resource === "snapshot") {
+        if (Object.keys(query).length) return json({ message: "Unexpected query parameters." }, 400);
+        return json(await readWorkspaceSnapshot(pool, workspaceId, session.user.id));
+      }
       if (["report", "history"].includes(resource)) return json(await readActivity(pool, workspaceId, session.user.id, resource, query));
-      if (Object.keys(query).some(key => !["limit", "cursor"].includes(key))) return json({ message: "Unexpected query parameters." }, 400);
+      if (Object.keys(query).some(key => !(resource === "accounts" ? ["limit", "cursor", "status", "search"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
       return json(await listRecords(pool, workspaceId, session.user.id, resource, query));
     }
     // Cookie-authenticated mutations must originate from the app, including API callers.

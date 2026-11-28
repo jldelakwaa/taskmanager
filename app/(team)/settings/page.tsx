@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { WorkspaceRoute } from "@/components/workspace-route";
 import { PreferencesContent } from "@/components/workspace-pages";
 
 export const metadata: Metadata = {
@@ -9,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <WorkspaceRoute section="settings">
+    <>
       <PreferencesContent />
-    </WorkspaceRoute>
+    </>
   );
 }

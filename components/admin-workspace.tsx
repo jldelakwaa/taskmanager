@@ -20,12 +20,14 @@ import {
 } from "lucide-react";
 import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { localId } from "@/lib/local-id";
+import { AccountRequests } from "./account-requests";
 import type { AccessRole, Member, Project } from "@/lib/workspace-directory";
 
-export type AdminSection = "overview" | "users" | "projects" | "settings";
+export type AdminSection = "overview" | "users" | "accounts" | "projects" | "settings";
 const tabs = [
   { id: "overview", label: "Overview", href: "/admin", icon: LayoutDashboard },
   { id: "users", label: "Users & roles", href: "/admin/users", icon: Users },
+  { id: "accounts", label: "Account requests", href: "/admin/accounts", icon: UserCheck },
   {
     id: "projects",
     label: "Projects",
@@ -34,7 +36,7 @@ const tabs = [
   },
   {
     id: "settings",
-    label: "Workspace settings",
+    label: "Team settings",
     href: "/admin/settings",
     icon: Settings2,
   },
@@ -210,16 +212,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
   if (remote && viewerRole !== "Admin") return <div className="workspace-empty"><h2>Administrator access required</h2><p>Your workspace role has changed. Open the dashboard to continue.</p><Link href="/dashboard">Back to dashboard</Link></div>;
   return (
     <div className="workspace-page-stack" aria-busy={saving}>
-      <div className="admin-preview-banner">
-        <ShieldCheck size={20} />
-        <div>
-          <strong>{remote ? "Workspace administration" : "Administration preview"}</strong>
-          <p>
-            {remote ? "Manage team access, projects, and settings for your company workspace."
-              : "Manage sample members, projects, and workspace settings. These changes stay in this browser and do not modify real accounts or permissions."}
-          </p>
-        </div>
-      </div>
       <nav className="admin-tabs" aria-label="Administration pages">
         {tabs.map((tab) => (
           <Link
@@ -250,6 +242,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           {error}
         </div>
       )}
+      {section === "accounts" && <AccountRequests />}
       {section === "overview" && (
         <>
           <div className="stats-grid admin-stats">
@@ -264,17 +257,17 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                 label: "Administrators",
                 value: activeAdmins,
                 icon: ShieldCheck,
-                note: remote ? "Workspace administrators" : "Sample administrator roles",
+                note: "",
               },
               {
                 label: "Active projects",
                 value: directory.projects.filter((project) => !project.archived)
                   .length,
                 icon: FolderClosed,
-                note: "Spaces for your team's work",
+                note: "",
               },
               {
-                label: "Workspace tasks",
+                label: "Tasks",
                 value: tasks.length,
                 icon: CheckCheck,
                 note: `${tasks.filter((task) => task.status === "Done").length} completed tasks`,
@@ -288,15 +281,14 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                   </span>
                 </div>
                 <strong>{String(stat.value).padStart(2, "0")}</strong>
-                <span className="stat-note">{stat.note}</span>
+                {stat.note && <span className="stat-note">{stat.note}</span>}
               </article>
             ))}
           </div>
           <section className="workspace-panel">
             <header>
               <div>
-                <h2>A clear view of your workspace.</h2>
-                <p>Keep the people, projects, and preferences in order.</p>
+                <h2>Manage your team</h2>
               </div>
             </header>
             <div className="admin-shortcuts">
@@ -304,13 +296,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                 <Link key={tab.id} href={tab.href}>
                   <tab.icon size={23} />
                   <h3>{tab.label}</h3>
-                  <p>
-                    {tab.id === "users"
-                      ? remote ? "Manage registered members and their workspace roles." : "Maintain sample team members and their demo roles."
-                      : tab.id === "projects"
-                        ? "Create project spaces and archive completed work areas."
-                        : "Set the workspace name and calendar week start."}
-                  </p>
                   <span>
                     Manage <ArrowUpRight size={15} />
                   </span>
@@ -321,11 +306,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           <section className="workspace-panel">
             <header>
               <div>
-                <h2>Roles at a glance</h2>
-                <p>
-                  Demo role distribution. Real administrator access is
-                  configured on the server.
-                </p>
+                <h2>Team roles</h2>
               </div>
             </header>
             <div className="admin-role-summary">
@@ -341,7 +322,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                       ).length
                     }
                   </strong>
-                  <span>{remote ? "workspace members" : "sample members"}</span>
                 </div>
               ))}
             </div>
@@ -353,7 +333,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           <div className="workspace-section-toolbar">
             <div>
               <h2>People make the workspace.</h2>
-              <p>{remote ? "Add registered accounts and manage their workspace roles." : "Add sample members and organize their demo roles."}</p>
             </div>
             <button
               className="primary-button"
@@ -472,7 +451,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           <div className="workspace-section-toolbar">
             <div>
               <h2>A space for every kind of work.</h2>
-              <p>Projects connect task planning across the workspace.</p>
             </div>
             <button
               className="primary-button"
@@ -583,15 +561,15 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               <Settings2 size={22} />
             </span>
             <div>
-              <h2>A workspace that feels like yours.</h2>
+              <h2>Team settings</h2>
               <p>
-                {remote ? "These settings apply to everyone in the company workspace." : "These settings apply to the sample workspace on this browser."}
+                {remote ? "Applies to everyone on your team." : "Saved in this browser for the demo."}
               </p>
             </div>
           </header>
           <form onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="workspace-settings-form">
             <label>
-              Workspace name
+              Team name
               <input
                 name="name"
                 required
@@ -626,9 +604,6 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
             </div>
             {remote && conflict && <button className="secondary-button" type="button" disabled={saving} onClick={() => window.location.reload()}>Discard draft and reload</button>}
             <footer>
-              <span className="workspace-form-note">
-                Task records and account permissions are preserved.
-              </span>
               <button className="primary-button" type="submit" disabled={saving}>
                 <Check size={16} />
                 Save settings
@@ -713,7 +688,6 @@ function MemberDialog({
       <form onSubmit={submit}>
         <header>
           <div>
-            <span className="eyebrow">{remote ? "WORKSPACE MEMBERS" : "DEMO DIRECTORY"}</span>
             <h2 id="member-dialog-title">
               {remote ? member ? "Edit member access" : "Add registered member" : member ? "Edit sample member" : "Add sample member"}
             </h2>
@@ -773,8 +747,8 @@ function MemberDialog({
           </p>
         )}
         <p className="workspace-form-note">
-          {remote ? "The person must already have an account. This grants workspace access; no invitation email is sent. Profile names and emails are managed by the account owner."
-            : "This creates a sample directory entry. No login account or invitation is created."}
+          {remote ? "Use an existing account. No invitation is sent."
+            : "Demo entry only."}
         </p>
         {conflict && <button className="secondary-button" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>
@@ -832,7 +806,6 @@ function ProjectDialog({
       <form onSubmit={submit}>
         <header>
           <div>
-            <span className="eyebrow">WORKSPACE PROJECTS</span>
             <h2 id="project-dialog-title">
               {project ? "Edit project details" : "Create a project"}
             </h2>

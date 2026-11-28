@@ -43,6 +43,7 @@ export function AuthForm({
   const signingUp = mode === "sign-up";
   const { theme, setTheme } = useMarketingTheme();
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -312,13 +313,25 @@ export function AuthForm({
                     <input
                       id={`${formId}-confirmPassword`}
                       name="confirmPassword"
-                      type={showPassword ? "text" : "password"}
+                      type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
                       placeholder="Re-enter your password"
                       required
                       minLength={12}
                       maxLength={128}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      aria-label={
+                        showConfirmPassword
+                          ? "Hide confirm password"
+                          : "Show confirm password"
+                      }
+                      aria-pressed={showConfirmPassword}
+                    >
+                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
                   </div>
                 </label>
               )}

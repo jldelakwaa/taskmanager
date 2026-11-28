@@ -6,6 +6,7 @@ import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type D
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
 import { loadWorkspace, taskMutation, workspaceRequest, WorkspaceRequestError, type WorkspaceSnapshot } from "@/lib/workspace-client";
 import { SignOutButton } from "./sign-out-button";
+import { WorkspaceLoading } from "./workspace-loading";
 
 type Data = {
   directory: Directory; tasks: Task[]; remote: boolean; role: AccessRole; userId: string | null;
@@ -21,8 +22,8 @@ function subscribe(callback: () => void) {
 }
 function read(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 
-export function WorkspaceDataProvider({ children, scope = "workspace", remote = false }: { children: ReactNode; scope?: "public" | "workspace"; remote?: boolean }) {
-  return remote ? <RemoteData>{children}</RemoteData> : <DemoData scope={scope}>{children}</DemoData>;
+export function WorkspaceDataProvider({ children, scope = "workspace", remote = false, initialSnapshot }: { children: ReactNode; scope?: "public" | "workspace"; remote?: boolean; initialSnapshot?: WorkspaceSnapshot }) {
+  return remote ? <RemoteData initialSnapshot={initialSnapshot}>{children}</RemoteData> : <DemoData scope={scope}>{children}</DemoData>;
 }
 function DemoData({ children, scope }: { children: ReactNode; scope: "public" | "workspace" }) {
   const directoryKey = scope === "public" ? "coliconstruct-public-directory-v1" : DIRECTORY_KEY;
@@ -44,14 +45,15 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
   }
   return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, saveDirectory, saveTasks }}>{children}</Context>;
 }
-function RemoteData({ children }: { children: ReactNode }) {
-  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+function RemoteData({ children, initialSnapshot }: { children: ReactNode; initialSnapshot?: WorkspaceSnapshot }) {
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(initialSnapshot ?? null);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(true);
+  const [refreshing, setRefreshing] = useState(!initialSnapshot);
   const busy = useRef(false);
   const generation = useRef(0);
+  const initialRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
   const refresh = useCallback(async () => {
     const current = ++generation.current;
     try {
@@ -67,17 +69,19 @@ function RemoteData({ children }: { children: ReactNode }) {
   useEffect(() => {
     const requestGeneration = generation;
     const current = ++requestGeneration.current;
-    loadWorkspace().then(next => {
+    const request = initialSnapshot ? null : initialRequest.current ??= loadWorkspace();
+    request?.then(next => {
       if (requestGeneration.current === current) { setSnapshot(next); setError(""); }
     }).catch(cause => {
       if (requestGeneration.current === current) setError(cause instanceof Error ? cause.message : "Unable to load the workspace.");
     }).finally(() => {
+      if (initialRequest.current === request) initialRequest.current = null;
       if (requestGeneration.current === current) setRefreshing(false);
     });
     const onFocus = () => { if (!busy.current) { setRefreshing(true); void refresh(); } };
     window.addEventListener("focus", onFocus);
     return () => { requestGeneration.current++; window.removeEventListener("focus", onFocus); };
-  }, [refresh]);
+  }, [refresh, initialSnapshot]);
 
   async function mutate(action: () => Promise<unknown>) {
     if (busy.current) return false;
@@ -95,8 +99,9 @@ function RemoteData({ children }: { children: ReactNode }) {
       return false;
     } finally { busy.current = false; setSaving(false); }
   }
-  if (!snapshot) return <main className="workspace-loading workspace-data-state" aria-busy={refreshing}>
-    <h1>{refreshing ? "Loading your workspace…" : "Workspace unavailable"}</h1>
+  if (!snapshot && refreshing) return <WorkspaceLoading />;
+  if (!snapshot) return <main className="workspace-loading workspace-data-state">
+    <h1>Unable to load your team’s data</h1>
     {error && <p role="alert">{error}</p>}
     {!refreshing && <button className="primary-button" onClick={() => { setRefreshing(true); void refresh(); }}>Try again</button>}
     <Link href="/sign-in">Sign In</Link><SignOutButton />

@@ -29,10 +29,6 @@ export function TeamPageContent() {
   return (
     <div className="workspace-page-stack">
       <div className="workspace-section-toolbar">
-        <div>
-          <h2>Your people. A shared purpose.</h2>
-          <p>{remote ? "Your workspace members. Counts reflect the tasks you can access." : "A sample directory of the people moving work forward."}</p>
-        </div>
         <label className="workspace-search">
           <Search size={16} />
           <input
@@ -70,7 +66,6 @@ export function TeamPageContent() {
                 </span>
               </div>
               <h3>{person.name}</h3>
-              <p>{person.role}</p>
               <span className="directory-email">{person.email}</span>
               <div className="directory-card-stats">
                 <span>
@@ -106,10 +101,7 @@ export function TeamPageContent() {
           <p>Try another name or include inactive members.</p>
         </div>
       )}
-      <div className="workspace-inline-note">
-        {remote ? "Workspace membership and roles are managed by administrators."
-          : "Sample members are managed in the admin area. Their roles do not change real account access."}
-      </div>
+      {!remote && <div className="workspace-inline-note">Sample members do not change real account access.</div>}
     </div>
   );
 }
@@ -125,8 +117,7 @@ export function PreferencesContent() {
             <Sun size={21} />
           </span>
           <div>
-            <h2>Make yourself at home.</h2>
-            <p>Choose the appearance that feels right for your day.</p>
+            <h2>Appearance</h2>
           </div>
         </header>
         <div className="theme-choice-grid">
@@ -164,13 +155,11 @@ export function PreferencesContent() {
                   <span className="selected-label">Selected</span>
                 )}
               </span>
-              <small>{option.text}</small>
             </button>
           ))}
         </div>
         <p className="workspace-form-note">
-          Your choice is remembered on this browser and shared with the public
-          page.
+          Saved on this browser.
         </p>
       </section>
       <section className="workspace-panel">
@@ -179,8 +168,7 @@ export function PreferencesContent() {
             <FolderClosed size={21} />
           </span>
           <div>
-            <h2>Workspace details</h2>
-            <p>A few useful things to know.</p>
+            <h2>Team settings</h2>
           </div>
         </header>
         <dl className="workspace-detail-list">

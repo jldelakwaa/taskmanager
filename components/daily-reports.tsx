@@ -63,12 +63,11 @@ export function DailyReports({ initialDate, routed, onDateChange, onOpenTask }: 
     </div>
     {mode === "activity" ? <>
       <h3>Activity on this day</h3>
-      <p className="workspace-inline-note">Activity is attributed to the person who made the change. Titles, status, and project assignment come from the recorded event; names use the current directory. Reassignment does not rewrite past activity.</p>
       {remote && role === "Member" && <p className="workspace-form-note">Only your own recorded activity is shown.</p>}
       {remote ? <ActivityFeed key={`${new URLSearchParams(query)}-${revision}`} kind="report" query={query} timezone={timezone} onHistory={setHistory} />
         : <div className="workspace-empty"><h3>History belongs to the shared workspace</h3><p>Sign in to see recorded activity. Sample tasks do not have historical work records.</p></div>}
     </> : <>
-      <h3>Planned tasks for this day</h3><p className="workspace-inline-note">Tasks scheduled on this date, including work continuing overnight. These show their current status and assignee; they are not a historical snapshot.</p>
+      <h3>Planned tasks for this day</h3>
       {!plan.length && <div className="workspace-empty"><h3>No tasks scheduled</h3><p>No scheduled tasks match these filters.</p></div>}
       <div className="report-grid">{groups.map(group => {
         const rows = plan.filter(task => task.assignee === group.id).sort((a, b) => a.time.localeCompare(b.time));

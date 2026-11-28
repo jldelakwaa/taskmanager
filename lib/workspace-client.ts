@@ -22,21 +22,6 @@ export function plannedOnDate(task: Task, date: string) {
   const end = task.endDate || task.date;
   return task.date <= date && date <= end && !(date === end && task.endTime === "00:00");
 }
-async function allPages<T>(resource: string): Promise<T[]> {
-  const items: T[] = [];
-  const seen = new Set<string>();
-  let cursor: string | null = null;
-  do {
-    const params = new URLSearchParams({ limit: "100" });
-    if (cursor) params.set("cursor", cursor);
-    const page: { items: T[]; nextCursor: string | null } = await workspaceRequest(`/${resource}?${params}`);
-    items.push(...page.items);
-    cursor = page.nextCursor;
-    if (cursor && seen.has(cursor)) throw new Error("The workspace could not finish loading. Please reload.");
-    if (cursor) seen.add(cursor);
-  } while (cursor);
-  return items;
-}
 
 function zonedParts(instant: string | Date, timezone: string) {
   return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
@@ -61,13 +46,13 @@ type MemberRow = { user_id: string; name: string; email?: string; role: AccessRo
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
 type TaskRow = { id: string; title: string; description: string; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
+export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[] };
 
 export async function loadWorkspace(): Promise<WorkspaceSnapshot> {
-  const workspace = await workspaceRequest<WorkspaceRow>();
-  const [members, projects, rows] = await Promise.all([
-    allPages<MemberRow>(workspace.viewer.role === "Admin" ? "members" : "directory"),
-    allPages<ProjectRow>("projects"), allPages<TaskRow>("tasks"),
-  ]);
+  return mapWorkspaceSnapshot(await workspaceRequest<WorkspacePayload>("/snapshot"));
+}
+
+export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows }: WorkspacePayload): WorkspaceSnapshot {
   const directory: Directory = {
     settings: { name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
     members: members.map((row, index) => ({ id: row.user_id, name: row.name, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,

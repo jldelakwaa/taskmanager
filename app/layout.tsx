@@ -23,7 +23,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script id="theme-before-paint" dangerouslySetInnerHTML={{ __html: `(()=>{let theme="light";try{theme=localStorage.getItem("coliconstruct-theme")==="dark"?"dark":"light"}catch{}document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme})()` }} />
+      </head>
       {/* Grammar extensions can add body attributes before React hydrates. */}
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {children}

@@ -1,0 +1,41 @@
+.access-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 40px 20px;
+  background: radial-gradient(ellipse at 50% 0%, #e1edff 0%, transparent 65%), #f5f8fc;
+  color: #193651;
+}
+.access-shell { width: 100%; max-width: 480px; }
+.access-brand { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 28px; text-decoration: none; }
+.access-brand img { width: 170px; height: auto; }
+.access-brand span { font-size: 13px; font-weight: 600; color: #526a82; }
+.access-card { background: #fff; border: 1px solid #e0e8f2; border-radius: 24px; padding: 36px; box-shadow: 0 14px 48px #244a7810; }
+.access-icon { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border: 1px solid #d9e8fc; border-radius: 17px; background: #edf4ff; color: #2674d1; margin-bottom: 25px; }
+.access-eyebrow { display: block; font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #557a9d; margin-bottom: 10px; }
+.access-card h1 { font-size: clamp(23px, 5vw, 28px); font-weight: 650; letter-spacing: -.035em; line-height: 1.25; margin: 0 0 14px; }
+.access-description { font-size: 14px; line-height: 1.8; color: #62758b; margin: 0; }
+.access-account { display: grid; gap: 5px; padding: 14px 16px; margin-top: 24px; border: 1px solid #e8edf4; border-radius: 12px; background: #f8fafd; }
+.access-account span { font-size: 11px; color: #6f8297; }
+.access-account strong { font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.access-actions { display: flex; align-items: flex-start; gap: 12px; margin-top: 28px; }
+.access-actions > * { flex: 1; min-width: 0; }
+.access-primary, .access-secondary { width: 100%; min-height: 46px; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 11px 14px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.access-primary { background: #2379db; color: white; box-shadow: 0 3px 7px #2379db20; }
+.access-primary:hover { background: #196ac5; }
+.access-secondary { background: #fff; border-color: #d8e2ef; color: #49627d; }
+.access-secondary:hover { background: #f5f8fc; }
+.access-primary:disabled, .access-secondary:disabled { opacity: .65; cursor: wait; }
+.access-screen :focus-visible { outline: 3px solid #78b5fb; outline-offset: 3px; }
+.access-feedback { font-size: 12px; line-height: 1.6; color: #62758b; margin: 16px 0 0; }
+.access-feedback:empty { display: none; }
+.access-footer { margin: 24px 0 0; text-align: center; font-size: 11px; color: #8090a4; }
+html[data-theme="dark"] .access-screen { background: radial-gradient(ellipse at 50% 0%, #1d354e 0%, transparent 65%), #0f1d2d; color: #e1edf8; }
+html[data-theme="dark"] :is(.access-card, .access-secondary) { background: #162a3f; border-color: #354f68; color: #e1edf8; }
+html[data-theme="dark"] :is(.access-account, .access-icon) { background: #1d354e; border-color: #354f68; }
+html[data-theme="dark"] .access-icon { color: #86bef1; }
+html[data-theme="dark"] :is(.access-brand span, .access-eyebrow, .access-description, .access-account span, .access-feedback, .access-footer) { color: #a1b7cc; }
+.access-spin, .access-icon-loading svg { animation: access-spin 1s linear infinite; }
+@keyframes access-spin { to { transform: rotate(360deg); } }
+@media (max-width: 420px) { .access-screen { padding: 28px 16px; } .access-card { padding: 28px 24px; border-radius: 20px; } .access-actions { flex-direction: column; } .access-actions > * { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .access-spin, .access-icon-loading svg { animation: none; } }

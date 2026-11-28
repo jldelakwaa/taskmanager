@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { useMarketingTheme } from "./marketing-theme";
 import { SignOutButton } from "./sign-out-button";
 import { DailyReports } from "./daily-reports";
 import { TaskHistory } from "./task-history";
+import { AccessStatus } from "./access-status";
 import {
   WORKSPACE_ROUTES,
   type WorkspaceSection,
@@ -19,6 +20,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useTransition,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -120,7 +122,7 @@ type WorkspaceProps = {
 };
 export function WorkspaceHome(props: WorkspaceProps) {
   return (
-    <WorkspaceDataProvider scope={props.routed ? "workspace" : "public"} remote={props.access?.mode === "authenticated"}>
+    <WorkspaceDataProvider scope={props.routed ? "workspace" : "public"} remote={props.access?.mode === "authenticated"} initialSnapshot={props.access?.initialSnapshot}>
       <WorkspaceContent {...props} />
     </WorkspaceDataProvider>
   );
@@ -136,13 +138,17 @@ function WorkspaceContent({
   const canManage = !remote || role !== "Member";
   const members = directory.members;
   const router = useRouter();
+  const pathname = usePathname();
+  const [navigating, startNavigation] = useTransition();
   const params = useSearchParams();
   const { theme, setTheme } = useMarketingTheme();
   const tasks = useWorkspaceTasks();
-  const [page, setPage] = useState<Page>(initialPage);
-  const [view, setView] = useState<View>(
+  const [previewPage, setPage] = useState<Page>(initialPage);
+  const page = routed ? (Object.entries(WORKSPACE_ROUTES).find(([, route]) => pathname === route || pathname.startsWith(route + "/"))?.[0] as Page | undefined) ?? initialPage : previewPage;
+  const [selectedView, setView] = useState<View>(
     initialPage === "calendar" ? "calendar" : "board",
   );
+  const view = page === "calendar" ? "calendar" : selectedView;
   const [query, setQuery] = useState("");
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
@@ -198,7 +204,7 @@ function WorkspaceContent({
 
   function navigate(next: Page, date?: string) {
     if (routed) {
-      router.push(WORKSPACE_ROUTES[next] + (date ? `?date=${encodeURIComponent(date)}${next === "reports" ? "&view=planned" : ""}` : ""));
+      startNavigation(() => router.push(WORKSPACE_ROUTES[next] + (date ? `?date=${encodeURIComponent(date)}${next === "reports" ? "&view=planned" : ""}` : "")));
       setSidebarOpen(false);
       return;
     }
@@ -243,8 +249,13 @@ function WorkspaceContent({
     );
   }
 
+  if (page === "admin" && routed && (remote ? role !== "Admin" : !access?.isAdmin)) {
+    return <AccessStatus state="restricted" email={access?.email} />;
+  }
+
   return (
     <div className="workspace-app" data-theme={theme}>
+      {navigating && <div className="workspace-navigation-progress" role="status">Opening page…</div>}
       {sidebarOpen && (
         <button
           className="sidebar-scrim"
@@ -271,17 +282,19 @@ function WorkspaceContent({
           </div>
           <div>
             <strong>{directory.settings.name}</strong>
-            <span>Team workspace</span>
+            {!remote && <span>Demo team</span>}
           </div>
           <span className="workspace-yellow-dot" />
         </div>
-        <div className="sidebar-label">WORKSPACE</div>
+        {!remote && <div className="sidebar-label">PREVIEW</div>}
         <nav className="sidebar-nav">
           {visibleNav.map((item) => (
             <button
               key={item.id}
               className={page === item.id ? "active" : ""}
               onClick={() => navigate(item.id)}
+              onMouseEnter={() => { if (routed) router.prefetch(WORKSPACE_ROUTES[item.id]); }}
+              onFocus={() => { if (routed) router.prefetch(WORKSPACE_ROUTES[item.id]); }}
               aria-current={page === item.id ? "page" : undefined}
             >
               <item.icon size={19} />
@@ -305,7 +318,7 @@ function WorkspaceContent({
           ))}
         </div>
         <div className="sidebar-bottom">
-          <div className="preview-note">
+          {!remote && <div className="preview-note">
             <Sparkles size={18} />
             <strong>
               {access?.mode === "authenticated"
@@ -314,7 +327,7 @@ function WorkspaceContent({
             </strong>
             <p>{remote ? "Shared tasks and progress for your team." : "Explore with sample tasks. Changes stay in this browser."}</p>
             <span className="preview-note-tag">{remote ? "SHARED WORKSPACE" : "PREVIEW WORKSPACE"}</span>
-          </div>
+          </div>}
           {!routed && (
             <Link href="/dashboard" className="workspace-open-link">
               Open full workspace <ArrowUpRight size={14} />
@@ -355,7 +368,7 @@ function WorkspaceContent({
             <Menu size={21} />
           </button>
           <div className="breadcrumb">
-            Workspace <ChevronRight size={14} />
+            <span className="breadcrumb-parent">Task Manager <ChevronRight size={14} /></span>
             <span>{pageTitle}</span>
           </div>
           {isTaskPage && page !== "reports" && (
@@ -371,10 +384,10 @@ function WorkspaceContent({
               <kbd>Ctrl K</kbd>
             </label>
           )}
-          <span className="preview-indicator">
+          {!remote && <span className="preview-indicator">
             <span />
             {remote ? "Shared" : "Preview"}
-          </span>
+          </span>}
           <button
             className="workspace-theme-button"
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -399,41 +412,26 @@ function WorkspaceContent({
         <main className="workspace-content" id="main-content">
           <div className="page-heading">
             <div>
-              <div className="eyebrow">
-                <span /> A LITTLE CLARITY. A LOT OF PROGRESS.
-              </div>
               <h1>
-                {page === "overview" ? "Your work, in focus." : pageTitle}
+                {page === "overview" ? "Overview" : pageTitle}
               </h1>
-              <p>
-                {page === "overview"
-                  ? "A clear plan for today. A little more progress every day."
-                  : page === "calendar"
-                    ? "Make time for the work that matters."
-                    : page === "reports"
-                      ? "A daily view of what’s on everyone’s plate."
-                      : page === "team"
-                        ? "The people behind your team’s progress."
-                        : page === "settings"
-                          ? "Make the workspace feel right for you."
-                          : page === "admin"
-                            ? "Keep the people, projects, and workspace in order."
-                            : "Everything your team is working toward, in one place."}
-              </p>
+
             </div>
+            <div className="workspace-heading-actions">
+            {remote && <>
+              <span role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
+              <button className="secondary-button" disabled={saving || refreshing} onClick={() => void refresh()}>Refresh data</button>
+            </>}
             {isTaskPage && canManage && (
               <button className="primary-button" onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Administration first" : undefined}>
                 <Plus size={18} />
                 New task
               </button>
             )}
+            </div>
           </div>
-          {remote && <div className="workspace-sync-row">
-            <span>{saving ? "Saving…" : refreshing ? "Refreshing…" : "Changes are saved to your company workspace."}</span>
-            <button className="secondary-button" disabled={saving || refreshing} onClick={() => void refresh()}>Refresh data</button>
-          </div>}
           {dataError && <div role="alert" className="workspace-notice">{dataError}</div>}
-          {remote && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Administration before adding tasks.</div>}
+          {remote && isTaskPage && page !== "reports" && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Administration before adding tasks.</div>}
           {notice && (
             <div role="alert" className="workspace-notice">
               {notice}
@@ -458,7 +456,7 @@ function WorkspaceContent({
                     year: "numeric",
                   }).format(new Date(today + "T12:00:00"))}
                 </span>
-                <span className="sample-label">{remote ? "Tasks you can access" : "Sample team & tasks"}</span>
+                {!remote && <span className="sample-label">Sample team &amp; tasks</span>}
               </div>
               <section className="stats-grid" aria-label="Task summary">
                 {[
@@ -467,7 +465,7 @@ function WorkspaceContent({
                     value: tasks.length,
                     icon: FolderClosed,
                     color: "blue",
-                    note: "Across your workspace",
+                    note: "",
                   },
                   {
                     label: "In progress",
@@ -475,7 +473,7 @@ function WorkspaceContent({
                       .length,
                     icon: Clock3,
                     color: "sky",
-                    note: "Moving things forward",
+                    note: "",
                   },
                   {
                     label: "Completed",
@@ -490,7 +488,7 @@ function WorkspaceContent({
                       .length,
                     icon: Pause,
                     color: "amber",
-                    note: "Waiting for the next step",
+                    note: "",
                   },
                 ].map((stat) => (
                   <article className="stat-card" key={stat.label}>
@@ -501,14 +499,14 @@ function WorkspaceContent({
                       </div>
                     </div>
                     <strong>{String(stat.value).padStart(2, "0")}</strong>
-                    <div className="stat-note">
+                    {stat.note && <div className="stat-note">
                       {stat.label === "Completed" && (
                         <span className="tiny-progress">
                           <span style={{ width: `${progress}%` }} />
                         </span>
                       )}
                       {stat.note}
-                    </div>
+                    </div>}
                   </article>
                 ))}
               </section>
@@ -535,7 +533,6 @@ function WorkspaceContent({
                           : "All tasks"}
                     {page !== "reports" && <span className="section-count">{visibleCount}</span>}
                   </h2>
-                  {page === "overview" && <p>Small steps. Shared progress.</p>}
                 </div>
                 {page !== "reports" && page !== "calendar" && (
                   <div
@@ -912,7 +909,6 @@ function WorkspaceContent({
                 <div className="bottom-card-heading">
                   <div>
                     <h2>On the agenda</h2>
-                    <p>A little structure for your day.</p>
                   </div>
                   <button
                     aria-label="Open calendar"
@@ -956,7 +952,6 @@ function WorkspaceContent({
                 <div className="bottom-card-heading">
                   <div>
                     <h2>Better, together.</h2>
-                    <p>Every contribution moves us forward.</p>
                   </div>
                   <Users size={20} />
                 </div>
@@ -995,12 +990,12 @@ function WorkspaceContent({
               </article>
             </section>
           )}
-          <footer className="workspace-footer">
+          {!remote && <footer className="workspace-footer">
             <span>Built around your work. Designed for your team.</span>
             <span>
               COLICONSTRUCT <span className="footer-dot">•</span> TASK MANAGER
             </span>
-          </footer>
+          </footer>}
         </main>
       </div>
       {editing !== undefined && (
@@ -1095,7 +1090,6 @@ function TaskDialog({
       <form onSubmit={submit}>
         <header>
           <div>
-            <span className="eyebrow">A STEP FORWARD</span>
             <h2 id="task-dialog-title">
               {task ? "Task details" : "Create a task"}
             </h2>

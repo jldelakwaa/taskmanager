@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { migrateWorkspace } from "./migrate-workspace.mjs";
-import { bootstrapWorkspace, listRecords, lookupAccount, mutateRecord } from "../lib/workspace-store.mjs";
+import { bootstrapWorkspace, listRecords, lookupAccount, mutateRecord, readWorkspaceAccess, readWorkspaceSnapshot } from "../lib/workspace-store.mjs";
 
 // Real PostgreSQL SQL/constraints/transactions in ephemeral memory. No .env files,
 // hosted credentials, production accounts, or persistent test database are used.
@@ -26,7 +26,8 @@ test("workspace database integration", async t => {
   const save = (actor, resource, id, body, ws = "company") => mutateRecord(pool, ws, actor, resource, id, body);
   const list = (actor, resource, params, ws = "company") => listRecords(pool, ws, actor, resource, params);
   try {
-    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL);
+    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now());
+      CREATE TABLE "account" (id text PRIMARY KEY, "userId" text REFERENCES "user"(id), "providerId" text, "accessToken" text);
       CREATE TABLE "session" (id text PRIMARY KEY, "userId" text REFERENCES "user"(id));
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
@@ -63,6 +64,58 @@ test("workspace database integration", async t => {
     });
 
     let project, task;
+
+    await t.test("admin account requests are private, paginated, filterable, and omit auth secrets", async () => {
+      await assert.rejects(list("member", "accounts"), rejected(403));
+      await assert.rejects(list("manager", "accounts"), rejected(403));
+      await assert.rejects(list("outsider", "accounts"), rejected(403));
+      await query('INSERT INTO "account" VALUES (\'oauth-secret\',\'outsider\',\'google\',\'never-expose-token\')');
+      const pending = await list("admin", "accounts");
+      assert.deepEqual(pending.items.map(row => row.id), ["admin2", "outsider"]);
+      const outsider = pending.items.find(row => row.id === "outsider");
+      assert.equal(outsider.status, "pending");
+      assert.equal(outsider.email_verified, false);
+      assert.deepEqual(outsider.providers, ["google"]);
+      assert.ok(!JSON.stringify(pending).includes("never-expose-token"));
+      assert.equal((await list("admin", "accounts", { search: "OUTSIDER@EXAMPLE.TEST" })).items.length, 1);
+      const first = await list("admin", "accounts", { limit: 1 });
+      const second = await list("admin", "accounts", { limit: 1, cursor: first.nextCursor });
+      assert.equal(first.items[0].id, "admin2"); assert.equal(second.items[0].id, "outsider");
+      assert.equal(second.nextCursor, null);
+      await assert.rejects(list("admin", "accounts", { status: "unknown" }), rejected(400));
+      await query("UPDATE tm_membership SET active=false WHERE user_id='member'");
+      assert.deepEqual((await list("admin", "accounts", { status: "inactive" })).items.map(row => row.id), ["member"]);
+      await query("UPDATE tm_membership SET active=true WHERE user_id='member'");
+      await bootstrapWorkspace(pool, "outsider", "private-company");
+      assert.ok(!(await list("admin", "accounts", { status: "all" })).items.some(row => row.id === "outsider"));
+      await query("DELETE FROM tm_audit WHERE workspace_id='private-company'");
+      await query("DELETE FROM tm_membership WHERE workspace_id='private-company'");
+      await query("DELETE FROM tm_workspace WHERE id='private-company'");
+    });
+
+    await t.test("page access respects active membership and company scope in one statement", async () => {
+      const accessPool = { query };
+      assert.deepEqual(await readWorkspaceAccess(accessPool, "company", "admin"), { role: "Admin", timezone: "Asia/Manila" });
+      assert.equal((await readWorkspaceAccess(accessPool, "company", "member")).role, "Member");
+      await assert.rejects(readWorkspaceAccess(accessPool, "other-company", "admin"), rejected(403));
+      await assert.rejects(readWorkspaceAccess(accessPool, "company", "outsider"), rejected(403));
+      await query("UPDATE tm_membership SET active=false WHERE user_id='member'");
+      await assert.rejects(readWorkspaceAccess(accessPool, "company", "member"), rejected(403));
+      await query("UPDATE tm_membership SET active=true WHERE user_id='member'");
+    });
+    await t.test("account activation records an audit and cannot overwrite a concurrent approval", async () => {
+      const activated = await save("admin", "members", "admin2", { role: "Manager", active: true });
+      assert.equal(activated.role, "Manager");
+      assert.ok(!(await list("admin", "accounts")).items.some(row => row.id === "admin2"));
+      await assert.rejects(save("admin", "members", "admin2", { role: "Admin", active: true }), rejected(409));
+      assert.equal((await query("SELECT role FROM tm_membership WHERE user_id='admin2'")).rows[0].role, "Manager");
+      assert.equal((await query("SELECT count(*)::int AS count FROM tm_audit WHERE action='member.added' AND target_id='admin2'")).rows[0].count, 1);
+      const inactive = await save("admin", "members", "admin2", { role: "Manager", active: false, version: activated.version });
+      assert.ok((await list("admin", "accounts", { status: "inactive" })).items.some(row => row.id === "admin2"));
+      assert.equal((await save("admin", "members", "admin2", { role: "Member", active: true, version: inactive.version })).role, "Member");
+      await query("DELETE FROM tm_audit WHERE target_id='admin2'");
+      await query("DELETE FROM tm_membership WHERE user_id='admin2'");
+    });
     await t.test("company membership and roles enforced on reads and writes", async () => {
       await assert.rejects(list("outsider", "tasks"), rejected(403));
       await assert.rejects(save("member", "projects", null, { name: "Forged" }), rejected(403));
@@ -81,6 +134,29 @@ test("workspace database integration", async t => {
       assert.equal((await list("member", "tasks")).items.length, 1);
       await assert.rejects(save("member", "tasks", task.id, { version: 1, title: "Change title" }), rejected(403));
       await assert.rejects(save("manager", "tasks", null, { title: "Forged workspace", projectId: project.id, workspaceId: "other" }), rejected(400));
+    });
+
+    await t.test("initial snapshot checks live roles, protects directory emails, and includes over 100 assigned tasks", async () => {
+      const snapshotPool = { query };
+      await assert.rejects(readWorkspaceSnapshot(snapshotPool, "company", "outsider"), rejected(403));
+      await assert.rejects(readWorkspaceSnapshot(snapshotPool, "other-company", "admin"), rejected(403));
+      await query(`INSERT INTO tm_task(id,workspace_id,project_id,assignee_id,title,created_by)
+        SELECT gen_random_uuid(),'company',$1,'member','Snapshot bulk '||n,'admin' FROM generate_series(1,105) n`, [project.id]);
+      const adminSnapshot = await readWorkspaceSnapshot(snapshotPool, "company", "admin");
+      const memberSnapshot = await readWorkspaceSnapshot(snapshotPool, "company", "member");
+      const managerSnapshot = await readWorkspaceSnapshot(snapshotPool, "company", "manager");
+      assert.equal(adminSnapshot.workspace.viewer.role, "Admin");
+      assert.equal(adminSnapshot.members.find(row => row.user_id === "admin").email, "admin@example.test");
+      assert.ok(memberSnapshot.members.every(row => !Object.hasOwn(row, "email") && !Object.hasOwn(row, "version")));
+      assert.ok(managerSnapshot.members.every(row => !Object.hasOwn(row, "email")));
+      assert.ok(memberSnapshot.tasks.length > 100);
+      assert.ok(memberSnapshot.tasks.every(row => row.assignee_id === "member" && row.workspace_id === "company"));
+      assert.ok(memberSnapshot.projects.every(row => row.workspace_id === "company"));
+      assert.equal(memberSnapshot.tasks.find(row => row.id === task.id).all_day_date, "2026-10-29");
+      await query("UPDATE tm_membership SET active=false WHERE user_id='member'");
+      await assert.rejects(readWorkspaceSnapshot(snapshotPool, "company", "member"), rejected(403));
+      await query("UPDATE tm_membership SET active=true WHERE user_id='member'");
+      await query("DELETE FROM tm_task WHERE project_id=$1 AND title LIKE 'Snapshot bulk %'", [project.id]);
     });
 
     await t.test("cross-workspace IDs cannot expose or mutate records", async () => {

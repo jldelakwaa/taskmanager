@@ -2,7 +2,8 @@ import "server-only";
 import { authConfigured } from "./auth";
 import { requireSession } from "./session";
 import { pool } from "./auth-options.mjs";
-import { listRecords, WorkspaceError } from "./workspace-store.mjs";
+import { readWorkspaceSnapshot, WorkspaceError } from "./workspace-store.mjs";
+import { mapWorkspaceSnapshot, type WorkspaceSnapshot } from "./workspace-client";
 import type { AccessRole } from "./workspace-directory";
 
 export type WorkspaceAccess = {
@@ -14,6 +15,7 @@ export type WorkspaceAccess = {
   userId?: string;
   state?: "ready" | "pending" | "setup" | "unavailable";
   timezone?: string;
+  initialSnapshot?: WorkspaceSnapshot;
 };
 
 export async function getWorkspaceAccess(): Promise<WorkspaceAccess> {
@@ -27,10 +29,11 @@ export async function getWorkspaceAccess(): Promise<WorkspaceAccess> {
     };
   const { user } = await requireSession();
   try {
-    const workspace = await listRecords(pool, process.env.WORKSPACE_ID || "coliconstruct", user.id, "workspace");
-    const role = workspace.viewer.role as AccessRole;
+    const payload = await readWorkspaceSnapshot(pool, process.env.WORKSPACE_ID || "coliconstruct", user.id);
+    const initialSnapshot = mapWorkspaceSnapshot(payload);
+    const role = initialSnapshot.role as AccessRole;
     return { mode: "authenticated", isAdmin: role === "Admin", role, userId: user.id,
-      name: user.name, email: user.email, state: "ready", timezone: workspace.timezone };
+      name: user.name, email: user.email, state: "ready", timezone: payload.workspace.timezone, initialSnapshot };
   } catch (error) {
     const state = error instanceof WorkspaceError && error.status === 403 ? "pending"
       : ["42P01", "42703"].includes((error as { code?: string }).code ?? "") ? "setup" : "unavailable";

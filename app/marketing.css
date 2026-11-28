@@ -2132,7 +2132,7 @@
 }
 
 /* Theme colors are scoped to the public product page. */
-.marketing-page[data-theme="dark"] {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) {
   color-scheme: dark;
   --ink: #e4eef8;
   --blue: #7abaff;
@@ -2253,23 +2253,23 @@
 .marketing-cta-art > div {
   color: #93c4ee;
 }
-.marketing-page[data-theme="dark"] .marketing-header {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-header {
   background: var(--hero-top);
 }
-.marketing-page[data-theme="dark"] .marketing-header.is-scrolled {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-header.is-scrolled {
   background: #1c3650f5;
   border-bottom-color: transparent;
   box-shadow: 0 6px 25px #00000038;
 }
-.marketing-page[data-theme="dark"] .marketing-brand {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-brand {
   padding: 3px 7px;
   background: #f0f6fc;
   border-radius: 6px;
 }
-.marketing-page[data-theme="dark"] .marketing-feature-card {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-feature-card {
   background: linear-gradient(150deg, var(--surface), var(--surface-soft));
 }
-.marketing-page[data-theme="dark"] .product-preview {
+:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .product-preview {
   box-shadow: 0 20px 60px #00000035;
 }
 @media (max-width: 900px) {

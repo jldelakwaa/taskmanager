@@ -5,6 +5,12 @@
   --foreground: #163250;
 }
 
+html[data-theme="dark"] {
+  --background: #0f1d2d;
+  --foreground: #e1edf8;
+  color-scheme: dark;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

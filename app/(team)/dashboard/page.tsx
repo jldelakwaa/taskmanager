@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { WorkspaceRoute } from "@/components/workspace-route";
 
 export const metadata: Metadata = {
   title: "Dashboard | Coliconstruct",
@@ -7,5 +6,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <WorkspaceRoute section="overview"></WorkspaceRoute>;
+  return null;
 }

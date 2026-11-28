@@ -28,6 +28,8 @@ Both private pages and APIs require active **database membership**. `ADMIN_USER_
 
 Alternatively, after migrations, `pnpm auth:seed-admin` creates an auth account and initializes its database membership. Existing roles/active state are preserved, rather than reset by rerunning a seed. Never put seed passwords into deployed environment variables.
 
+Administrators can use **Administration → Account requests** (`/admin/accounts`) to review registered accounts without team access, inspect registration dates, sign-in methods and email-verification status, select a role, and activate access. Search and status filters include pending, inactive and active accounts; results are paginated. Accounts belonging exclusively to another team are excluded. Only administrators may read this account directory. Activation uses the existing audited, version-checked membership endpoint; it does not mark an email as verified. Email verification enforcement and outbound verification emails are not enabled by this screen.
+
 ## Data and authorization
 
 Tables: `tm_workspace`, `tm_membership`, `tm_project`, `tm_task`, `tm_activity`, `tm_audit`, plus migration ledger `tm_migration`. Better Auth owns its existing auth/session tables.
@@ -53,6 +55,7 @@ Base: `/api/workspace`. All requests require a valid Better Auth session cookie.
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/workspace` | Workspace settings |
+| GET | `/api/workspace/snapshot` | One permission-checked read of settings, directory, projects and visible tasks for refresh |
 | PATCH | `/api/workspace` | Admin updates name/description/timezone/week start |
 | GET | `/api/workspace/members` | Admin lists registered memberships |
 | GET | `/api/workspace/directory` | Members see minimal directory profiles without email addresses |
@@ -120,8 +123,10 @@ For full-stack verification, run `pnpm build` then `pnpm test:workspace-ui`. It 
 
 ## Connected UI behavior and remaining work
 
-- The provider loads all cursor pages and maps actual auth/project/task IDs. It does not write authenticated data to browser storage. Empty databases display empty states; create a project before adding tasks.
-- Saves wait for server confirmation. Loading/retry states and refresh-on-focus/manual Refresh data are available. A 409 keeps the draft open and offers explicit discard/reload; other save errors remain visible in the editor. Committed creations are not retried automatically if the follow-up read fails.
+- Initial page rendering reads membership, team settings, directory, projects and visible tasks in one SQL snapshot, then supplies the mapped data to the provider. Hydration does not repeat the read. Manual/focus refresh uses `GET /api/workspace/snapshot` with a fresh session and the same live membership/task scope. Administrators receive directory emails and membership versions; other roles do not. Members receive only their assigned tasks. No records are truncated at 100, and authenticated data is not written to browser storage.
+- Team pages share the persistent layout under `app/(team)/`: the sidebar and data provider stay mounted during navigation, including browser Back/Forward. The initial data load runs when entering the app; page switches reuse the loaded data and show a small navigation indicator. Refresh-on-focus and manual Refresh data retrieve current records. Public preview and sign-in remain outside this layout.
+- The saved light/dark preference is applied by a small inline script in the document head before the first paint. Theme CSS also follows this document preference before React hydrates, including loading and access screens. No database lookup is needed to determine the theme.
+- Saves wait for server confirmation. Loading/retry states are available. A 409 keeps the draft open and offers explicit discard/reload; other save errors remain visible in the editor. Committed creations are not retried automatically if the follow-up read fails.
 - Existing scheduled instants survive metadata-only edits. The editor supports optional due date, all-day tasks, timed start/end, and an end date for work crossing midnight. Times are interpreted in the workspace timezone. Clearing the date creates an unscheduled task.
 - Calendar → report navigation opens the selected day's planned tasks. Daily activity/history now use recorded snapshots, actor attribution, local-day bounds, and date/user/project/view URL filters. See [DAILY-REPORTS.md](DAILY-REPORTS.md) for counting and permission rules.
 

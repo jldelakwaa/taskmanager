@@ -28,7 +28,7 @@ test("metadata edits preserve original timed interval; Member changes send statu
   assert.deepEqual(taskMutation({ ...old, status: "Done" }, old, "Asia/Manila", "Member"), { version: 4, status: "Done" });
 });
 
-test("client loads every page, maps real IDs, and ignores archived tasks", async t => {
+test("client loads one complete snapshot, maps real IDs, and ignores archived tasks", async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   const requests = [];
@@ -37,12 +37,12 @@ test("client loads every page, maps real IDs, and ignores archived tasks", async
     requests.push(String(path));
     const url = new URL(path, "http://localhost");
     let data;
-    if (url.pathname === "/api/workspace") data = { name: "Company", description: "", timezone: "Asia/Manila", week_starts_on: "Monday", version: 1, viewer: { role: "Member", userId: "member" } };
-    else if (url.pathname.endsWith("directory")) data = { items: [{ user_id: "member", name: "Member", role: "Member", active: true }], nextCursor: null };
-    else if (url.pathname.endsWith("projects")) data = { items: [{ id: "project", name: "Real project", description: "", archived_at: null, version: 2 }], nextCursor: null };
-    else if (url.pathname.endsWith("tasks")) data = url.searchParams.has("cursor")
-      ? { items: [row(101), { ...row(102), archived_at: "2026-11-02T00:00:00Z" }], nextCursor: null }
-      : { items: Array.from({ length: 100 }, (_, i) => row(i + 1)), nextCursor: "task-100" };
+    if (url.pathname === "/api/workspace/snapshot") data = {
+      workspace: { name: "Company", description: "", timezone: "Asia/Manila", week_starts_on: "Monday", version: 1, viewer: { role: "Member", userId: "member" } },
+      members: [{ user_id: "member", name: "Member", role: "Member", active: true }],
+      projects: [{ id: "project", name: "Real project", description: "", archived_at: null, version: 2 }],
+      tasks: [...Array.from({ length: 101 }, (_, i) => row(i + 1)), { ...row(102), archived_at: "2026-11-02T00:00:00Z" }],
+    };
     else throw new Error("Unexpected endpoint");
     return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
   };
@@ -52,6 +52,5 @@ test("client loads every page, maps real IDs, and ignores archived tasks", async
   assert.equal(result.tasks[100].project, "Real project");
   assert.equal(result.tasks[100].dueDate, "2026-11-03");
   assert.equal(result.directory.members[0].email, "");
-  assert.ok(!requests.some(path => path.includes("/members")));
-  assert.ok(requests.some(path => path.includes("cursor=task-100")));
+  assert.deepEqual(requests, ["/api/workspace/snapshot"]);
 });

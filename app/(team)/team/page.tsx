@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { WorkspaceRoute } from "@/components/workspace-route";
+import { TeamPageContent } from "@/components/workspace-pages";
 
 export const metadata: Metadata = {
-  title: "Tasks | Coliconstruct",
+  title: "Team | Coliconstruct",
   robots: { index: false, follow: false },
 };
 
 export default function Page() {
-  return <WorkspaceRoute section="tasks"></WorkspaceRoute>;
+  return (
+    <>
+      <TeamPageContent />
+    </>
+  );
 }
