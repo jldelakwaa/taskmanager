@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BrandLogo } from "./brand-logo";
+import { AuthHeader } from "./auth-header";
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   Eye,
@@ -11,8 +10,6 @@ import {
   LayoutGrid,
   LockKeyhole,
   Mail,
-  Moon,
-  Sun,
   UserRound,
 } from "lucide-react";
 import { useMarketingTheme } from "./marketing-theme";
@@ -25,7 +22,9 @@ function pendingInvitation() { try{return Boolean(sessionStorage.getItem("taskma
 
 function CallbackMessage() {
   const params = useSearchParams();
-  if (params.get("verified") === "1") return <p role="status" className="auth-success">Email verification complete. Sign in to continue.</p>;
+  const error = params.get("error");
+  if (error && /token|expired|signature/i.test(error)) return <p role="alert" className="auth-error">This verification link is invalid or expired. <Link href="/verify-email">Request another link</Link>.</p>;
+  if (!error && params.get("verified") === "1") return <p role="status" className="auth-success">Email verification complete. Sign in to continue.</p>;
   if (!params.has("error")) return null;
   return (
     <p role="alert" className="auth-error">
@@ -44,7 +43,7 @@ export function AuthForm({
 }) {
   const formId = useId();
   const signingUp = mode === "sign-up";
-  const { theme, setTheme } = useMarketingTheme();
+  const { theme } = useMarketingTheme();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
@@ -92,7 +91,7 @@ export function AuthForm({
     setError("");
     try {
       const result = signingUp
-        ? await authClient.signUp.email({ name, email, password })
+        ? await authClient.signUp.email({ name, email, password, callbackURL: "/sign-in?verified=1" })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
         setError(
@@ -117,33 +116,9 @@ export function AuthForm({
 
   return (
     <div className="auth-page" data-theme={theme}>
-      <header className="auth-header">
-        <Link href="/" className="auth-brand" aria-label="Coliconstruct home">
-          <BrandLogo priority />
-        </Link>
-        <span className="auth-product-label">Task Manager</span>
-        <div className="auth-header-actions">
-          <Link href="/">
-            <ArrowLeft size={14} />
-            Back to home
-          </Link>
-          <button
-            type="button"
-            className="auth-theme-toggle"
-            aria-label={
-              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-            }
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          >
-            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-        </div>
-      </header>
+      <AuthHeader />
       <main className="auth-main">
         <section className="auth-story" aria-label="Your team workspace">
-          <span className="auth-eyebrow">
-            <i />A LITTLE CLARITY. A LOT OF PROGRESS.
-          </span>
           <h2>
             A clear plan.
             <br />
@@ -159,7 +134,7 @@ export function AuthForm({
                 <LayoutGrid size={17} />
                 Your work, in focus.
               </span>
-              <small>SAMPLE WORKSPACE</small>
+              <small>Demo</small>
             </div>
             <div>
               <span className="auth-task-mark">
@@ -189,21 +164,16 @@ export function AuthForm({
               <span>Shared goals. Clear ownership.</span>
             </footer>
           </div>
-          <div className="auth-story-note">
-            <span />
-            Thoughtfully built for the everyday work of a team.
-          </div>
         </section>
         <section className="auth-card" aria-labelledby="auth-title">
           <div className="auth-card-intro">
-            <span className="auth-eyebrow">YOUR TEAM WORKSPACE</span>
             <h1 id="auth-title">
-              {signingUp ? "Create your account" : "Welcome back"}
+              {signingUp ? "Create your account" : "Sign in"}
             </h1>
             <p>
               {signingUp
-                ? "Make room for a more organized day."
-                : "Sign in and pick up where your team left off."}
+                ? "Create an account to join or manage a company."
+                : "Access your companies and tasks."}
             </p>
           </div>
           <Suspense fallback={null}>
@@ -355,7 +325,7 @@ export function AuthForm({
             </Link>
           </p>
           <Link href="/preview" className="auth-preview-link">
-            Explore a sample workspace <ArrowRight size={13} />
+            Try the demo <ArrowRight size={13} />
           </Link>
         </section>
       </main>

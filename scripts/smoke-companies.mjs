@@ -124,9 +124,16 @@ try {
   }
   async function create(page, name, slug) {
     await page.goto(`${origin}/companies`);
-    await page.locator('input[name="name"]').fill(name);
-    await page.locator('input[name="slug"]').first().fill(slug);
     await page
+      .getByRole("button", { name: "Create company", exact: true })
+      .click();
+    const createDialog = page.getByRole("dialog", {
+      name: "Create company",
+      exact: true,
+    });
+    await createDialog.locator('input[name="name"]').fill(name);
+    await createDialog.locator('input[name="slug"]').fill(slug);
+    await createDialog
       .getByRole("button", { name: "Create company", exact: true })
       .click();
     await page.waitForURL("**/dashboard");
@@ -187,6 +194,9 @@ try {
   const betaId = await create(bob, "Beta Company", "beta-company");
   assert.notEqual(alphaId, betaId);
   await worker.goto(`${origin}/companies`);
+  await worker
+    .getByRole("button", { name: "Join company", exact: true })
+    .click();
   await worker.locator('input[name="slug"]').last().fill("alpha-company");
   await worker
     .getByRole("button", { name: "Request access", exact: true })
@@ -370,19 +380,95 @@ try {
   );
   await alice.goto(`${origin}/platform`);
   const betaCard = alice
-    .locator(".company-card")
-    .filter({
-      has: alice.getByRole("heading", { name: "Beta Company", exact: true }),
-    });
+    .locator(".platform-table tbody tr")
+    .filter({ hasText: "Beta Company" });
+  await alice
+    .getByRole("searchbox", { name: "Search companies", exact: true })
+    .fill("Beta");
+  await alice.getByRole("button", { name: "Search", exact: true }).click();
+  await alice.waitForFunction(
+    () => document.querySelectorAll(".platform-table tbody tr").length === 1,
+  );
+  await alice
+    .getByRole("combobox", { name: "Company status", exact: true })
+    .selectOption("paused");
+  await alice
+    .getByRole("heading", { name: "No matching companies", exact: true })
+    .waitFor();
+  await alice
+    .getByRole("combobox", { name: "Company status", exact: true })
+    .selectOption("all");
+  await betaCard.locator("summary").waitFor();
+  await betaCard.locator("summary").click();
   await betaCard
     .getByRole("button", { name: "Pause company", exact: true })
     .click();
+  await alice
+    .getByRole("dialog", { name: "Pause company", exact: true })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  assert.equal(
+    (
+      await pool.query("SELECT suspended FROM tm_workspace WHERE id=$1", [
+        betaId,
+      ])
+    ).rows[0].suspended,
+    false,
+  );
+  await betaCard.locator("summary").click();
   await betaCard
+    .getByRole("button", { name: "Pause company", exact: true })
+    .click();
+  await alice
+    .getByRole("dialog", { name: "Pause company", exact: true })
     .getByRole("button", { name: "Confirm pause", exact: true })
     .click();
-  await betaCard
-    .getByRole("button", { name: "Reactivate company", exact: true })
-    .waitFor();
+  await betaCard.getByText("Paused", { exact: true }).waitFor();
+  await alice.screenshot({
+    path: ".artifacts/platform-desktop-light.png",
+    fullPage: true,
+  });
+  await alice
+    .getByRole("button", { name: "Switch to dark mode", exact: true })
+    .click();
+  await alice.screenshot({
+    path: ".artifacts/platform-desktop-dark.png",
+    fullPage: true,
+  });
+  await alice.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await alice.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await alice.screenshot({
+    path: ".artifacts/platform-mobile-dark.png",
+    fullPage: true,
+  });
+  await alice
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  assert.equal(
+    await alice
+      .getByRole("navigation", { name: "Management pages", exact: true })
+      .isVisible(),
+    true,
+  );
+  await alice.keyboard.press("Escape");
+  assert.equal(
+    await alice
+      .getByRole("navigation", { name: "Management pages", exact: true })
+      .isVisible(),
+    false,
+  );
+  await alice
+    .getByRole("button", { name: "Switch to light mode", exact: true })
+    .click();
+  await alice.screenshot({
+    path: ".artifacts/platform-mobile-light.png",
+    fullPage: true,
+  });
+  await alice.setViewportSize({ width: 1280, height: 900 });
   assert.equal(
     (await bob.request.get(`${origin}/api/workspace/snapshot`)).status(),
     403,
@@ -396,15 +482,15 @@ try {
     ).status(),
     403,
   );
+  await betaCard.locator("summary").click();
   await betaCard
     .getByRole("button", { name: "Reactivate company", exact: true })
     .click();
-  await betaCard
+  await alice
+    .getByRole("dialog", { name: "Reactivate company", exact: true })
     .getByRole("button", { name: "Confirm reactivation", exact: true })
     .click();
-  await betaCard
-    .getByRole("button", { name: "Pause company", exact: true })
-    .waitFor();
+  await betaCard.getByText("Active", { exact: true }).waitFor();
   assert.equal(
     (await bob.request.get(`${origin}/api/workspace/snapshot`)).status(),
     200,
@@ -422,7 +508,7 @@ try {
   await worker.goto(`${origin}/dashboard`);
   await worker.waitForURL("**/companies");
   await worker
-    .getByRole("heading", { name: "Your companies", exact: true })
+    .getByRole("heading", { name: "My companies", exact: true })
     .waitFor();
   console.log(
     "A fresh login with multiple memberships requires company selection: passed",

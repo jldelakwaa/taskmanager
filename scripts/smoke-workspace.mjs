@@ -380,7 +380,7 @@ try {
   const recoveryContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const recoveryPage = await recoveryContext.newPage();
   await recoveryPage.goto(`${origin}/forgot-password`);
-  await recoveryPage.getByText("Email delivery is being set up.", { exact: false }).waitFor();
+  await recoveryPage.getByRole("status").filter({hasText:"currently unavailable"}).waitFor();
   assert.equal(await recoveryPage.locator('input[name="email"]').count(), 0);
   assert.ok(await recoveryPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await recoveryPage.screenshot({ path: ".artifacts/recovery-mobile.png", fullPage: true });
@@ -432,6 +432,50 @@ try {
   assert.deepEqual(errors, []);
   console.log("Project rename, mobile containment, deactivation and session revocation: passed");
   console.log("Public preview persistence stays separate from authenticated company records: passed");
+  const publicContext=await browser.newContext({viewport:{width:1440,height:900}});
+  const publicPage=await publicContext.newPage();
+  publicPage.on("pageerror",cause=>errors.push(cause.message));
+  for(const path of ["/","/sign-in","/sign-up","/verify-email","/forgot-password","/reset-password","/invite","/preview"]){
+    await publicPage.goto(`${origin}${path}`,{waitUntil:"networkidle"});
+    for(const theme of ["light","dark"]){
+      const target=theme==="dark"?"Switch to dark mode":"Switch to light mode";
+      const toggle=publicPage.getByRole("button",{name:target,exact:true});
+      if(await toggle.count())await toggle.click();
+      await publicPage.waitForFunction(value=>document.documentElement.dataset.theme===value,theme);
+      for(const width of [1440,390]){
+        await publicPage.setViewportSize({width,height:900});
+        assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${path} ${theme} ${width} must fit`);
+        if(path==="/preview")assert.equal(await publicPage.locator(".demo-badge").isVisible(),true);
+        if(["/","/sign-up","/verify-email"].includes(path))await publicPage.screenshot({path:`.artifacts/ui-public-${path==="/"?"home":path.slice(1)}-${theme}-${width}.png`,fullPage:false});
+      }
+    }
+    if(["/verify-email","/forgot-password"].includes(path)){
+      assert.equal(await publicPage.locator('input[name="email"]').count(),0);
+      assert.ok(!(await publicPage.locator("body").innerText()).includes("Enter your account email"));
+      await publicPage.getByRole("status").filter({hasText:"currently unavailable"}).waitFor();
+    }
+    if(path==="/preview"){
+      assert.equal(await publicPage.locator(".global-search kbd").count(),0);
+      await publicPage.keyboard.press("Control+k");
+      assert.equal(await publicPage.getByRole("textbox",{name:"Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);
+    }
+  }
+  await publicPage.goto(`${origin}/sign-in?verified=1&error=TOKEN_EXPIRED`);
+  await publicPage.getByRole("alert").getByText("This verification link is invalid or expired.",{exact:false}).waitFor();
+  assert.equal(await publicPage.locator(".auth-success").count(),0);
+  await publicPage.goto(`${origin}/sign-up`);
+  await publicPage.locator('input[name="name"]').fill("New Company User");
+  await publicPage.locator('input[name="email"]').fill("onboarding@example.test");
+  await publicPage.locator('input[name="password"]').fill(password);
+  await publicPage.locator('input[name="confirmPassword"]').fill(password);
+  await publicPage.getByRole("button",{name:"Create account",exact:true}).click();
+  await publicPage.waitForURL("**/companies");
+  await publicPage.getByRole("link",{name:"Verify email",exact:true}).waitFor();
+  assert.equal(await publicPage.getByRole("button",{name:"Create company",exact:true}).isDisabled(),true);
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_workspace")).rows[0].count,1);
+  await publicContext.close();
+  assert.deepEqual(errors,[]);
+  console.log("Public/account pages fit both themes and sizes; verification states, signup next step and search shortcut: passed");
   console.log("Isolated full-stack workspace smoke passed. No production accounts or data changed.");
 } finally {
   if (browser) await browser.close();

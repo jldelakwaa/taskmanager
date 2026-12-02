@@ -7,8 +7,12 @@ import {
   openCompany,
 } from "@/lib/company-client";
 import { SignOutButton } from "./sign-out-button";
+import { AuthHeader } from "./auth-header";
+import { useMarketingTheme } from "./marketing-theme";
+import "@/app/auth.css";
 
 export function CompanyInvitation() {
+  const { theme } = useMarketingTheme();
   const [token, setToken] = useState(""),
     [signedIn, setSignedIn] = useState(false),
     [verified, setVerified] = useState(false),
@@ -68,10 +72,10 @@ export function CompanyInvitation() {
     }
   }
   return (
-    <main className="company-page">
-      <Link href="/">Task Manager</Link>
-      <section className="company-card">
-        <h1>Company invitation</h1>
+    <div className="auth-page recovery-page" data-theme={theme}>
+      <AuthHeader />
+      <main className="recovery-main"><section className="auth-card" aria-labelledby="invitation-title">
+        <div className="auth-card-intro"><h1 id="invitation-title">Company invitation</h1></div>
         <p>
           Sign in using the email address that received this invitation.
           Invitations expire after seven days and can be used once.
@@ -105,10 +109,10 @@ export function CompanyInvitation() {
           </button>
         )}
         <p>
-          <Link href="/companies">Your companies</Link>
+          <Link href="/companies">My companies</Link>
         </p>
         {signedIn && <SignOutButton />}
-      </section>
-    </main>
+      </section></main>
+    </div>
   );
 }

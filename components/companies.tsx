@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { ArrowUpRight, Building2, Plus } from "lucide-react";
 import { companyRequest, openCompany } from "@/lib/company-client";
-import { useMarketingTheme } from "./marketing-theme";
-import { SignOutButton } from "./sign-out-button";
+import { AppDialog } from "./app-dialog";
+import { ManagementShell, type ManagementUser } from "./management-shell";
 
 type Company = {
   id: string;
@@ -19,12 +20,12 @@ type Data = {
   emailVerified: boolean;
   platformAdmin: boolean;
 };
-export function Companies() {
-  const { theme, setTheme } = useMarketingTheme();
+export function Companies({ user }: { user: ManagementUser }) {
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false),
+    [form, setForm] = useState<"create" | "join" | null>(null);
   useEffect(() => {
     let active = true;
     companyRequest<Data>()
@@ -49,169 +50,227 @@ export function Companies() {
         openCompany();
         return;
       }
-      setData(await companyRequest<Data>());
+      setForm(null);
       setNotice("Access requested. Your company administrator will review it.");
+      setData(await companyRequest<Data>());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to continue.");
     } finally {
       setBusy(false);
     }
   }
-  function create(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void action("", { name: form.get("name"), slug: form.get("slug") }, true);
+    const fields = new FormData(event.currentTarget);
+    void action(
+      form === "create" ? "" : "/join",
+      form === "create"
+        ? { name: fields.get("name"), slug: fields.get("slug") }
+        : { slug: fields.get("slug") },
+      form === "create",
+    );
   }
   return (
-    <main className="company-page" data-theme={theme}>
-      <header className="company-page-header">
-        <Link href="/">Task Manager</Link>
-        <div>
+    <ManagementShell
+      mode="companies"
+      platformAdmin={data?.platformAdmin}
+      user={user}
+    >
+      <div className="management-heading">
+        <h1>My companies</h1>
+        <div className="management-heading-actions">
           <button
+            type="button"
             className="secondary-button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            disabled={busy || !data?.emailVerified}
+            onClick={() => {
+              setError("");
+              setForm("join");
+            }}
           >
-            {theme === "dark" ? "Light mode" : "Dark mode"}
+            Join company
           </button>
-          <SignOutButton />
+          <button
+            type="button"
+            className="primary-button"
+            disabled={busy || !data?.emailVerified}
+            onClick={() => {
+              setError("");
+              setForm("create");
+            }}
+          >
+            <Plus size={16} />
+            Create company
+          </button>
         </div>
-      </header>
-      <h1>Your companies</h1>
-      <p>
-        Choose where you want to work. Each company has its own team, projects,
-        and records.
-      </p>
-      {error && (
-        <p role="alert" className="workspace-notice">
+      </div>
+      {error && !form && (
+        <p role="alert" className="management-notice error">
           {error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
-      {!data && !error && <p role="status">Loading your companies…</p>}
+      {notice && (
+        <p role="status" className="management-notice">
+          {notice}
+        </p>
+      )}
+      {!data && !error && (
+        <div
+          className="management-loading"
+          role="status"
+          aria-label="Loading companies"
+        >
+          <div />
+          <div />
+        </div>
+      )}
       {data && (
         <>
           {!data.emailVerified && (
-            <p className="workspace-notice">
-              Verify your email before creating a company or requesting access.{" "}
-              <Link href="/verify-email">Email verification</Link>. You can also
-              sign in with a verified Google account.
-            </p>
-          )}
-          {data.platformAdmin && (
-            <p>
-              <Link href="/platform">Platform administration</Link>
+            <p className="management-notice">
+              Verify your email to create or join a company.{" "}
+              <Link href="/verify-email">Verify email</Link>
             </p>
           )}
           <section
-            className="company-grid"
+            className="management-company-grid"
             aria-label="Your company memberships"
           >
             {data.items.map((company) => (
-              <article className="company-card" key={company.id}>
-                <h2>{company.name}</h2>
-                <p>
-                  {company.slug} · {company.role}
-                </p>
-                {company.suspended ? (
-                  <p>Service is paused for this company. Contact support.</p>
-                ) : (
-                  <button
-                    className="primary-button"
-                    disabled={busy}
-                    onClick={() =>
-                      void action("/select", { id: company.id }, true)
-                    }
-                  >
-                    Open {company.name}
-                  </button>
-                )}
+              <article
+                className="management-company-card management-panel"
+                key={company.id}
+              >
+                <header>
+                  <span className="management-company-icon">
+                    <Building2 size={21} />
+                  </span>
+                  {company.suspended && (
+                    <span className="management-status paused">Paused</span>
+                  )}
+                </header>
+                <div>
+                  <h2>{company.name}</h2>
+                  <p>{company.slug}</p>
+                </div>
+                <footer>
+                  <span className="management-role">{company.role}</span>
+                  {company.suspended ? (
+                    <span className="management-role">Access paused</span>
+                  ) : (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      disabled={busy}
+                      aria-label={"Open " + company.name}
+                      onClick={() =>
+                        void action("/select", { id: company.id }, true)
+                      }
+                    >
+                      Open <ArrowUpRight size={15} />
+                    </button>
+                  )}
+                </footer>
               </article>
             ))}
           </section>
           {!data.items.length && (
-            <p>
-              You haven’t joined a company yet. Use an invitation, request
-              access below, or create a company.
-            </p>
+            <section className="management-panel management-empty">
+              <Building2 size={30} />
+              <h2>No company selected yet</h2>
+              <p>
+                Create a company, join an existing one, or follow an invitation
+                link.
+              </p>
+            </section>
           )}
-          {!!data.requests.length && (
-            <section>
-              <h2>Awaiting company approval</h2>
+          {data.requests.length > 0 && (
+            <section
+              className="management-panel management-requests"
+              aria-label="Pending access requests"
+            >
+              <h2>Awaiting approval</h2>
               <ul>
                 {data.requests.map((item) => (
                   <li key={item.slug}>
-                    {item.name} ({item.slug})
+                    <span>{item.name}</span>
+                    <span className="management-status">Pending</span>
                   </li>
                 ))}
               </ul>
             </section>
           )}
-          <div className="company-grid">
-            <section className="company-card">
-              <h2>Create a company</h2>
-              <p>You’ll become its first administrator and owner.</p>
-              <form onSubmit={create}>
-                <fieldset disabled={busy || !data.emailVerified}>
-                  <label>
-                    Company name
-                    <input name="name" required maxLength={120} />
-                  </label>
-                  <label>
-                    Company address
-                    <input
-                      name="slug"
-                      required
-                      pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
-                      minLength={3}
-                      maxLength={63}
-                      placeholder="your-company"
-                      autoCapitalize="none"
-                    />
-                  </label>
-                  <p>
-                    Use 3–63 lowercase letters, numbers and hyphens. Share this
-                    address with people requesting access.
-                  </p>
-                  <button className="primary-button" type="submit">
-                    {busy ? "Please wait…" : "Create company"}
-                  </button>
-                </fieldset>
-              </form>
-            </section>
-            <section className="company-card">
-              <h2>Join an existing company</h2>
-              <p>
-                Ask its administrator for the company address or an invitation
-                link.
-              </p>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void action("/join", {
-                    slug: new FormData(event.currentTarget).get("slug"),
-                  });
-                }}
-              >
-                <fieldset disabled={busy || !data.emailVerified}>
-                  <label>
-                    Company address
-                    <input
-                      name="slug"
-                      required
-                      maxLength={63}
-                      placeholder="company-address"
-                      autoCapitalize="none"
-                    />
-                  </label>
-                  <button className="secondary-button" type="submit">
-                    Request access
-                  </button>
-                </fieldset>
-              </form>
-            </section>
-          </div>
         </>
       )}
-    </main>
+      {form && (
+        <AppDialog
+          title={form === "create" ? "Create company" : "Join company"}
+          busy={busy}
+          onClose={() => {
+            setForm(null);
+            setError("");
+          }}
+        >
+          <p>
+            {form === "create"
+              ? "You’ll become the company’s owner and first administrator."
+              : "Enter the company address provided by its administrator."}
+          </p>
+          <form onSubmit={submit}>
+            <fieldset disabled={busy || !data?.emailVerified}>
+              {form === "create" && (
+                <label>
+                  Company name
+                  <input name="name" required maxLength={120} autoFocus />
+                </label>
+              )}
+              <label>
+                Company address
+                <input
+                  name="slug"
+                  required
+                  minLength={3}
+                  maxLength={63}
+                  pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
+                  placeholder={
+                    form === "create" ? "your-company" : "company-address"
+                  }
+                  autoCapitalize="none"
+                  autoFocus={form === "join"}
+                />
+                <small>
+                  {form === "create"
+                    ? "3–63 lowercase letters, numbers or hyphens."
+                    : "For example, coliconstruct."}
+                </small>
+              </label>
+              {error && (
+                <p role="alert" className="management-notice error">
+                  {error}
+                </p>
+              )}
+              <footer>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setForm(null)}
+                >
+                  Cancel
+                </button>
+                <button className="primary-button" type="submit">
+                  {busy
+                    ? form === "create"
+                      ? "Creating…"
+                      : "Sending…"
+                    : form === "create"
+                      ? "Create company"
+                      : "Request access"}
+                </button>
+              </footer>
+            </fieldset>
+          </form>
+        </AppDialog>
+      )}
+    </ManagementShell>
   );
 }

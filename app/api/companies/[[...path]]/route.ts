@@ -73,7 +73,8 @@ async function handle(
     const [action, id, detail] = parts;
     if (parts.length > 3) return json({ message: "Page not found." }, 404);
     const params = new URL(request.url).searchParams;
-    if ([...params.keys()].some((key) => key !== "cursor"))
+    const allowedQuery=action==="platform"?["cursor","search","status"]:action==="invitations"?["cursor"]:[];
+    if ([...params.keys()].some((key) => !allowedQuery.includes(key)))
       return json({ message: "Unexpected query parameters." }, 400);
     if (request.method === "GET") {
       if (parts.length === 0)
@@ -83,7 +84,7 @@ async function handle(
           await platformCompanies(
             pool,
             session.user.id,
-            params.get("cursor") || undefined,
+            Object.fromEntries(params),
           ),
         );
       if (parts.length === 1 && action === "invitations")

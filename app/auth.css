@@ -536,3 +536,9 @@
 .recovery-main .auth-card { width: 100%; }
 .recovery-main fieldset { border: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
 .auth-success { padding: 12px; margin: 16px 0; border: 1px solid #6c9b81; border-radius: 6px; color: var(--auth-ink); font-size: 13px; line-height: 1.7; }
+.auth-text-button { display: inline-flex; padding: 0; border: 0; background: none; color: var(--auth-blue); font-size: 12px; text-decoration: underline; }
+.auth-unavailable { color: var(--auth-muted); font-size: 13px; line-height: 1.8; margin: 20px 0; }
+.recovery-state-icon { margin-bottom: 18px; color: var(--auth-blue); }
+.auth-page .secondary-button { background: var(--auth-surface); color: var(--auth-ink); border-color: var(--auth-line); }
+.recovery-main .auth-card a, .auth-error a { color: var(--auth-blue); text-decoration: underline; text-underline-offset: 3px; }
+.recovery-main .auth-card > p { margin: 16px 0; font-size: 13px; line-height: 1.8; }

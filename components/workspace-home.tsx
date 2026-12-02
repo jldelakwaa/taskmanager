@@ -2,6 +2,7 @@
 
 import { BrandLogo } from "./brand-logo";
 import { CompanyLogo } from "./company-logo";
+import { ThemeToggle } from "./theme-toggle";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
@@ -58,8 +59,8 @@ import {
   FileChartColumn,
   Settings2,
   ShieldCheck,
-  Moon,
-  Sun,
+  RefreshCw,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -145,7 +146,7 @@ function WorkspaceContent({
   const pathname = usePathname();
   const [navigating, startNavigation] = useTransition();
   const params = useSearchParams();
-  const { theme, setTheme } = useMarketingTheme();
+  const { theme } = useMarketingTheme();
   const tasks = useWorkspaceTasks();
   const [previewPage, setPage] = useState<Page>(initialPage);
   const page = routed ? (Object.entries(WORKSPACE_ROUTES).find(([, route]) => pathname === route || pathname.startsWith(route + "/"))?.[0] as Page | undefined) ?? initialPage : previewPage;
@@ -277,17 +278,14 @@ function WorkspaceContent({
           {remote?<CompanyLogo name={directory.settings.name} url={directory.settings.logoUrl}/>:<BrandLogo priority />}
         </Link>
         <div className="workspace-identity">
-          <div className="workspace-symbol">
+          {remote ? <Link href="/companies" className="workspace-company-selector" aria-label="Switch company"><span className="workspace-symbol"><LayoutGrid size={19}/></span><strong>{directory.settings.name}</strong><ChevronDown size={16}/></Link> : <><div className="workspace-symbol">
             <LayoutGrid size={19} />
           </div>
           <div>
             <strong>{directory.settings.name}</strong>
-            {!remote && <span>Demo team</span>}
           </div>
-          <span className="workspace-yellow-dot" />
+          <span className="workspace-yellow-dot" /></>}
         </div>
-        {remote&&<Link href="/companies" className="company-switch">Switch or manage companies</Link>}
-        {!remote && <div className="sidebar-label">PREVIEW</div>}
         <nav className="sidebar-nav">
           {visibleNav.map((item) => (
             <button
@@ -319,21 +317,7 @@ function WorkspaceContent({
           ))}
         </div>
         <div className="sidebar-bottom">
-          {!remote && <div className="preview-note">
-            <Sparkles size={18} />
-            <strong>
-              {access?.mode === "authenticated"
-                ? "Company workspace"
-                : "A preview of what’s next"}
-            </strong>
-            <p>{remote ? "Shared tasks and progress for your team." : "Explore with sample tasks. Changes stay in this browser."}</p>
-            <span className="preview-note-tag">{remote ? "SHARED WORKSPACE" : "PREVIEW WORKSPACE"}</span>
-          </div>}
-          {!routed && (
-            <Link href="/dashboard" className="workspace-open-link">
-              Open full workspace <ArrowUpRight size={14} />
-            </Link>
-          )}
+          {!remote && <p className="preview-note">Changes in this demo stay in your browser.</p>}
           <Link
             className="sidebar-signin"
             href={access?.mode === "authenticated" ? "/settings" : "/sign-in"}
@@ -368,36 +352,20 @@ function WorkspaceContent({
           >
             <Menu size={21} />
           </button>
-          <div className="breadcrumb">
-            <span className="breadcrumb-parent">Task Manager <ChevronRight size={14} /></span>
-            <span>{pageTitle}</span>
-          </div>
+          <span className="workspace-mobile-context">{remote ? directory.settings.name : "Task Manager"}</span>
           {isTaskPage && page !== "reports" && (
             <label className="global-search">
               <Search size={17} />
               <input
                 ref={searchRef}
                 aria-label="Search tasks"
-                placeholder="Search anything…"
+                placeholder="Search tasks…"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-              <kbd>Ctrl K</kbd>
             </label>
           )}
-          {!remote && <span className="preview-indicator">
-            <span />
-            {remote ? "Shared" : "Preview"}
-          </span>}
-          <button
-            className="workspace-theme-button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            aria-label={
-              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-            }
-          >
-            {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
+          <ThemeToggle className="workspace-theme-button" />
           {access?.mode === "authenticated" ? (
             <div className="workspace-signed-in">
               <span>{access.name}</span>
@@ -415,13 +383,14 @@ function WorkspaceContent({
             <div>
               <h1>
                 {page === "overview" ? "Overview" : pageTitle}
+                {!remote && <span className="demo-badge">Demo</span>}
               </h1>
 
             </div>
             <div className="workspace-heading-actions">
             {remote && <>
               <span role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
-              <button className="secondary-button" disabled={saving || refreshing} onClick={() => void refresh()}>Refresh data</button>
+              <button className="secondary-button" aria-label="Refresh data" title="Refresh" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw size={16}/></button>
             </>}
             {isTaskPage && canManage && (
               <button className="primary-button" onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Administration first" : undefined}>
@@ -457,7 +426,6 @@ function WorkspaceContent({
                     year: "numeric",
                   }).format(new Date(today + "T12:00:00"))}
                 </span>
-                {!remote && <span className="sample-label">Sample team &amp; tasks</span>}
               </div>
               <section className="stats-grid" aria-label="Task summary">
                 {[
@@ -621,11 +589,6 @@ function WorkspaceContent({
                     </button>
                   )}
                 </div>
-                <span className="toolbar-hint">
-                  {view === "board" && page !== "calendar"
-                      ? "Drag a task to update its status"
-                      : `${filtered.length} tasks in view`}
-                </span>
               </div>}
               {remote && canManage && page === "tasks" && <ArchivedTasks />}
 
@@ -1241,7 +1204,6 @@ function TaskDialog({
         {error && <p role="alert" className="dialog-error">{error}</p>}
         {conflict && <button type="button" className="secondary-button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>
-          <span>{remote ? "Saved to your company workspace." : "Saved in this browser’s preview."}</span>
           <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
             Cancel
           </button>

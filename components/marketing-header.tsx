@@ -3,8 +3,8 @@
 import { BrandLogo } from "./brand-logo";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { ArrowUpRight, Moon, Sun } from "lucide-react";
-import { useMarketingTheme } from "@/components/marketing-theme";
+import { ArrowUpRight } from "lucide-react";
+import { ThemeToggle } from "./theme-toggle";
 
 function subscribeToScroll(callback: () => void) {
   window.addEventListener("scroll", callback, { passive: true });
@@ -17,13 +17,6 @@ export function MarketingHeader() {
     () => window.scrollY > 48,
     () => false,
   );
-  const { theme, setTheme } = useMarketingTheme();
-  const dark = theme === "dark";
-
-  function toggleTheme() {
-    const next = dark ? "light" : "dark";
-    setTheme(next);
-  }
 
   return (
     <header className={`marketing-header${compact ? " is-scrolled" : ""}`}>
@@ -43,14 +36,7 @@ export function MarketingHeader() {
           <a href="#questions">FAQs</a>
         </nav>
         <div className="marketing-header-actions">
-          <button
-            className="marketing-theme-toggle"
-            onClick={toggleTheme}
-            aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-            title={dark ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          <ThemeToggle className="marketing-theme-toggle" />
           <Link href="/sign-in" className="marketing-login">
             Sign In <ArrowUpRight size={15} />
           </Link>

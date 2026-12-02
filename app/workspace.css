@@ -1,4 +1,4 @@
-.workspace-app {
+.workspace-app, .management-shell {
   --ws-bg: #f0f5fa;
   --ws-surface: #fff;
   --ws-soft: #e8f0f8;
@@ -11,7 +11,7 @@
   color-scheme: light;
 }
 .breadcrumb-parent { display: inline-flex; align-items: center; gap: 8px; }
-:is(.workspace-app[data-theme="dark"], html[data-theme="dark"] .workspace-app) {
+:is(.workspace-app[data-theme="dark"], html[data-theme="dark"] .workspace-app, .management-shell[data-theme="dark"], html[data-theme="dark"] .management-shell) {
   --ws-bg: #0f1d2d;
   --ws-surface: #162a3f;
   --ws-soft: #1d354e;
@@ -1041,3 +1041,11 @@
 .task-deadline-today { color: #845d16; font-weight: 600; }
 .workspace-app[data-theme="dark"] .task-deadline-overdue { color: #ffa9a9; }
 .workspace-app[data-theme="dark"] .task-deadline-today { color: #f5d08a; }
+.workspace-company-selector { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; color: var(--ws-ink); text-decoration: none; }
+.workspace-company-selector > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workspace-company-selector > svg { flex-shrink: 0; color: var(--ws-muted); }
+.workspace-company-selector .workspace-symbol { flex-shrink: 0; }
+.workspace-mobile-context { display: none; }
+@media(max-width:760px) { .workspace-mobile-context { display: block; min-width: 0; max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ws-muted); font-size: 12px; } }
+.demo-badge { display: inline-flex; align-items: center; padding: 4px 7px; margin-left: 11px; vertical-align: middle; border: 1px solid var(--ws-line); border-radius: 5px; background: var(--ws-soft); color: var(--ws-muted); font-size: 10px; font-weight: 500; letter-spacing: 0; line-height: 1.4; }
+.workspace-app .global-search:focus-within { outline: 2px solid var(--ws-blue); outline-offset: 5px; border-radius: 3px; }

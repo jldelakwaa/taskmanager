@@ -31,9 +31,9 @@ export const metadata: Metadata = {
 
 const questions = [
   {
-    question: "Who is this workspace for?",
+    question: "Who is Task Manager for?",
     answer:
-      "We’re building Task Manager for the Coliconstruct team first, with a focus on clear task ownership, shared schedules, and everyday coordination. A public version is part of the longer-term plan.",
+      "Task Manager helps teams coordinate tasks, projects, and schedules. Each company has its own administrators, members, and records.",
   },
   {
     question: "Can I switch between different task views?",
@@ -43,12 +43,12 @@ const questions = [
   {
     question: "What does a daily report show?",
     answer:
-      "Choose a date and a team member to see tasks scheduled for that day and their current statuses. You can also view everyone together for a team-wide picture.",
+      "Activity shows who changed tasks and when. Planned tasks show the current schedule. You can filter reports by date, team member, and project.",
   },
   {
-    question: "Can I try it before the public launch?",
+    question: "Can I try it without an account?",
     answer:
-      "You can explore the interactive preview now with illustrative tasks and team members. Preview changes stay in your browser. External account access and public launch details will be announced as the product develops.",
+      "Yes. Try the demo with sample tasks and team members. Your demo changes stay in your browser. Access to a company requires an invitation or company approval.",
   },
 ];
 
@@ -63,10 +63,6 @@ export default function Home() {
         <section className="marketing-hero">
           <div className="marketing-container marketing-hero-grid">
             <div className="marketing-hero-copy">
-              <div className="marketing-eyebrow">
-                <span />
-                BUILT FOR COLICONSTRUCT. MADE FOR TEAMWORK.
-              </div>
               <h1>
                 Good work starts with <span>a clear plan.</span>
               </h1>
@@ -76,20 +72,14 @@ export default function Home() {
               </p>
               <div className="marketing-hero-actions">
                 <Link href="/preview" className="marketing-button">
-                  Explore the workspace <ArrowRight size={17} />
+                  Try the demo <ArrowRight size={17} />
                 </Link>
                 <a className="marketing-text-link" href="#workflow">
-                  See how it works{" "}
+                  How it works{" "}
                   <span>
                     <ArrowDownIcon />
                   </span>
                 </a>
-              </div>
-              <div className="marketing-hero-note">
-                <span className="marketing-note-icon">
-                  <Check size={12} />
-                </span>
-                Thoughtfully built for the everyday work of a team.
               </div>
             </div>
             <div className="marketing-hero-visual">
@@ -393,14 +383,10 @@ export default function Home() {
 
         <section className="marketing-cta marketing-container">
           <div className="marketing-cta-content">
-            <div className="marketing-eyebrow">
-              <span />
-              YOUR NEXT STEP
-            </div>
             <h2>A clearer day starts here.</h2>
             <p>Take a look around. See how your work could fit together.</p>
             <Link href="/preview" className="marketing-button light">
-              Explore the workspace <ArrowRight size={17} />
+              Try the demo <ArrowRight size={17} />
             </Link>
             <Link href="/sign-in" className="marketing-cta-signin">
               Sign In <ArrowUpRight size={13} />
@@ -425,11 +411,11 @@ export default function Home() {
           >
             <BrandLogo />
           </Link>
-          <p>A Coliconstruct workspace. Thoughtfully in progress.</p>
+          <p>Tasks, schedules, and reports for your team.</p>
         </div>
         <nav aria-label="Footer navigation">
           <a href="#features">Features</a>
-          <Link href="/preview">Workspace preview</Link>
+          <Link href="/preview">Demo</Link>
           <Link href="/sign-in">Sign In</Link>
         </nav>
         <span>© 2026 Coliconstruct</span>

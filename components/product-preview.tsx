@@ -44,7 +44,7 @@ export function ProductPreview() {
           <i />
         </span>
         <span>Coliconstruct / Task Manager</span>
-        <span className="product-window-label">PREVIEW</span>
+        <span className="product-window-label">Demo</span>
       </div>
       <div className="product-window-body">
         <aside className="product-mini-sidebar" aria-hidden="true">
@@ -62,7 +62,6 @@ export function ProductPreview() {
         <div className="product-window-content">
           <div className="product-window-heading">
             <div>
-              <span>YOUR TEAM WORKSPACE</span>
               <h2>Your work, in focus.</h2>
               <p>A clear plan. A shared sense of progress.</p>
             </div>
@@ -261,12 +260,8 @@ export function ProductPreview() {
         </div>
       </div>
       <div className="product-preview-footer">
-        <span>
-          <span />
-          Illustrative sample workspace
-        </span>
         <Link href="/preview">
-          Open interactive preview
+          Try the demo
           <ArrowUpRight size={12} />
         </Link>
       </div>

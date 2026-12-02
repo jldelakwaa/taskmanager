@@ -14,6 +14,14 @@ Implemented and verified on 2026-12-02 (Asia/Manila).
 
 The existing custom `tm_membership` table remains the single role/membership authority; there is no second organization membership system.
 
+## Interface conventions
+
+Platform administration and company selection share the workspace's theme colors, sidebar/header proportions, buttons, dialogs, and account controls. Platform companies appear in a responsive table with server-side search/status filters and cursor pagination. Pause/reactivate actions live in each row's menu and require confirmation. Company creation and access requests open in dialogs, keeping memberships as the main content on My companies.
+
+Public account screens share the sign-in logo/header. Verification and recovery state text reflects actual availability; unavailable services do not display instructions for missing input fields. Invalid verification-link errors take priority over success URL flags. Home-page wording describes multiple companies and differentiates recorded activity from planned work.
+
+The workspace keeps keyboard search but omits its visible Ctrl K hint, repeated page breadcrumbs, and redundant save/helper labels. The demo uses one visible badge on desktop/mobile. Company selection, error messages, field labels, permission enforcement, and data isolation are retained.
+
 ## Onboarding and verification
 
 Company creators, people requesting company access, and invitation recipients must have `user.emailVerified=true` in the database. This is checked afresh on the server. A new join request cannot be approved until email ownership is verified. Existing memberships retain access; the legacy administrator is not locked out by this change.

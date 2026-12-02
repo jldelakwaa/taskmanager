@@ -2169,7 +2169,6 @@
   background: #fff;
   backdrop-filter: blur(18px);
   transition:
-    background-color 0.24s,
     border-color 0.24s,
     box-shadow 0.24s;
 }

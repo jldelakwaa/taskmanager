@@ -485,6 +485,23 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
         );
       },
     );
+    await t.test("platform search and status filters apply before cursor pagination", async()=>{
+      await db.query(`INSERT INTO tm_workspace(id,name,slug,owner_user_id,suspended)
+        SELECT 'browse-'||lpad(n::text,3,'0'),'Browse company '||n,'browse-'||lpad(n::text,3,'0'),'alice',n%2=0 FROM generate_series(1,55) n`);
+      await db.query("INSERT INTO tm_membership(workspace_id,user_id,role) SELECT id,'alice','Admin' FROM tm_workspace WHERE id LIKE 'browse-%'");
+      const first=await platformCompanies(pool,"platform",{search:" BROWSE "});
+      const next=await platformCompanies(pool,"platform",{search:"browse",cursor:first.nextCursor});
+      assert.equal(first.items.length,50); assert.equal(next.items.length,5); assert.equal(next.nextCursor,null);
+      assert.equal(new Set([...first.items,...next.items].map(row=>row.id)).size,55);
+      const active=await platformCompanies(pool,"platform",{search:"browse",status:"active"});
+      const paused=await platformCompanies(pool,"platform",{search:"browse",status:"paused"});
+      assert.equal(active.items.length,28); assert.equal(paused.items.length,27);
+      assert.ok(active.items.every(row=>!row.suspended)); assert.ok(paused.items.every(row=>row.suspended));
+      assert.equal((await platformCompanies(pool,"platform",{search:"' OR 1=1 --"})).items.length,0);
+      await assert.rejects(platformCompanies(pool,"platform",{status:"deleted"}),rejected(400));
+      await assert.rejects(platformCompanies(pool,"platform",{search:"x".repeat(121)}),rejected(400));
+      await assert.rejects(platformCompanies(pool,"bob",{search:"Browse"}),rejected(403));
+    });
     await t.test(
       "new company tables deny direct browser-role access",
       async () => {
