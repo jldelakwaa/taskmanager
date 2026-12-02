@@ -36,7 +36,7 @@ These are records of app changes, not time tracking or reconstructed accomplishm
 
 Open an existing task and expand **Task history**, or select **View task history** on a report event. History is read-only and paginated. Refreshing/expanding history does not submit the task editor.
 
-- Admins and Managers can read reports and task history throughout their configured workspace.
+- Company Admins can read reports and task history throughout their configured workspace.
 - Members' daily reports contain only events they authored. They retain their own past contributions after reassignment, so the new assignee does not inherit their completed-work credit.
 - A Member currently assigned a task can read its full history for handover/context. After reassignment, they can read only their own events for that task, not later changes by others.
 - Inactive membership blocks all report/history access. Other workspaces' IDs never grant access. Directory emails and raw event snapshots are not exposed by these report DTOs.

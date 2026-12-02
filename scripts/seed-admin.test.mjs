@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedAdmin } from "./seed-admin.mjs";
+import { seedAdmin, initializeSeedAccess } from "./seed-admin.mjs";
+import { PGlite } from "@electric-sql/pglite";
+import { migrateWorkspace } from "./migrate-workspace.mjs";
+import { listCompanies } from "../lib/company-store.mjs";
 
 test("new admin uses auth hashing API and normalized email", async () => {
   let saved;
@@ -41,4 +44,42 @@ test("existing-account mode cannot silently create a new login account", async (
   await assert.rejects(seedAdmin({ email: "missing@example.com", allowExisting: true,
     pool: { query: async () => ({ rows: [] }) }, auth: {},
   }), /No existing account/);
+});
+
+test("platform seed validates its own settings before account creation", async () => {
+  await assert.rejects(seedAdmin({email:"invalid",seedPrefix:"ADMINPLATFORM"}), /ADMINPLATFORM_SEED_EMAIL/);
+  await assert.rejects(seedAdmin({email:"platform@example.test",password:"short",seedPrefix:"ADMINPLATFORM",pool:{query:async()=>({rows:[]})}}), /ADMINPLATFORM_SEED_PASSWORD/);
+});
+
+test("company and platform seeds grant separate, repeatable access without promoting existing members", async () => {
+  const db=await PGlite.create();
+  const query=async(sql,params)=>{
+    const result=params===undefined && sql.includes(";") ? (await db.exec(sql)).at(-1) : await db.query(sql,params);
+    return {rows:result.rows||[],rowCount:result.affectedRows||result.rows?.length||0};
+  };
+  const pool={query,connect:async()=>({query,release(){}})};
+  try {
+    await db.exec(`CREATE TABLE "user"(id text PRIMARY KEY,name text,email text,"emailVerified" boolean DEFAULT false);
+      CREATE TABLE "account"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id));
+      CREATE TABLE "session"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id));
+      INSERT INTO "user"(id,name,email) VALUES ('company','Company Admin','company@example.test'),('platform','Platform Admin','platform@example.test'),('member','Member','member@example.test');`);
+    await migrateWorkspace(pool,true);
+    await initializeSeedAccess({pool,id:"company",kind:"company"});
+    await initializeSeedAccess({pool,id:"platform",kind:"platform"});
+    await initializeSeedAccess({pool,id:"company",kind:"company"});
+    await initializeSeedAccess({pool,id:"platform",kind:"platform"});
+    const company=await listCompanies(pool,"company"), platform=await listCompanies(pool,"platform");
+    assert.equal(company.platformAdmin,false);
+    assert.equal(company.items.length,1);
+    assert.equal(company.items[0].role,"Admin");
+    assert.equal(platform.platformAdmin,true);
+    assert.deepEqual(platform.items,[]);
+    assert.equal((await query("SELECT count(*)::int AS n FROM tm_platform_admin")).rows[0].n,1);
+    assert.equal((await query("SELECT count(*)::int AS n FROM tm_audit")).rows[0].n,1);
+    await query("INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('coliconstruct','member','Member')");
+    await initializeSeedAccess({pool,id:"member",kind:"company"});
+    assert.equal((await query("SELECT role FROM tm_membership WHERE user_id='member'")).rows[0].role,"Member");
+    await assert.rejects(initializeSeedAccess({pool,id:"missing",kind:"platform"}),error=>error.code==="23503");
+    await assert.rejects(initializeSeedAccess({pool,id:"company",kind:"unknown"}),/Unknown administrator/);
+  } finally {await db.close();}
 });

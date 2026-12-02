@@ -5,7 +5,7 @@ Implemented and verified on 2026-12-02 (Asia/Manila).
 ## What is implemented
 
 - `/companies`: create a company, request access using its address, view pending requests, and select an existing membership.
-- Each company has its own owner, Admin/Manager/Member roles, branding, settings, projects, tasks, history, and daily reports.
+- Each company has its own owner, Company Admin/Member roles, branding, settings, projects, tasks, history, and daily reports.
 - One login can belong to several companies with different roles. Fresh sessions with multiple memberships must choose a company.
 - `/admin/accounts`: shows only this company's memberships and explicit join requests. Unrelated registrations and other companies' users are not searchable here.
 - `/admin/settings`: name/logo settings, company address, seven-day invitation links, invitation revocation, and confirmed ownership transfer to another verified active administrator.
@@ -85,3 +85,21 @@ The embedded test database serializes its database connection. Hosted contention
 ## Before selling publicly
 
 The foundation is ready for a controlled company pilot, not an advertised paid self-service service. Still required: correct production deployment configuration, verified email delivery/OAuth, customer support and privacy/terms, backup restoration exercises, usage/load monitoring, subscription/payment rules and enforcement, cancellation/export/retention policies, and a product branding decision. Company branding is separate from the existing Coliconstruct public marketing/sign-in presentation, which remains unchanged until product branding is selected.
+
+## Role navigation
+
+Separate seeded accounts use `ADMIN_SEED_EMAIL`, `ADMIN_SEED_NAME`, and `ADMIN_SEED_PASSWORD` for Company Admin (`pnpm auth:seed-admin`), and `ADMINPLATFORM_SEED_EMAIL`, `ADMINPLATFORM_SEED_NAME`, and `ADMINPLATFORM_SEED_PASSWORD` for Platform Admin (`pnpm auth:seed-platform-admin`). Keep these in ignored `.env`; passwords require 12–128 characters. Platform seeding adds no company membership. Company seeding grants no platform access. Both commands require `--existing-user` to reuse an account and never reset an existing password or overwrite a company role. Existing administrators and owners are preserved.
+
+There are three roles: Platform Admin, Company Admin, and Member. Company Admin is stored as `Admin` for compatibility; ownership remains a transfer safeguard, not another role.
+
+- Sign-in resolves through `/enter`: Platform Admin opens `/platform`; Company Admin opens `/admin`; Member opens `/tasks`. Invitation acceptance and explicit company selection resolve the selected membership, without returning dual-role accounts to the platform.
+- Platform has one Companies directory. Company names open `/platform/companies/[id]` for service status, owner and administrator contacts. Business access still requires an independent company membership. The account menu switches between platform and company contexts.
+- Company Admin sees Overview, Projects, Tasks, Team, Reports, Settings. Team combines members, invitations and access requests; Settings includes company branding and ownership. Members see My tasks and My reports, with preferences in the account menu.
+- `/dashboard`, `/team`, `/calendar`, and `/admin/accounts` remain compatible redirects. Company page guards and database authorization enforce the same roles as the sidebar. Calendar is a task view.
+- Migration 004 restricts memberships and invitations to Admin/Member. It refuses existing Manager entries so conversion is reviewed rather than silently changing access. The configured database had no such entries before this change.
+
+Preview the constraint upgrade with `pnpm companies:roles`; apply with `pnpm companies:roles --apply`. The command saves a local backup and verifies that all ten business/access tables remain unchanged.
+
+Authenticated headers keep account controls on the right; appearance is under account preferences (`/settings`) or platform account settings (`/account`). Public preview controls remain available without an account.
+
+Navigation reads use a single SQL statement for company selection, membership validation, and role context. Directory and platform detail reads also use one statement. Initial company lists render on the server rather than waiting for a second browser request. React request memoization shares session and company context only within a render request; permissions are not cached across requests. Admin page guards use the lightweight role context rather than reloading the task snapshot. Business writes still validate membership inside their own locked transaction.

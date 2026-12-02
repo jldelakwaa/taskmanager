@@ -56,7 +56,15 @@ try {
   async function login(page, email) {
     await page.goto(`${origin}/sign-in`);
     await page.locator('input[name="email"]').fill(email); await page.locator('input[name="password"]').fill(password);
-    await page.locator('button[type="submit"]').click(); await page.waitForURL("**/dashboard");
+    await page.locator('button[type="submit"]').click(); await page.waitForURL(url => ["/admin", "/tasks", "/companies"].includes(url.pathname));
+    if (email === member.email) await page.goto(`${origin}/dashboard`);
+  }
+  async function changeTheme(page, value) {
+    const settings=await page.context().newPage();
+    await settings.goto(`${origin}/account`);
+    await settings.getByRole("button",{name:value==="dark"?/^Dark/:/^Light/}).click();
+    await page.waitForFunction(value=>document.documentElement.dataset.theme===value,value);
+    await settings.close();
   }
   async function ready(page) {
     await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor();
@@ -80,6 +88,8 @@ try {
   assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await memberPage.setViewportSize({ width: 1280, height: 900 });
   await login(adminPage, admin.email); await ready(adminPage);
+  const headerGeometry=await adminPage.locator(".workspace-topbar").evaluate(header=>({right:header.getBoundingClientRect().right,signOutRight:header.querySelector(".workspace-signed-in button").getBoundingClientRect().right}));
+  assert.ok(headerGeometry.right-headerGeometry.signOutRight<=35,"Account controls align to the right header padding");
   const reloadRequests = [];
   const countReloadRequests = request => {
     if (new URL(request.url()).pathname.startsWith("/api/workspace")) reloadRequests.push(request.url());
@@ -105,13 +115,13 @@ try {
     await themeContext.close();
   }
   console.log("Full reload uses server data with no hydration refetch; light/dark colors apply before React: passed");
-  await adminPage.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
-  await adminPage.getByRole("button", { name: "Switch to light mode", exact: true }).waitFor();
+  await changeTheme(adminPage,"dark");
+  assert.equal(await adminPage.locator(".workspace-topbar").getByRole("button", {name:/Switch to .* mode/}).count(),0);
   assert.equal(await adminPage.locator(".stat-card > strong").first().evaluate(element => getComputedStyle(element).color), "rgb(225, 237, 248)");
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await adminPage.screenshot({ path: ".artifacts/reload-dark-mobile-final.png", fullPage: true });
-  await adminPage.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await changeTheme(adminPage,"light");
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   await ready(adminPage);
   let navigationDataLoads = 0;
@@ -122,9 +132,9 @@ try {
   adminPage.on("request", countNavigationLoads);
   await adminPage.evaluate(() => { window.testSidebar = document.querySelector(".workspace-sidebar"); });
   for (const [label, path, heading] of [
-    ["All tasks", "/tasks", "All tasks"], ["Calendar", "/calendar", "Calendar"],
-    ["Team", "/team", "Team"], ["Preferences", "/settings", "Preferences"],
-    ["Administration", "/admin", "Administration"], ["Overview", "/dashboard", "Overview"],
+    ["Tasks", "/tasks", "Tasks"], ["Projects", "/admin/projects", "Projects"],
+    ["Team", "/admin/users", "Team"], ["Settings", "/admin/settings", "Settings"],
+    ["Overview", "/admin", "Overview"],
   ]) {
     await adminPage.locator(".sidebar-nav").getByRole("button", { name: new RegExp(`^${label}(?:\\s*\\d+)?$`) }).click();
     await adminPage.waitForURL(`${origin}${path}`);
@@ -132,14 +142,15 @@ try {
     assert.equal(await adminPage.evaluate(() => window.testSidebar === document.querySelector(".workspace-sidebar")), true);
     assert.equal(await adminPage.locator(".access-screen, .workspace-data-state").count(), 0);
   }
-  await adminPage.goBack(); await adminPage.waitForURL(`${origin}/admin`);
-  await adminPage.goForward(); await adminPage.waitForURL(`${origin}/dashboard`);
+  await adminPage.goBack(); await adminPage.waitForURL(`${origin}/admin/settings`);
+  await adminPage.goForward(); await adminPage.waitForURL(`${origin}/admin`);
   assert.equal(navigationDataLoads, 0, "Page navigation must reuse the loaded team data");
   adminPage.off("request", countNavigationLoads);
   console.log("Sidebar navigation and browser history preserve the shell with no repeated data loads: passed");
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Review structural drawings"));
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Browser sample"));
   assert.equal((await (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json()).items.length, 0);
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).isDisabled(), true);
   console.log("Real login, pending membership, empty workspace without sample fallback: passed");
 
@@ -169,7 +180,7 @@ try {
   console.log("Account requests list, activation, loading states, refreshed persistence, privacy and mobile layout: passed");
   await memberPage.reload(); await ready(memberPage);
   assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
-  await memberPage.goto(`${origin}/admin`); await memberPage.getByRole("heading", { name: "This page is for administrators" }).waitFor();
+  await memberPage.goto(`${origin}/admin`); await memberPage.waitForURL("**/tasks");
   console.log("Admin adds registered user; Member access and admin restriction: passed");
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
@@ -297,7 +308,7 @@ try {
   await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
   mkdirSync(".artifacts", { recursive: true });
   await adminPage.screenshot({ path: ".artifacts/daily-activity-desktop.png" });
-  await adminPage.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await changeTheme(adminPage,"dark");
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await adminPage.screenshot({ path: ".artifacts/daily-activity-mobile-dark.png" });
@@ -307,7 +318,7 @@ try {
   assert.ok(await mobileHistory.evaluate(element => element.scrollWidth <= element.clientWidth));
   await adminPage.screenshot({ path: ".artifacts/task-history-mobile-dark.png" });
   await mobileHistory.getByRole("button", { name: "Close task history", exact: true }).click();
-  await adminPage.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await changeTheme(adminPage,"light");
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   console.log("Daily actor/project/date filters, complete pagination, planned mode, and read-only task history: passed");
 
@@ -342,7 +353,7 @@ try {
   const localToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   await dialog.locator('input[name="dueDate"]').fill(localToday);
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
-  await adminPage.goto(`${origin}/dashboard`); await ready(adminPage);
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   await adminPage.getByRole("button", { name: "Due today: 1", exact: true }).click();
   assert.equal(await adminPage.locator(".task-card").count(), 1);
   assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
@@ -406,11 +417,11 @@ try {
   await memberPage.goto(`${origin}/sign-in`);
   await memberPage.locator('input[name="email"]').fill(member.email);
   await memberPage.locator('input[name="password"]').fill(replacementPassword);
-  await memberPage.locator('button[type="submit"]').click(); await memberPage.waitForURL("**/dashboard"); await ready(memberPage);
+  await memberPage.locator('button[type="submit"]').click(); await memberPage.waitForURL("**/tasks"); await ready(memberPage);
   await recoveryContext.close();
   console.log("Recovery setup state, invalid/replayed links, independent visibility controls, actual reset and new-password login: passed");
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
-  await adminPage.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await changeTheme(adminPage,"dark");
   await adminPage.setViewportSize({ width: 390, height: 844 }); await adminPage.reload(); await ready(adminPage);
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await adminPage.locator(".workspace-app").getAttribute("data-theme"), "dark");
@@ -469,7 +480,7 @@ try {
   await publicPage.locator('input[name="password"]').fill(password);
   await publicPage.locator('input[name="confirmPassword"]').fill(password);
   await publicPage.getByRole("button",{name:"Create account",exact:true}).click();
-  await publicPage.waitForURL("**/companies");
+  await publicPage.waitForURL(url => url.pathname === "/companies");
   await publicPage.getByRole("link",{name:"Verify email",exact:true}).waitFor();
   assert.equal(await publicPage.getByRole("button",{name:"Create company",exact:true}).isDisabled(),true);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_workspace")).rows[0].count,1);

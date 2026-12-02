@@ -112,7 +112,14 @@ try {
     await page.locator('input[name="email"]').fill(users[name].email);
     await page.locator('input[name="password"]').fill(password);
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL(url => ["/companies", "/admin", "/tasks"].includes(url.pathname));
+  }
+  async function changeTheme(page, value) {
+    const settings=await page.context().newPage();
+    await settings.goto(`${origin}/account`);
+    await settings.getByRole("button",{name:value==="dark"?/^Dark/:/^Light/}).click();
+    await page.waitForFunction(value=>document.documentElement.dataset.theme===value,value);
+    await settings.close();
   }
   async function ready(page) {
     await page
@@ -136,7 +143,7 @@ try {
     await createDialog
       .getByRole("button", { name: "Create company", exact: true })
       .click();
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL("**/admin");
     await ready(page);
     return await page.locator(".workspace-app").getAttribute("data-company-id");
   }
@@ -245,12 +252,17 @@ try {
   await worker
     .getByRole("button", { name: "Open Alpha Company", exact: true })
     .click();
-  await worker.waitForURL("**/dashboard");
+  await worker.waitForURL("**/tasks");
   await ready(worker);
   assert.equal(
     await worker.getByRole("button", { name: "New task", exact: true }).count(),
     0,
   );
+  assert.deepEqual(await worker.locator(".sidebar-nav button").allTextContents(), ["My tasks", "My reports"]);
+  for (const path of ["/admin", "/admin/users", "/admin/settings", "/admin/projects", "/team"]) {
+    console.log("Member direct link:",path); await worker.goto(origin + path); await worker.waitForURL("**/tasks");
+  }
+  assert.equal((await worker.request.post(origin + "/api/workspace/projects", {headers:{Origin:origin,"X-Company-ID":alphaId},data:{name:"Forbidden"}})).status(),403);
   await worker
     .getByRole("button", { name: "Alpha private task", exact: true })
     .click();
@@ -281,8 +293,10 @@ try {
     ).rows[0].logo_url,
     null,
   );
+  await bob.goto(`${origin}/admin/users`);
+  await ready(bob);
   await bob.locator('input[name="email"]').fill(users.Worker.email);
-  await bob.locator('select[name="role"]').selectOption("Manager");
+  await bob.locator('select[name="role"]').selectOption("Admin");
   await bob
     .getByRole("button", { name: "Create invitation", exact: true })
     .click();
@@ -297,7 +311,8 @@ try {
   await invitePage
     .getByRole("button", { name: "Accept invitation", exact: true })
     .click();
-  await invitePage.waitForURL("**/dashboard");
+  await invitePage.waitForURL("**/admin");
+  await invitePage.goto(`${origin}/tasks`);
   await ready(invitePage);
   assert.equal(
     await invitePage.locator(".workspace-app").getAttribute("data-company-id"),
@@ -344,7 +359,7 @@ try {
   await worker
     .getByRole("button", { name: "Open Alpha Company", exact: true })
     .click();
-  await worker.waitForURL("**/dashboard");
+  await worker.waitForURL("**/tasks");
   await ready(worker);
   assert.equal(
     await worker.getByRole("button", { name: "New task", exact: true }).count(),
@@ -378,6 +393,19 @@ try {
     (await bob.request.get(`${origin}/api/companies/platform`)).status(),
     403,
   );
+  await alice.goto(`${origin}/platform`);
+  assert.deepEqual(await alice.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies"]);
+  await alice.getByRole("link", {name:"Beta Company",exact:true}).click();
+  await alice.waitForURL("**/platform/companies/" + betaId);
+  await alice.getByRole("heading",{name:"Company administrators",exact:true}).waitFor();
+  assert.equal(await alice.getByRole("button",{name:"Open company administration",exact:true}).count(),0);
+  await bob.goto(`${origin}/platform/companies/${betaId}`);
+  await bob.getByRole("heading",{name:"Platform access required",exact:true}).waitFor();
+  await alice.goto(`${origin}/companies`); await alice.waitForURL("**/platform");
+  await alice.getByRole("link", {name:"Alpha Company",exact:true}).click();
+  await alice.getByRole("button",{name:"Open company administration",exact:true}).click();
+  await alice.waitForURL("**/admin"); await ready(alice);
+  assert.deepEqual(await alice.locator(".sidebar-nav button").allTextContents(),["Overview","Projects","Tasks","Team","Reports","Settings"]);
   await alice.goto(`${origin}/platform`);
   const betaCard = alice
     .locator(".platform-table tbody tr")
@@ -428,9 +456,7 @@ try {
     path: ".artifacts/platform-desktop-light.png",
     fullPage: true,
   });
-  await alice
-    .getByRole("button", { name: "Switch to dark mode", exact: true })
-    .click();
+  await changeTheme(alice,"dark");
   await alice.screenshot({
     path: ".artifacts/platform-desktop-dark.png",
     fullPage: true,
@@ -461,9 +487,7 @@ try {
       .isVisible(),
     false,
   );
-  await alice
-    .getByRole("button", { name: "Switch to light mode", exact: true })
-    .click();
+  await changeTheme(alice,"light");
   await alice.screenshot({
     path: ".artifacts/platform-mobile-light.png",
     fullPage: true,
@@ -508,7 +532,7 @@ try {
   await worker.goto(`${origin}/dashboard`);
   await worker.waitForURL("**/companies");
   await worker
-    .getByRole("heading", { name: "My companies", exact: true })
+    .getByRole("heading", { name: "Choose company", exact: true })
     .waitFor();
   console.log(
     "A fresh login with multiple memberships requires company selection: passed",

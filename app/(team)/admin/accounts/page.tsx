@@ -1,11 +1,3 @@
-import type { Metadata } from "next";
-import { AdminWorkspace } from "@/components/admin-workspace";
-
-export const metadata: Metadata = {
-  title: "Account requests | Coliconstruct",
-  robots: { index: false, follow: false },
-};
-
-export default function Page() {
-  return <AdminWorkspace key="accounts" section="accounts" />;
-}
+import { redirect } from "next/navigation";
+import { guardCompanyPage } from "@/lib/role-entry";
+export default async function Page() { await guardCompanyPage(true); redirect("/admin/users"); }

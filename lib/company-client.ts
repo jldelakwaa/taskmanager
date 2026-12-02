@@ -8,7 +8,7 @@ export class CompanyRequestError extends Error {
 }
 export function openCompany() {
   // Drop the previous company's router cache and mounted data on selection.
-  window.location.assign(new URL("/dashboard", window.location.origin).href);
+  window.location.assign(new URL("/enter?context=company", window.location.origin).href);
 }
 export async function companyRequest<T>(
   path = "",

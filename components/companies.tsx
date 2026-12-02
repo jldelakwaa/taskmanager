@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Building2, Plus } from "lucide-react";
 import { companyRequest, openCompany } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
@@ -14,31 +14,18 @@ type Company = {
   suspended: boolean;
   version: number;
 };
-type Data = {
+export type CompanyListData = {
   items: Company[];
   requests: { name: string; slug: string }[];
   emailVerified: boolean;
   platformAdmin: boolean;
 };
-export function Companies({ user }: { user: ManagementUser }) {
-  const [data, setData] = useState<Data | null>(null),
+export function Companies({ user, initialData }: { user: ManagementUser; initialData: CompanyListData }) {
+  const [data, setData] = useState<CompanyListData | null>(initialData),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false),
     [form, setForm] = useState<"create" | "join" | null>(null);
-  useEffect(() => {
-    let active = true;
-    companyRequest<Data>()
-      .then((value) => {
-        if (active) setData(value);
-      })
-      .catch((cause) => {
-        if (active) setError(cause.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   async function action(path: string, body: unknown, open = false) {
     if (busy) return;
     setBusy(true);
@@ -52,7 +39,7 @@ export function Companies({ user }: { user: ManagementUser }) {
       }
       setForm(null);
       setNotice("Access requested. Your company administrator will review it.");
-      setData(await companyRequest<Data>());
+      setData(await companyRequest<CompanyListData>());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to continue.");
     } finally {
@@ -77,7 +64,7 @@ export function Companies({ user }: { user: ManagementUser }) {
       user={user}
     >
       <div className="management-heading">
-        <h1>My companies</h1>
+        <h1>Choose company</h1>
         <div className="management-heading-actions">
           <button
             type="button"
@@ -154,7 +141,7 @@ export function Companies({ user }: { user: ManagementUser }) {
                   <p>{company.slug}</p>
                 </div>
                 <footer>
-                  <span className="management-role">{company.role}</span>
+                  <span className="management-role">{company.role === "Admin" ? "Company Admin" : "Member"}</span>
                   {company.suspended ? (
                     <span className="management-role">Access paused</span>
                   ) : (

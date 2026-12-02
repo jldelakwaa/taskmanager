@@ -6,13 +6,11 @@ import {
   ArrowUpRight,
   CheckCheck,
   FolderClosed,
-  Moon,
   Search,
-  Sun,
   Users,
 } from "lucide-react";
 import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
-import { useMarketingTheme } from "./marketing-theme";
+import { AppearanceSettings } from "./appearance-settings";
 
 export function TeamPageContent() {
   const { directory, remote } = useWorkspaceData();
@@ -108,60 +106,9 @@ export function TeamPageContent() {
 
 export function PreferencesContent() {
   const { directory, remote } = useWorkspaceData();
-  const { theme, setTheme } = useMarketingTheme();
   return (
     <div className="workspace-page-stack">
-      <section className="workspace-panel">
-        <header>
-          <span className="workspace-panel-symbol">
-            <Sun size={21} />
-          </span>
-          <div>
-            <h2>Appearance</h2>
-          </div>
-        </header>
-        <div className="theme-choice-grid">
-          {(
-            [
-              {
-                id: "light",
-                name: "Light",
-                text: "Clean surfaces and clear blue accents.",
-                icon: Sun,
-              },
-              {
-                id: "dark",
-                name: "Dark",
-                text: "Deep navy tones for a quieter workspace.",
-                icon: Moon,
-              },
-            ] as const
-          ).map((option) => (
-            <button
-              key={option.id}
-              className={`theme-choice ${option.id === theme ? "selected" : ""}`}
-              aria-pressed={option.id === theme}
-              onClick={() => setTheme(option.id)}
-            >
-              <div className={`theme-swatch swatch-${option.id}`}>
-                <i />
-                <span />
-                <span />
-              </div>
-              <span>
-                <option.icon size={17} />
-                <strong>{option.name}</strong>
-                {theme === option.id && (
-                  <span className="selected-label">Selected</span>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-        <p className="workspace-form-note">
-          Saved on this browser.
-        </p>
-      </section>
+      <AppearanceSettings/>
       <section className="workspace-panel">
         <header>
           <span className="workspace-panel-symbol">

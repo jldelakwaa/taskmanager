@@ -57,7 +57,7 @@ export function AuthForm({
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: pendingInvitation()?"/invite":"/companies",
+        callbackURL: pendingInvitation()?"/invite":"/enter",
         errorCallbackURL: "/sign-in?error=google",
       });
       if (result.error) {
@@ -105,7 +105,7 @@ export function AuthForm({
         );
         return;
       }
-      router.replace(pendingInvitation()?"/invite":signingUp?"/companies":"/dashboard");
+      router.replace(pendingInvitation()?"/invite":"/enter");
       router.refresh();
     } catch {
       setError("Unable to connect. Please try again shortly.");

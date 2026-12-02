@@ -1,0 +1,77 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { companyRequest } from "@/lib/company-client";
+import { AppDialog } from "./app-dialog";
+export function PlatformCompanyStatus({
+  company,
+}: {
+  company: { id: string; name: string; suspended: boolean; version: number };
+}) {
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const label = company.suspended ? "Reactivate company" : "Pause company";
+  return (
+    <>
+      <button
+        className="secondary-button"
+        onClick={() => {
+          setError("");
+          setConfirm(true);
+        }}
+      >
+        {label}
+      </button>
+      {confirm && (
+        <AppDialog title={label} busy={busy} onClose={() => setConfirm(false)}>
+          <p>
+            {company.suspended
+              ? "Restore access to "
+              : "Pause access for every member of "}
+            <strong>{company.name}</strong>? Company records will be preserved.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <footer>
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => setConfirm(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary-button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await companyRequest(
+                    "/platform/" + encodeURIComponent(company.id),
+                    "PATCH",
+                    { suspended: !company.suspended, version: company.version },
+                  );
+                  setConfirm(false);
+                  router.refresh();
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Unable to update company.",
+                  );
+                  router.refresh();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Saving…" : label}
+            </button>
+          </footer>
+        </AppDialog>
+      )}
+    </>
+  );
+}

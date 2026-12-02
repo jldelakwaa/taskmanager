@@ -595,3 +595,14 @@ html[data-theme="dark"] .management-status.paused {
     width: auto;
   }
 }
+.company-detail-panel { padding: 28px; margin-top: 24px; }
+.company-detail-panel h2 { font-size: 17px; margin: 0 0 18px; }
+.company-detail-panel dl { margin: 0 0 28px; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; }
+.company-detail-panel dd { margin: 0; overflow-wrap: anywhere; }
+.company-detail-panel dt { color: var(--ws-muted); }
+.company-detail-panel span { display: block; }
+.company-detail-panel ul { list-style: none; padding: 0; display: grid; gap: 16px; }
+.company-detail-panel li { overflow-wrap: anywhere; }
+.company-detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.management-row-menu > div a { display: block; padding: 12px; color: inherit; white-space: nowrap; }
+@media (max-width: 600px) { .company-detail-panel { padding: 20px; } .company-detail-panel dl { grid-template-columns: 1fr; gap: 8px; } }

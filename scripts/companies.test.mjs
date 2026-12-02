@@ -18,8 +18,10 @@ import {
   listCompanies,
   listInvitations,
   platformCompanies,
+  platformCompanyDetails,
   requestCompanyAccess,
   resolveCompany,
+  resolveCompanyContext,
   revokeInvitation,
   setCompanySuspended,
   transferCompanyOwner,
@@ -83,8 +85,8 @@ test("company migration preserves the existing company, business records and rol
       INSERT INTO tm_task(id,workspace_id,project_id,title,created_by) VALUES ('22222222-2222-4222-8222-222222222222','coliconstruct','11111111-1111-4111-8111-111111111111','Existing task','alice');`);
     const prior = (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t"))
       .rows;
-    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql"]);
-    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql"]);
     assert.deepEqual(
       (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t")).rows,
       prior,
@@ -197,7 +199,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
           save(beta, "bob", "members", "staff", { role: "Admin" }),
           rejected(403),
         );
-        await save(alpha, "alice", "members", "staff", { role: "Manager" });
+        await save(alpha, "alice", "members", "staff", { role: "Member" });
         assert.equal(
           (await resolveCompany(pool, "staff")).toString(),
           alpha.id,
@@ -290,7 +292,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
         );
         assert.equal(
           (await listRecords(pool, alpha.id, "staff", "workspace")).viewer.role,
-          "Manager",
+          "Member",
         );
         assert.equal(
           (await listRecords(pool, beta.id, "staff", "workspace")).viewer.role,
@@ -502,6 +504,37 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
       await assert.rejects(platformCompanies(pool,"platform",{search:"x".repeat(121)}),rejected(400));
       await assert.rejects(platformCompanies(pool,"bob",{search:"Browse"}),rejected(403));
     });
+    await t.test("only company admins and members are assignable; platform details never grant business access", async () => {
+      await assert.rejects(inviteToCompany(pool, alpha.id, "alice", {email:"stranger@example.test",role:"Manager"}), rejected(400));
+      const membershipVersion=(await db.query("SELECT version FROM tm_membership WHERE workspace_id=$1 AND user_id='staff'",[alpha.id])).rows[0].version;
+      await assert.rejects(save(alpha,"alice","members","staff",{role:"Manager",version:membershipVersion}), rejected(400));
+      await assert.rejects(db.query("INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ($1,'stranger','Manager')",[alpha.id]), error=>error.code==="23514");
+      await assert.rejects(platformCompanyDetails(pool,"bob",alpha.id),rejected(403));
+      await assert.rejects(platformCompanyDetails(pool,"platform","missing"),rejected(404));
+      const details=await platformCompanyDetails(pool,"platform",alpha.id);
+      assert.equal(details.can_administer,false);
+      assert.equal(details.owner_email,"staff@example.test");
+      assert.ok(details.administrators.some(admin=>admin.email==="alice@example.test"));
+      assert.equal(Object.hasOwn(details,"tasks"),false);
+      await assert.rejects(readWorkspaceSnapshot(pool,alpha.id,"platform"),rejected(403));
+    });
+    await t.test("navigation and directory reads each use one database round trip with live access checks", async () => {
+      let statements=0;
+      const measured={query:async(...args)=>{statements++;return pool.query(...args);}};
+      const operations=[
+        ()=>listCompanies(measured,"alice"),
+        ()=>resolveCompanyContext(measured,"alice",alpha.id),
+        ()=>platformCompanies(measured,"platform"),
+        ()=>platformCompanyDetails(measured,"platform",alpha.id),
+      ];
+      for(const operation of operations){statements=0;await operation();assert.equal(statements,1);}
+      statements=0;
+      await assert.rejects(platformCompanies(measured,"bob"),rejected(403));
+      assert.equal(statements,1);
+      const context=await resolveCompanyContext(measured,"alice",alpha.id);
+      assert.equal(context.role,"Admin");assert.equal(context.platformAdmin,false);
+      assert.ok(context.companyCount>1);
+    });
     await t.test(
       "new company tables deny direct browser-role access",
       async () => {
@@ -528,4 +561,25 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
   } finally {
     await db.close();
   }
+});
+
+
+test("role constraint upgrade refuses ambiguous legacy managers without changing their access", async () => {
+  const db=await PGlite.create(), pool=adapter(db);
+  try {
+    await db.exec(users);
+    await db.exec("CREATE TABLE tm_migration(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz DEFAULT now())");
+    for(const name of ["001_workspace.sql","002_server_only_access.sql","003_companies.sql"]) {
+      const sql=readFileSync(new URL(`../db/migrations/${name}`,import.meta.url),"utf8").replace(/\r\n/g,"\n");
+      await db.exec(sql);
+      await db.query("INSERT INTO tm_migration(name,checksum) VALUES ($1,$2)",[name,createHash("sha256").update(sql).digest("hex")]);
+    }
+    await db.exec("INSERT INTO tm_workspace(id,name,slug) VALUES ('legacy','Legacy','legacy'); INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('legacy','bob','Manager')");
+    await assert.rejects(migrateWorkspace(pool,true),/Convert legacy Manager/);
+    assert.equal((await db.query("SELECT role FROM tm_membership WHERE user_id='bob'")).rows[0].role,"Manager");
+    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql"]);
+    await db.query("UPDATE tm_membership SET role='Member' WHERE user_id='bob'");
+    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql"]);
+    await assert.rejects(db.query("UPDATE tm_membership SET role='Manager' WHERE user_id='bob'"),error=>error.code==="23514");
+  } finally { await db.close(); }
 });

@@ -12,7 +12,11 @@ type Invite = {
   revoked_at: string | null;
 };
 type Page = { items: Invite[]; nextCursor: string | null };
-export function CompanySettings() {
+export function CompanySettings({
+  section = "invitations",
+}: {
+  section?: "invitations" | "ownership";
+}) {
   const { directory, userId, refresh } = useWorkspaceData();
   const [page, setPage] = useState<Page>({ items: [], nextCursor: null }),
     [error, setError] = useState(""),
@@ -32,6 +36,7 @@ export function CompanySettings() {
   }
   useEffect(() => {
     let active = true;
+    if (section === "ownership") return;
     companyRequest<Page>("/invitations")
       .then((data) => {
         if (active) setPage(data);
@@ -42,7 +47,7 @@ export function CompanySettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [section]);
   async function action(path: string, body: unknown) {
     if (busy) return;
     setBusy(true);
@@ -82,141 +87,146 @@ export function CompanySettings() {
   return (
     <section
       className="company-invitations"
-      aria-label="Company invitations and ownership"
+      aria-label={section === "ownership" ? "Company ownership" : "Company invitations"}
     >
-      <h2>Company invitations</h2>
-      <p>
-        Company address: <strong>{directory.settings.slug}</strong>. Share it
-        for access requests, or create a private invitation link. Links expire
-        after seven days.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <form onSubmit={invite}>
-        <label>
-          Invited email
-          <input
-            name="email"
-            type="email"
-            required
-            maxLength={254}
-            disabled={busy}
-          />
-        </label>
-        <label>
-          Company role
-          <select name="role" disabled={busy}>
-            <option>Member</option>
-            <option>Manager</option>
-            <option>Admin</option>
-          </select>
-        </label>
-        <button className="primary-button" disabled={busy} type="submit">
-          Create invitation
-        </button>
-      </form>
-      {link && (
-        <div>
-          <label>
-            Invitation link
-            <input
-              className="invitation-link"
-              aria-label="Invitation link"
-              readOnly
-              value={link}
-              onFocus={(event) => event.target.select()}
-            />
-          </label>
+      {section === "invitations" && (
+        <>
+          <h2>Invitations</h2>
+          <p>
+            Company address: <strong>{directory.settings.slug}</strong>. Share
+            it for access requests, or create a private invitation link. Links
+            expire after seven days.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+          <form onSubmit={invite}>
+            <label>
+              Invited email
+              <input
+                name="email"
+                type="email"
+                required
+                maxLength={254}
+                disabled={busy}
+              />
+            </label>
+            <label>
+              Company role
+              <select name="role" disabled={busy}>
+                <option>Member</option>
+                <option value="Admin">Company Admin</option>
+              </select>
+            </label>
+            <button className="primary-button" disabled={busy} type="submit">
+              Create invitation
+            </button>
+          </form>
+          {link && (
+            <div>
+              <label>
+                Invitation link
+                <input
+                  className="invitation-link"
+                  aria-label="Invitation link"
+                  readOnly
+                  value={link}
+                  onFocus={(event) => event.target.select()}
+                />
+              </label>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(link);
+                    setNotice("Invitation link copied.");
+                  } catch {
+                    setNotice(
+                      "Select the invitation link and copy it manually.",
+                    );
+                  }
+                }}
+              >
+                Copy invitation link
+              </button>
+            </div>
+          )}
           <button
-            className="secondary-button"
             type="button"
+            className="secondary-button"
+            disabled={busy}
             onClick={async () => {
+              setBusy(true);
+              setError("");
               try {
-                await navigator.clipboard.writeText(link);
-                setNotice("Invitation link copied.");
-              } catch {
-                setNotice("Select the invitation link and copy it manually.");
+                await load();
+              } catch (cause) {
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : "Unable to load invitations.",
+                );
+              } finally {
+                setBusy(false);
               }
             }}
           >
-            Copy invitation link
+            Refresh invitations
           </button>
-        </div>
-      )}
-      <button
-        type="button"
-        className="secondary-button"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            await load();
-          } catch (cause) {
-            setError(
-              cause instanceof Error
-                ? cause.message
-                : "Unable to load invitations.",
-            );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        Refresh invitations
-      </button>
-      {!page.items.length && <p>No invitations yet.</p>}
-      <ul>
-        {page.items.map((invite) => (
-          <li key={invite.id}>
-            <span>
-              {invite.email} · {invite.role} ·{" "}
-              {invite.accepted_at
-                ? "Accepted"
-                : invite.revoked_at
-                  ? "Revoked"
-                  : new Date(invite.expires_at) < new Date()
-                    ? "Expired"
-                    : "Pending"}
-            </span>
-            {!invite.accepted_at && !invite.revoked_at && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() =>
-                  void action(`/invitations/${invite.id}/revoke`, {})
+          {!page.items.length && <p>No invitations yet.</p>}
+          <ul>
+            {page.items.map((invite) => (
+              <li key={invite.id}>
+                <span>
+                  {invite.email} · {invite.role === "Admin" ? "Company Admin" : "Member"} ·{" "}
+                  {invite.accepted_at
+                    ? "Accepted"
+                    : invite.revoked_at
+                      ? "Revoked"
+                      : new Date(invite.expires_at) < new Date()
+                        ? "Expired"
+                        : "Pending"}
+                </span>
+                {!invite.accepted_at && !invite.revoked_at && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() =>
+                      void action(`/invitations/${invite.id}/revoke`, {})
+                    }
+                  >
+                    Revoke invitation
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {page.nextCursor && (
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await load(page.nextCursor!);
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Unable to load invitations.",
+                  );
+                } finally {
+                  setBusy(false);
                 }
-              >
-                Revoke invitation
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {page.nextCursor && (
-        <button
-          className="secondary-button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await load(page.nextCursor!);
-            } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : "Unable to load invitations.",
-              );
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Load more invitations
-        </button>
+              }}
+            >
+              Load more invitations
+            </button>
+          )}
+        </>
       )}
-      {directory.settings.ownerUserId === userId && (
+      {section === "ownership" && directory.settings.ownerUserId === userId && (
         <div>
           <h2>Company ownership</h2>
           <p>

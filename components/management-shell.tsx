@@ -6,7 +6,6 @@ import { Building2, Menu, ShieldCheck, UserRound, X } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
 import { SignOutButton } from "./sign-out-button";
 import { useMarketingTheme } from "./marketing-theme";
-import { ThemeToggle } from "./theme-toggle";
 import "@/app/workspace.css";
 import "@/app/management.css";
 
@@ -14,11 +13,13 @@ export type ManagementUser = { name: string; email: string };
 export function ManagementShell({
   mode,
   platformAdmin = false,
+  accountSettings = false,
   user,
   children,
 }: {
   mode: "platform" | "companies";
   platformAdmin?: boolean;
+  accountSettings?: boolean;
   user?: ManagementUser;
   children: ReactNode;
 }) {
@@ -48,32 +49,27 @@ export function ManagementShell({
         aria-label="Account navigation"
       >
         <Link
-          href="/"
+          href={mode === "platform" ? "/platform" : "/enter?context=company"}
           className="management-brand"
-          aria-label="Coliconstruct home"
+          aria-label={
+            mode === "platform" ? "Platform companies" : "Company home"
+          }
         >
           <BrandLogo priority />
         </Link>
         <nav aria-label="Management pages">
-          {(mode === "platform" || platformAdmin) && (
-            <Link
-              href="/platform"
-              className={mode === "platform" ? "active" : ""}
-              aria-current={mode === "platform" ? "page" : undefined}
-              onClick={() => setOpen(false)}
-            >
-              <ShieldCheck size={19} />
-              Companies
-            </Link>
-          )}
           <Link
-            href="/companies"
-            className={mode === "companies" ? "active" : ""}
-            aria-current={mode === "companies" ? "page" : undefined}
+            href={mode === "platform" ? "/platform" : "/companies?switch=1"}
+            className={accountSettings ? "" : "active"}
+            aria-current={accountSettings ? undefined : "page"}
             onClick={() => setOpen(false)}
           >
-            <Building2 size={19} />
-            My companies
+            {mode === "platform" ? (
+              <ShieldCheck size={19} />
+            ) : (
+              <Building2 size={19} />
+            )}
+            {mode === "platform" ? "Companies" : "Choose company"}
           </Link>
         </nav>
         {user && (
@@ -83,11 +79,7 @@ export function ManagementShell({
             </span>
             <div>
               <strong>{user.name}</strong>
-              <span>
-                {platformAdmin || mode === "platform"
-                  ? "Platform Admin"
-                  : user.email}
-              </span>
+              <span>{mode === "platform" ? "Platform Admin" : user.email}</span>
             </div>
           </div>
         )}
@@ -104,7 +96,27 @@ export function ManagementShell({
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
           <div className="management-topbar-actions">
-            <ThemeToggle className="management-icon-button" />
+            {user && (
+              <details className="management-row-menu">
+                <summary className="secondary-button">{user.name}</summary>
+                <div>
+                  <Link href="/account">Account settings</Link>
+                  {(platformAdmin || mode === "platform") && (
+                    <Link
+                      href={
+                        mode === "platform"
+                          ? "/enter?context=company"
+                          : "/platform"
+                      }
+                    >
+                      {mode === "platform"
+                        ? "Company administration"
+                        : "Platform Admin"}
+                    </Link>
+                  )}
+                </div>
+              </details>
+            )}
             <SignOutButton className="secondary-button" />
           </div>
         </header>

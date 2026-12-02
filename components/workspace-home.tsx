@@ -4,7 +4,8 @@ import { BrandLogo } from "./brand-logo";
 import { CompanyLogo } from "./company-logo";
 import { ThemeToggle } from "./theme-toggle";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { companyLanding, companyNavigation, companyRoleLabel } from "@/lib/role-navigation.mjs";
+import { redirect, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { useMarketingTheme } from "./marketing-theme";
 import { SignOutButton } from "./sign-out-button";
@@ -60,7 +61,6 @@ import {
   Settings2,
   ShieldCheck,
   RefreshCw,
-  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -83,6 +83,7 @@ const navItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "settings", label: "Preferences", icon: Settings2 },
   { id: "admin", label: "Administration", icon: ShieldCheck },
 ];
+const companyIcons: Record<string, LucideIcon> = {overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
 const STATUS_ICONS = {
   "To do": Circle,
   "In progress": Clock3,
@@ -140,7 +141,7 @@ function WorkspaceContent({
   children,
 }: WorkspaceProps) {
   const { directory, saveTasks, remote, role, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
-  const canManage = !remote || role !== "Member";
+  const canManage = !remote || role === "Admin";
   const members = directory.members;
   const router = useRouter();
   const pathname = usePathname();
@@ -151,9 +152,9 @@ function WorkspaceContent({
   const [previewPage, setPage] = useState<Page>(initialPage);
   const page = routed ? (Object.entries(WORKSPACE_ROUTES).find(([, route]) => pathname === route || pathname.startsWith(route + "/"))?.[0] as Page | undefined) ?? initialPage : previewPage;
   const [selectedView, setView] = useState<View>(
-    initialPage === "calendar" ? "calendar" : "board",
+    initialPage === "calendar" || params.get("view") === "calendar" ? "calendar" : "board",
   );
-  const view = page === "calendar" ? "calendar" : selectedView;
+  const view = page === "calendar" || params.get("view") === "calendar" ? "calendar" : selectedView;
   const [query, setQuery] = useState("");
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
@@ -167,7 +168,9 @@ function WorkspaceContent({
   const [notice, setNotice] = useState("");
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const pageTitle = navItems.find((item) => item.id === page)!.label;
+  const roleNav = companyNavigation(role);
+  const currentNav = roleNav.find(item => item.href === pathname);
+  const pageTitle = remote ? currentNav?.label || (page === "settings" ? "Account preferences" : "Tasks") : navItems.find((item) => item.id === page)!.label;
   const isTaskPage = ["overview", "tasks", "calendar", "reports"].includes(
     page,
   );
@@ -257,6 +260,7 @@ function WorkspaceContent({
   }
 
   if (page === "admin" && routed && (remote ? role !== "Admin" : !access?.isAdmin)) {
+    if (remote) redirect(companyLanding(role));
     return <AccessStatus state="restricted" email={access?.email} />;
   }
 
@@ -274,20 +278,16 @@ function WorkspaceContent({
         className={`workspace-sidebar ${sidebarOpen ? "is-open" : ""}`}
         aria-label="Workspace navigation"
       >
-        <Link href={remote?"/companies":"/"} className="brand-logo" aria-label={remote?"Your companies":"Coliconstruct home"}>
+        <Link href={remote?companyLanding(role):"/"} className="brand-logo" aria-label={remote?"Company home":"Coliconstruct home"}>
           {remote?<CompanyLogo name={directory.settings.name} url={directory.settings.logoUrl}/>:<BrandLogo priority />}
         </Link>
-        <div className="workspace-identity">
-          {remote ? <Link href="/companies" className="workspace-company-selector" aria-label="Switch company"><span className="workspace-symbol"><LayoutGrid size={19}/></span><strong>{directory.settings.name}</strong><ChevronDown size={16}/></Link> : <><div className="workspace-symbol">
-            <LayoutGrid size={19} />
-          </div>
-          <div>
-            <strong>{directory.settings.name}</strong>
-          </div>
-          <span className="workspace-yellow-dot" /></>}
-        </div>
+        <div className="workspace-identity"><div><strong>{remote ? companyRoleLabel(role) : directory.settings.name}</strong></div></div>
         <nav className="sidebar-nav">
-          {visibleNav.map((item) => (
+          {remote ? roleNav.map(item => {
+            const Icon = companyIcons[item.icon];
+            const active = pathname === item.href;
+            return <button key={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => { startNavigation(() => router.push(item.href)); setSidebarOpen(false); }} onMouseEnter={() => router.prefetch(item.href)}><Icon size={19}/><span>{item.label}</span></button>;
+          }) : visibleNav.map((item) => (
             <button
               key={item.id}
               className={page === item.id ? "active" : ""}
@@ -304,21 +304,14 @@ function WorkspaceContent({
             </button>
           ))}
         </nav>
-        <div className="sidebar-label team-label">
-          YOUR TEAM <span>{members.length}</span>
-        </div>
-        <div className="sidebar-team">
-          {members.map((person) => (
-            <div key={person.id}>
-              <Avatar id={person.id} small />
-              <span>{person.name}</span>
-              <span className="member-online" title="Sample team member" />
-            </div>
-          ))}
-        </div>
         <div className="sidebar-bottom">
+          {remote && <details className="workspace-account-menu"><summary>{access?.name || "Account"}</summary><div>
+            <Link href="/settings">Account preferences</Link>
+            {(access?.companyCount || 0) > 1 && <Link href="/companies?switch=1">Switch company</Link>}
+            {access?.platformAdmin && <Link href="/platform">Platform Admin</Link>}
+          </div></details>}
           {!remote && <p className="preview-note">Changes in this demo stay in your browser.</p>}
-          <Link
+          {!remote && <Link
             className="sidebar-signin"
             href={access?.mode === "authenticated" ? "/settings" : "/sign-in"}
           >
@@ -338,7 +331,7 @@ function WorkspaceContent({
               </small>
             </span>
             <LogIn size={17} />
-          </Link>
+          </Link>}
         </div>
       </aside>
 
@@ -365,7 +358,7 @@ function WorkspaceContent({
               />
             </label>
           )}
-          <ThemeToggle className="workspace-theme-button" />
+          {!remote && <ThemeToggle className="workspace-theme-button" />}
           {access?.mode === "authenticated" ? (
             <div className="workspace-signed-in">
               <span>{access.name}</span>
@@ -382,7 +375,7 @@ function WorkspaceContent({
           <div className="page-heading">
             <div>
               <h1>
-                {page === "overview" ? "Overview" : pageTitle}
+                {pageTitle}
                 {!remote && <span className="demo-badge">Demo</span>}
               </h1>
 
@@ -393,7 +386,7 @@ function WorkspaceContent({
               <button className="secondary-button" aria-label="Refresh data" title="Refresh" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw size={16}/></button>
             </>}
             {isTaskPage && canManage && (
-              <button className="primary-button" onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Administration first" : undefined}>
+              <button className="primary-button" onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Projects first" : undefined}>
                 <Plus size={18} />
                 New task
               </button>
@@ -401,7 +394,7 @@ function WorkspaceContent({
             </div>
           </div>
           {dataError && <div role="alert" className="workspace-notice">{dataError}</div>}
-          {remote && isTaskPage && page !== "reports" && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Administration before adding tasks.</div>}
+          {remote && isTaskPage && page !== "reports" && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Projects before adding tasks.</div>}
           {notice && (
             <div role="alert" className="workspace-notice">
               {notice}
@@ -479,17 +472,18 @@ function WorkspaceContent({
                   </article>
                 ))}
               </section>
-              {remote && <div className="deadline-summary" aria-label="Task deadlines">
+
+            </>
+          )}
+
+          {children}
+              {remote && page === "tasks" && <div className="deadline-summary" aria-label="Task deadlines">
                 {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item =>
                   <button key={item.id} className={`secondary-button ${deadline === item.id ? "deadline-selected" : ""}`} aria-pressed={deadline === item.id}
                     onClick={() => { setDeadline(deadline === item.id ? "all" : item.id); setQuery(""); setAssignee("all"); setStatus("all"); }}>
                     <Clock3 size={16} />{item.label}: {tasks.filter(task => taskDeadline(task, today) === item.id).length}
                   </button>)}
               </div>}
-            </>
-          )}
-
-          {!isTaskPage && children}
           {isTaskPage && (
             <section
               className="tasks-section"
@@ -500,7 +494,7 @@ function WorkspaceContent({
               <div className="section-heading">
                 <div>
                   <h2>
-                    {page === "overview"
+                    {remote ? pageTitle : page === "overview"
                       ? "Team tasks"
                       : page === "reports"
                         ? "Team daily report"
@@ -531,7 +525,7 @@ function WorkspaceContent({
                         key={tab.id}
                         aria-pressed={view === tab.id}
                         className={view === tab.id ? "active" : ""}
-                        onClick={() => setView(tab.id)}
+                        onClick={() => { setView(tab.id); if (routed && params.has("view")) { const next = new URLSearchParams(params.toString()); next.delete("view"); router.replace(pathname + (next.size ? "?" + next.toString() : "")); } }}
                       >
                         <tab.icon size={15} />
                         {tab.label}
@@ -542,7 +536,7 @@ function WorkspaceContent({
               </div>
               {page !== "reports" && <div className="task-toolbar">
                 <div className="filter-group">
-                  <label className="filter-select">
+                  {canManage && <label className="filter-select">
                     <Users size={15} />
                     <select
                       aria-label="Filter by team member"
@@ -556,7 +550,7 @@ function WorkspaceContent({
                         </option>
                       ))}
                     </select>
-                  </label>
+                  </label>}
                   <label className="filter-select">
                     <SlidersHorizontal size={15} />
                     <select

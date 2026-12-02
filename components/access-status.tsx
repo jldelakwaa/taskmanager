@@ -46,7 +46,7 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
           {email && <div className="access-account"><span>Signed in as</span><strong>{email}</strong></div>}
           {loading ? <p className="access-feedback" role="status">Loading your account…</p> : <>
             <div className="access-actions">
-              {state === "platform-restricted" ? <Link className="access-primary" href="/companies">My companies</Link> : state === "restricted" ? <Link className="access-primary" href="/dashboard">Back to dashboard</Link>
+              {state === "platform-restricted" ? <Link className="access-primary" href="/enter?context=company">Company access</Link> : state === "restricted" ? <Link className="access-primary" href="/enter?context=company">Back to your work</Link>
                 : state === "unconfigured" ? <Link className="access-primary" href="/preview">Explore the demo</Link>
                 : <button className="access-primary" type="button" disabled={checking} onClick={checkAccess}>
                   {checking ? <LoaderCircle className="access-spin" size={17} aria-hidden="true" /> : <RefreshCw size={17} aria-hidden="true" />}

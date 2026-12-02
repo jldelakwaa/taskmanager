@@ -44,7 +44,7 @@ In local development with authentication unconfigured, these pages remain an exp
 
 Once authentication is configured, private pages require a valid session and active database membership. Admin routes require the database Admin role. `ADMIN_USER_IDS` is no longer an authorization mechanism. Accounts without membership see an access-pending screen; missing application tables show a setup screen. Editing browser-local sample roles does not grant access.
 
-Tasks, members, projects, and settings are shared within each company through PostgreSQL. Members update their assigned task progress; Admins and Managers manage that company's tasks. Administrators approve company-specific access requests, copy/revoke invitation links, and manage existing memberships. They cannot browse unrelated registered accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest authorized records. Theme preferences remain browser-local.
+Tasks, members, projects, and settings are shared within each company through PostgreSQL. Members update their assigned task progress; Company Admins manage that company's tasks. Administrators approve company-specific access requests, copy/revoke invitation links, and manage existing memberships. They cannot browse unrelated registered accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest authorized records. Theme preferences remain browser-local.
 
 Daily reports now separate **Activity** from **Planned tasks**, with date/user/project filters saved in the URL. Task history shows who changed which fields and when. Historical attribution survives reassignment and later edits; Member access remains scoped. See [docs/DAILY-REPORTS.md](docs/DAILY-REPORTS.md) for counting rules, timezone boundaries, and permissions.
 
@@ -109,13 +109,15 @@ Visit http://localhost:3000/sign-up to create an account.
 
 ### Seed the first administrator
 
-First run `pnpm workspace:check` and `pnpm workspace:migrate`. Set `ADMIN_SEED_EMAIL` in your ignored `.env` to the administrator's email. Optionally set `ADMIN_SEED_NAME` and a 12-128 character `ADMIN_SEED_PASSWORD`. With no password set, the command generates a strong password and saves it in an ignored `.artifacts/admin-credentials-*.txt` file; it never prints passwords.
+First run `pnpm workspace:check` and `pnpm workspace:migrate`. Set `ADMIN_SEED_EMAIL` in your ignored `.env` to the company administrator's email. Optionally set `ADMIN_SEED_NAME` and a 12-128 character `ADMIN_SEED_PASSWORD`. With no password set, the command generates a strong password and saves it in an ignored `.artifacts/company-admin-credentials-*.txt` file; it never prints passwords.
 
 ```powershell
 pnpm auth:seed-admin
 ```
 
 The seed creates a real Better Auth email/password account using its password hashing and initializes database Admin membership for `WORKSPACE_ID` (default `coliconstruct`). Existing membership roles/active state are preserved on repeats. It does not verify the email, create a login session, or reset existing passwords. To initialize membership for an existing account, run `pnpm auth:seed-admin --existing-user`. Deliberate role changes for an existing membership belong in the administrator UI.
+
+For a separate Platform Admin account, set `ADMINPLATFORM_SEED_EMAIL`, `ADMINPLATFORM_SEED_NAME`, and `ADMINPLATFORM_SEED_PASSWORD` in `.env`, then run `pnpm auth:seed-platform-admin`. This grants platform administration without company membership. Use `--existing-user` to reuse an existing account without resetting its password. Company seeding does not grant platform access; neither command removes existing administrators.
 
 For an existing account without the password-seeding workflow, set `WORKSPACE_ADMIN_USER_ID` to its auth user ID and run `pnpm workspace:init`. This also preserves existing membership state. In Vercel, set the same `WORKSPACE_ID`, the database/auth configuration, and redeploy the reviewed code; do not add seed passwords to Vercel. Sign in and open `/admin`. Remove local seed password variables after setup and store generated credentials securely. Do not run seed/init commands automatically during builds or application startup.
 

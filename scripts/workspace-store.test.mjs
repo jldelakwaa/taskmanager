@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 3);
+      assert.equal((await migrateWorkspace(pool)).length, 4);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 3);
+      assert.equal((await migrateWorkspace(pool, true)).length, 4);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -61,7 +61,7 @@ test("workspace database integration", async t => {
       assert.equal((await query("SELECT * FROM tm_workspace WHERE id='invalid'")).rowCount, 0);
       await query('UPDATE "user" SET "emailVerified"=true WHERE id<>\'outsider\'');
       await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('company','manager'),('company','member'),('company','outsider'),('company','admin2')");
-      await save("admin", "members", "manager", { role: "Manager" });
+      await save("admin", "members", "manager", { role: "Member" });
       await save("admin", "members", "member", { role: "Member" });
     });
 
@@ -107,13 +107,13 @@ test("workspace database integration", async t => {
       await query("UPDATE tm_membership SET active=true WHERE user_id='member'");
     });
     await t.test("account activation records an audit and cannot overwrite a concurrent approval", async () => {
-      const activated = await save("admin", "members", "admin2", { role: "Manager", active: true });
-      assert.equal(activated.role, "Manager");
+      const activated = await save("admin", "members", "admin2", { role: "Member", active: true });
+      assert.equal(activated.role, "Member");
       assert.ok(!(await list("admin", "accounts")).items.some(row => row.id === "admin2"));
       await assert.rejects(save("admin", "members", "admin2", { role: "Admin", active: true }), rejected(409));
-      assert.equal((await query("SELECT role FROM tm_membership WHERE user_id='admin2'")).rows[0].role, "Manager");
+      assert.equal((await query("SELECT role FROM tm_membership WHERE user_id='admin2'")).rows[0].role, "Member");
       assert.equal((await query("SELECT count(*)::int AS count FROM tm_audit WHERE action='member.added' AND target_id='admin2'")).rows[0].count, 1);
-      const inactive = await save("admin", "members", "admin2", { role: "Manager", active: false, version: activated.version });
+      const inactive = await save("admin", "members", "admin2", { role: "Member", active: false, version: activated.version });
       assert.ok((await list("admin", "accounts", { status: "inactive" })).items.some(row => row.id === "admin2"));
       assert.equal((await save("admin", "members", "admin2", { role: "Member", active: true, version: inactive.version })).role, "Member");
       await query("DELETE FROM tm_audit WHERE target_id='admin2'");
@@ -131,12 +131,12 @@ test("workspace database integration", async t => {
       assert.equal((await lookupAccount(pool, "company", "admin", { email: "MEMBER@example.test" })).id, "member");
       await assert.rejects(lookupAccount(pool, "company", "member", { email: "admin@example.test" }), rejected(403));
       await assert.rejects(lookupAccount(pool, "company", "admin", { email: "missing@example.test" }), rejected(404));
-      project = await save("manager", "projects", null, { name: "Site works" });
-      task = await save("manager", "tasks", null, { title: "Inspect site", projectId: project.id, assigneeId: "member", allDayDate: "2026-10-29" });
+      project = await save("admin", "projects", null, { name: "Site works" });
+      task = await save("admin", "tasks", null, { title: "Inspect site", projectId: project.id, assigneeId: "member", allDayDate: "2026-10-29" });
       assert.equal(task.version, 1);
       assert.equal((await list("member", "tasks")).items.length, 1);
       await assert.rejects(save("member", "tasks", task.id, { version: 1, title: "Change title" }), rejected(403));
-      await assert.rejects(save("manager", "tasks", null, { title: "Forged workspace", projectId: project.id, workspaceId: "other" }), rejected(400));
+      await assert.rejects(save("admin", "tasks", null, { title: "Forged workspace", projectId: project.id, workspaceId: "other" }), rejected(400));
     });
 
     await t.test("initial snapshot checks live roles, protects directory emails, and includes over 100 assigned tasks", async () => {
@@ -175,7 +175,7 @@ test("workspace database integration", async t => {
     await t.test("completion/reopen preserve events and reject stale concurrent edits", async () => {
       const results = await Promise.allSettled([
         save("member", "tasks", task.id, { version: 1, status: "Done" }),
-        save("manager", "tasks", task.id, { version: 1, status: "On Hold" }),
+        save("admin", "tasks", task.id, { version: 1, status: "On Hold" }),
       ]);
       assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
       assert.equal(results.find(result => result.status === "rejected").reason.status, 409);
@@ -219,7 +219,7 @@ test("workspace database integration", async t => {
       await assert.rejects(list("admin", "tasks", { archived: "invalid" }), rejected(400));
       await assert.rejects(save("member", "tasks", task.id, { version: task.version, archived: false }), rejected(403));
       await assert.rejects(save("admin", "tasks", task.id, { version: task.version - 1, archived: false }), rejected(409));
-      task = await save("manager", "tasks", task.id, { version: task.version, archived: false });
+      task = await save("admin", "tasks", task.id, { version: task.version, archived: false });
       assert.equal(task.archived_at, null);
       assert.ok(!(await list("admin", "tasks", { archived: "true" })).items.some(row => row.id === task.id));
       assert.equal((await query("SELECT count(*)::int AS count FROM tm_activity WHERE task_id=$1", [task.id])).rows[0].count, before + 2);

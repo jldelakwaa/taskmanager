@@ -40,7 +40,7 @@ Migration `002_server_only_access.sql` enables RLS without browser policies on t
 
 - The server validates the selected company cookie against the session's active membership. Browser workspace mutations require a matching `X-Company-ID`; stale-tab selections are rejected. `WORKSPACE_ID` is now only a CLI bootstrap/health target. Requests never supply an authoritative actor or role. See [MULTI-COMPANY.md](MULTI-COMPANY.md).
 - An authenticated account without active membership receives 403. Public signup never creates a membership automatically.
-- Admins manage workspace settings and memberships. Admins and Managers manage all projects/tasks **within this configured workspace**. Project-specific manager scopes are not implemented yet.
+- Admins manage workspace settings and memberships. Company Admins manage all projects/tasks **within this configured workspace**. Members access only their assigned work.
 - Members read their currently assigned tasks/activity and update those tasks' status only. They may read workspace settings, projects, and a minimal team directory (names, IDs, active state, roles). Full membership/email details and exact-email account lookup are Admin-only.
 - Client labels and browser-local demo roles do not grant permissions. The shared UI derives capabilities from the database viewer role returned by the API.
 - Membership/project/settings changes write audit records. Task changes and their before/after activity event commit together or roll back together.
@@ -65,10 +65,10 @@ Base: `/api/workspace`. All requests require a valid Better Auth session cookie.
 | PUT | `/api/workspace/members/:authUserId` | Admin approves a verified company access request or updates an existing membership |
 | PATCH | `/api/workspace/members/:authUserId` | Same membership operation; requires version when updating |
 | GET | `/api/workspace/projects` | List projects |
-| POST | `/api/workspace/projects` | Admin/Manager creates a project |
+| POST | `/api/workspace/projects` | Company Admin creates a project |
 | PATCH | `/api/workspace/projects/:id` | Edit, rename, archive/restore |
 | GET | `/api/workspace/tasks` | Tasks visible to the current member |
-| POST | `/api/workspace/tasks` | Admin/Manager creates a task |
+| POST | `/api/workspace/tasks` | Company Admin creates a task |
 | PATCH | `/api/workspace/tasks/:id` | Authorized edit/status change/archive/restore |
 | GET | `/api/workspace/activity` | Activity for currently visible tasks |
 | GET | `/api/workspace/report` | Historical daily activity filtered by date/actor/project, with full-result summaries |
@@ -79,7 +79,7 @@ Collection reads accept `?limit=50&cursor=...`, with a maximum limit of 100. The
 Allowed mutation fields:
 
 - Workspace: `name`, `description`, `timezone`, `weekStartsOn`, `version`.
-- Membership: `role` (`Admin`, `Manager`, `Member`), `active`, `version`.
+- Membership: `role` (`Admin` (Company Admin), `Member`), `active`, `version`.
 - Project: `name`, `description`, `archived`, `version`.
 - Task: `title`, `description`, `projectId`, `assigneeId`, `status`, `priority`, `dueDate`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
 
@@ -134,7 +134,7 @@ For full-stack verification, run `pnpm build` then `pnpm test:workspace-ui`. It 
 
 Remaining work:
 
-1. Configure actual account verification/recovery email delivery when a sender domain is available; UI and transport are implemented. Add invitation delivery/acceptance and project-specific Manager scope if needed.
+1. Configure actual account verification/recovery email delivery when a sender domain is available; UI and transport are implemented. Invitation links can already be copied and accepted.
 2. Add optional narrative work updates, report export/printing, and further search/filter persistence.
 3. Add day/week calendar views if needed. Confirmed task archive/restore, deadline summaries/filters, and task history are implemented.
 4. The configured Supabase database now has both migrations and an active administrator. Configure the intended Vercel deployment, then run hosted authenticated smoke checks with independent connections, expired sessions, and two devices. None of these production changes run automatically from tests/builds. See [READINESS.md](READINESS.md).

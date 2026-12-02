@@ -1,6 +1,6 @@
 import { TEAM } from "./preview-tasks";
 
-export type AccessRole = "Admin" | "Manager" | "Member";
+export type AccessRole = "Admin" | "Member";
 export type Member = {
   version?: number;
   id: string;
@@ -40,7 +40,7 @@ export const DEFAULT_DIRECTORY: Directory = {
   members: TEAM.map((person, index) => ({
     ...person,
     email: `${person.id}@example.com`,
-    accessRole: index === 0 ? "Admin" : index === 1 ? "Manager" : "Member",
+    accessRole: index === 0 ? "Admin" : "Member",
     active: true,
   })),
   projects: [
@@ -89,7 +89,7 @@ export function parseDirectory(raw: string | null): Directory {
           typeof member.role === "string" &&
           typeof member.initials === "string" &&
           ["blue", "purple", "orange"].includes(member.color) &&
-          ["Admin", "Manager", "Member"].includes(member.accessRole) &&
+          ["Admin", "Member"].includes(member.accessRole) &&
           typeof member.active === "boolean",
       )
     )

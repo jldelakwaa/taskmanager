@@ -9,14 +9,13 @@ import {
   Check,
   CheckCheck,
   FolderClosed,
-  LayoutDashboard,
   Pencil,
   Plus,
   Search,
   Settings2,
   ShieldCheck,
-  UserCheck,
   Users,
+  UserCheck,
   X,
 } from "lucide-react";
 import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
@@ -26,21 +25,9 @@ import type { AccessRole, Member, Project } from "@/lib/workspace-directory";
 
 export type AdminSection = "overview" | "users" | "accounts" | "projects" | "settings";
 const tabs = [
-  { id: "overview", label: "Overview", href: "/admin", icon: LayoutDashboard },
-  { id: "users", label: "Users & roles", href: "/admin/users", icon: Users },
-  { id: "accounts", label: "Account requests", href: "/admin/accounts", icon: UserCheck },
-  {
-    id: "projects",
-    label: "Projects",
-    href: "/admin/projects",
-    icon: FolderClosed,
-  },
-  {
-    id: "settings",
-    label: "Team settings",
-    href: "/admin/settings",
-    icon: Settings2,
-  },
+  { id: "users", label: "Team", href: "/admin/users", icon: Users },
+  { id: "projects", label: "Projects", href: "/admin/projects", icon: FolderClosed },
+  { id: "settings", label: "Settings", href: "/admin/settings", icon: Settings2 },
 ] as const;
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
@@ -211,22 +198,9 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     setMessage(remote ? "Workspace settings saved for the team." : "Workspace settings saved in this browser.");
   }
 
-  if (remote && viewerRole !== "Admin") return <div className="workspace-empty"><h2>Administrator access required</h2><p>Your workspace role has changed. Open the dashboard to continue.</p><Link href="/dashboard">Back to dashboard</Link></div>;
+  if (remote && viewerRole !== "Admin") return <div className="workspace-empty"><h2>Administrator access required</h2><p>Your company role has changed. Return to your work to continue.</p><Link href="/enter?context=company">Back to your work</Link></div>;
   return (
     <div className="workspace-page-stack" aria-busy={saving}>
-      <nav className="admin-tabs" aria-label="Administration pages">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.id}
-            href={tab.href}
-            className={section === tab.id ? "active" : ""}
-            aria-current={section === tab.id ? "page" : undefined}
-          >
-            <tab.icon size={16} />
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
       {message && (
         <div className="workspace-success" role="status">
           <Check size={16} />
@@ -294,7 +268,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </div>
             </header>
             <div className="admin-shortcuts">
-              {tabs.slice(1).map((tab) => (
+              {tabs.map((tab) => (
                 <Link key={tab.id} href={tab.href}>
                   <tab.icon size={23} />
                   <h3>{tab.label}</h3>
@@ -312,10 +286,10 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </div>
             </header>
             <div className="admin-role-summary">
-              {["Admin", "Manager", "Member"].map((item) => (
+              {["Admin", "Member"].map((item) => (
                 <div key={item}>
                   <span className={`access-role role-${item.toLowerCase()}`}>
-                    {item}
+                    {item === "Admin" ? "Company Admin" : "Member"}
                   </span>
                   <strong>
                     {
@@ -334,7 +308,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         <section className="workspace-panel admin-table-panel">
           <div className="workspace-section-toolbar">
             <div>
-              <h2>People make the workspace.</h2>
+              <h2>Members</h2>
             </div>
             <button
               className="primary-button"
@@ -363,8 +337,8 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               onChange={(event) => setRole(event.target.value)}
             >
               <option value="all">All roles</option>
-              {["Admin", "Manager", "Member"].map((item) => (
-                <option key={item}>{item}</option>
+              {["Admin", "Member"].map((item) => (
+                <option key={item} value={item}>{item === "Admin" ? "Company Admin" : "Member"}</option>
               ))}
             </select>
           </div>
@@ -397,7 +371,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                       <span
                         className={`access-role role-${member.accessRole.toLowerCase()}`}
                       >
-                        {member.accessRole}
+                        {member.accessRole === "Admin" ? "Company Admin" : "Member"}
                       </span>
                     </td>
                     <td>
@@ -556,6 +530,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           )}
         </>
       )}
+      {section === "users" && remote && <><CompanySettings/><AccountRequests/></>}
       {section === "settings" && (
         <section className="workspace-panel workspace-settings-panel">
           <header>
@@ -563,7 +538,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               <Settings2 size={22} />
             </span>
             <div>
-              <h2>Team settings</h2>
+              <h2>Company settings</h2>
               <p>
                 {remote ? "Applies to everyone on your team." : "Saved in this browser for the demo."}
               </p>
@@ -613,7 +588,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </button>
             </footer>
           </form>
-          {remote&&<CompanySettings/>}
+          {remote&&<CompanySettings section="ownership"/>}
         </section>
       )}
       {editingMember !== undefined && (
@@ -740,8 +715,7 @@ function MemberDialog({
               defaultValue={member?.accessRole ?? "Member"}
             >
               <option>Member</option>
-              <option>Manager</option>
-              <option>Admin</option>
+              <option value="Admin">Company Admin</option>
             </select>
           </label>
         </div>

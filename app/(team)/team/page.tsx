@@ -1,15 +1,3 @@
-import type { Metadata } from "next";
-import { TeamPageContent } from "@/components/workspace-pages";
-
-export const metadata: Metadata = {
-  title: "Team | Coliconstruct",
-  robots: { index: false, follow: false },
-};
-
-export default function Page() {
-  return (
-    <>
-      <TeamPageContent />
-    </>
-  );
-}
+import { redirect } from "next/navigation";
+import { guardCompanyPage } from "@/lib/role-entry";
+export default async function Page() { await guardCompanyPage(true); redirect("/admin/users"); }

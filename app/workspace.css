@@ -194,6 +194,8 @@
   flex: 0 0 32px;
 }
 .workspace-signed-in {
+  margin-left: auto;
+  flex-shrink: 0;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1049,3 +1051,8 @@
 @media(max-width:760px) { .workspace-mobile-context { display: block; min-width: 0; max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ws-muted); font-size: 12px; } }
 .demo-badge { display: inline-flex; align-items: center; padding: 4px 7px; margin-left: 11px; vertical-align: middle; border: 1px solid var(--ws-line); border-radius: 5px; background: var(--ws-soft); color: var(--ws-muted); font-size: 10px; font-weight: 500; letter-spacing: 0; line-height: 1.4; }
 .workspace-app .global-search:focus-within { outline: 2px solid var(--ws-blue); outline-offset: 5px; border-radius: 3px; }
+.workspace-account-menu { margin: 12px 0; border-top: 1px solid var(--ws-line); padding-top: 16px; }
+.workspace-account-menu summary { cursor: pointer; font-weight: 600; padding: 10px 4px; }
+.workspace-account-menu > div { display: grid; gap: 4px; padding: 8px 0; }
+.workspace-account-menu a { padding: 10px 8px; color: var(--ws-muted); text-decoration: none; border-radius: 6px; }
+.workspace-account-menu a:hover { background: var(--ws-soft); color: var(--ws-ink); }

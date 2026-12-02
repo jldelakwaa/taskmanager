@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -26,17 +27,18 @@ type Company = {
   version: number;
 };
 type Page = { items: Company[]; nextCursor: string | null };
-export function PlatformCompanies({ user }: { user: ManagementUser }) {
-  const [page, setPage] = useState<Page>({ items: [], nextCursor: null });
+export function PlatformCompanies({ user, initialPage }: { user: ManagementUser; initialPage: Page }) {
+  const [page, setPage] = useState<Page>(initialPage);
   const [search, setSearch] = useState(""),
     [draft, setDraft] = useState(""),
     [status, setStatus] = useState("all");
   const [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true);
+    [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState<Company | null>(null);
   const generation = useRef(0);
+  const skipInitialLoad = useRef(true);
   const load = useCallback(
     async (cursor?: string) => {
       const current = ++generation.current;
@@ -70,6 +72,7 @@ export function PlatformCompanies({ user }: { user: ManagementUser }) {
     [search, status],
   );
   useEffect(() => {
+    if (skipInitialLoad.current) { skipInitialLoad.current=false; return; }
     const tracker = generation,
       current = ++tracker.current;
     const params = new URLSearchParams({ search, status });
@@ -224,9 +227,9 @@ export function PlatformCompanies({ user }: { user: ManagementUser }) {
               {page.items.map((company) => (
                 <tr key={company.id}>
                   <td>
-                    <span className="platform-company-name">
+                    <Link href={"/platform/companies/" + encodeURIComponent(company.id)} className="platform-company-name">
                       {company.name}
-                    </span>
+                    </Link>
                     <span className="platform-company-address">
                       {company.slug}
                     </span>

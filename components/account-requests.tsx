@@ -72,7 +72,7 @@ export function AccountRequests() {
         role, active: true, ...(account.version === null ? {} : { version: account.version }),
       });
       setAccounts(previous => previous.filter(item => item.id !== account.id));
-      setMessage(`${account.name} now has team access as ${role === "Admin" ? "an administrator" : role === "Manager" ? "a manager" : "a member"}.`);
+      setMessage(`${account.name} now has team access as ${role === "Admin" ? "an administrator" : "a member"}.`);
       // Refresh failure must never retry an already committed approval.
       await load();
       await refresh();
@@ -117,7 +117,7 @@ export function AccountRequests() {
       <div className="account-request-actions">
         {account.status === "active" ? <span className="workspace-inline-note">Role: {account.role}. Manage access in Users &amp; roles.</span> : <>
           <label>Team role<select aria-label={`Role for ${account.email}`} disabled={!!activating || loading} value={roles[account.id] || account.role || "Member"} onChange={event => setRoles(previous => ({ ...previous, [account.id]: event.target.value as AccessRole }))}>
-            <option value="Member">Member</option><option value="Manager">Manager</option><option value="Admin">Admin</option>
+            <option value="Member">Member</option><option value="Admin">Company Admin</option>
           </select></label>
           <button className="primary-button" type="button" disabled={!!activating || loading || (account.status==="pending"&&!account.email_verified)} title={account.status==="pending"&&!account.email_verified?"Email verification is required before approval.":undefined} onClick={() => void activate(account)}>
             {activating === account.id ? <LoaderCircle className="animate-spin" size={16} /> : <UserCheck size={16} />}{activating === account.id ? "Activating…" : "Activate account"}
