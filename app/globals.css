@@ -1882,4 +1882,4 @@ textarea:focus-visible {
   /* Follow the original wordmark: navy CONSTRUCT and the small tagline only. */
   clip-path: polygon(58% 0, 100% 0, 100% 100%, 51% 100%, 51% 60%, 58% 60%);
 }
-:is(html[data-theme="dark"], [data-theme="dark"]) .company-logo:not(.company-logo-original) .company-logo-wordmark { display: block; }
+:is(html[data-theme="dark"], [data-theme="dark"]) .company-logo-wordmark { display: block; }

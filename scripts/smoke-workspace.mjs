@@ -33,6 +33,8 @@ try {
   const admin = (await auth.api.signUpEmail({ body: { name: "Seed Admin", email: "admin@example.test", password } })).user;
   const member = (await auth.api.signUpEmail({ body: { name: "Seed Member", email: "member@example.test", password } })).user;
   await bootstrapWorkspace(pool, admin.id, "smoke-company");
+  await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id IN ($1,$2)',[admin.id,member.id]);
+  await pool.query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('smoke-company',$1)",[member.id]);
 
   child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: process.cwd(), env: { ...process.env, NODE_ENV: "production" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
@@ -44,7 +46,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHANNEL === "chromium" ? {} : { channel: "msedge" }), headless: true });
-  const adminContext = await browser.newContext(); const memberContext = await browser.newContext();
+  const adminContext = await browser.newContext({extraHTTPHeaders:{"X-Company-ID":"smoke-company"}}); const memberContext = await browser.newContext({extraHTTPHeaders:{"X-Company-ID":"smoke-company"}});
   await adminContext.addInitScript(() => localStorage.setItem("coliconstruct-task-preview-v1", JSON.stringify([{ id: "browser-only", title: "Browser sample", description: "", status: "To do", priority: "Low", assignee: "alex", project: "Engineering", date: "2026-10-29", time: "" }])));
   const adminPage = await adminContext.newPage(); const memberPage = await memberContext.newPage();
   const errors = []; for (const page of [adminPage, memberPage]) {
@@ -144,7 +146,7 @@ try {
   await adminPage.goto(`${origin}/admin/accounts`); await ready(adminPage);
   const requestCard = adminPage.locator(".account-request-card").filter({ hasText: member.email });
   await requestCard.waitFor();
-  assert.match(await requestCard.innerText(), /Email not verified/);
+  assert.match(await requestCard.innerText(), /Email verified/);
   await adminPage.setViewportSize({ width: 390, height: 844 });
   await adminPage.screenshot({ path: ".artifacts/account-requests-mobile.png", fullPage: true });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

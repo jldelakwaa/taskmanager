@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { WorkspaceHome } from "./workspace-home";
 import { getWorkspaceAccess } from "@/lib/workspace-access";
 import { authConfigured } from "@/lib/auth";
@@ -18,6 +19,7 @@ async function Content({
     return <AccessStatus state="unconfigured" />;
   }
   const access = await getWorkspaceAccess();
+  if(access.state==="choose-company")redirect("/companies");
   if (access.state && access.state !== "ready") {
     return <AccessStatus state={access.state} email={access.email} />;
   }

@@ -138,7 +138,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
         });
       }
       return workspaceRequest("", "PATCH", { name: next.settings.name, description: next.settings.description, timezone: next.settings.timezone,
-        weekStartsOn: next.settings.weekStartsOn, version: next.settings.version });
+        weekStartsOn: next.settings.weekStartsOn, logoUrl:next.settings.logoUrl, version: next.settings.version });
     });
   }
   return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory,

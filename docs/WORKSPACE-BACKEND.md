@@ -2,6 +2,8 @@
 
 Implemented 2026-10-29. Authenticated dashboard, task views, calendar, planned daily reports, team, preferences, and administration now use the shared PostgreSQL APIs. Public `/preview` remains browser-local and isolated. No demo records are imported into PostgreSQL, and missing configuration/schema never silently loads sample company records.
 
+Updated 2026-12-02: runtime access now supports multiple companies, scoped requests/invitations, company ownership and separate platform administration. See [MULTI-COMPANY.md](MULTI-COMPANY.md) for the new endpoints and migration evidence.
+
 ## Development setup
 
 Use a dedicated development Supabase database in local `DATABASE_URL`, preferably the IPv4-compatible session pooler on port 5432. Set `DATABASE_SSL_CA_FILE=supabase/prod-ca-2021.crt` for verified TLS, or supply PEM text through `DATABASE_SSL_CA`. Better Auth's tables must exist before the application migration because memberships reference auth user IDs. See the README for setup and deployment variables.
@@ -24,19 +26,19 @@ WORKSPACE_ADMIN_USER_ID=existing-better-auth-user-id
 
 Then run `pnpm workspace:init`. This trusted CLI creates the empty workspace and its initial Admin membership. It does not create auth accounts, sample projects, or tasks. Repeating it preserves an existing membership's role and active state. The CLI can deliberately add another existing user as an admin; restrict shell/database access accordingly.
 
-Both private pages and APIs require active **database membership**. `ADMIN_USER_IDS` no longer grants access. Users who sign up without membership see an access-pending screen. The admin UI can add a registered account by exact email, then update its database role and active state. Profile names/emails are read-only here; invitations and account creation are separate features.
+Both private workspace pages and APIs require active **database membership** in the selected company. `ADMIN_USER_IDS` no longer grants access. New registrations choose/create a company or accept an invitation through `/companies` and `/invite`. Admin lookup is limited to that company's memberships and explicit access requests. Profile names/emails are read-only in company administration.
 
 Alternatively, after migrations, `pnpm auth:seed-admin` creates an auth account and initializes its database membership. Existing roles/active state are preserved, rather than reset by rerunning a seed. Never put seed passwords into deployed environment variables.
 
-Administrators can use **Administration → Account requests** (`/admin/accounts`) to review registered accounts without team access, inspect registration dates, sign-in methods and email-verification status, select a role, and activate access. Search and status filters include pending, inactive and active accounts; results are paginated. Accounts belonging exclusively to another team are excluded. Only administrators may read this account directory. Activation uses the existing audited, version-checked membership endpoint; it does not mark an email as verified. Email verification enforcement and outbound verification emails are not enabled by this screen.
+Administrators use **Administration → Account requests** (`/admin/accounts`) to review explicit requests to their company, inspect email-verification status, select a role, and approve access. New access requires verified email ownership. Search/status filters remain paginated and company-scoped; unrelated registrations are excluded even if they have not joined any company. Activation uses the audited, version-checked membership endpoint and does not mark an email verified. Existing membership reactivation preserves the legacy access policy.
 
 ## Data and authorization
 
-Tables: `tm_workspace`, `tm_membership`, `tm_project`, `tm_task`, `tm_activity`, `tm_audit`, plus migration ledger `tm_migration`. Better Auth owns its existing auth/session tables.
+Tables: `tm_workspace`, `tm_membership`, `tm_project`, `tm_task`, `tm_activity`, `tm_audit`, `tm_join_request`, `tm_invitation`, `tm_platform_admin`, `tm_platform_audit`, plus migration ledger `tm_migration`. Better Auth owns its existing auth/session tables.
 
 Migration `002_server_only_access.sql` enables RLS without browser policies on these tables and Better Auth's tables. Supabase's browser roles cannot access their rows directly. The trusted server database role must own the tables or have `BYPASSRLS`; server APIs enforce Better Auth sessions and workspace roles. Supabase Auth accounts and JWTs do not replace Better Auth accounts or grant workspace membership.
 
-- The server chooses `WORKSPACE_ID` (default `coliconstruct`). A request cannot select another workspace or supply its own actor/role.
+- The server validates the selected company cookie against the session's active membership. Browser workspace mutations require a matching `X-Company-ID`; stale-tab selections are rejected. `WORKSPACE_ID` is now only a CLI bootstrap/health target. Requests never supply an authoritative actor or role. See [MULTI-COMPANY.md](MULTI-COMPANY.md).
 - An authenticated account without active membership receives 403. Public signup never creates a membership automatically.
 - Admins manage workspace settings and memberships. Admins and Managers manage all projects/tasks **within this configured workspace**. Project-specific manager scopes are not implemented yet.
 - Members read their currently assigned tasks/activity and update those tasks' status only. They may read workspace settings, projects, and a minimal team directory (names, IDs, active state, roles). Full membership/email details and exact-email account lookup are Admin-only.
@@ -59,8 +61,8 @@ Base: `/api/workspace`. All requests require a valid Better Auth session cookie.
 | PATCH | `/api/workspace` | Admin updates name/description/timezone/week start |
 | GET | `/api/workspace/members` | Admin lists registered memberships |
 | GET | `/api/workspace/directory` | Members see minimal directory profiles without email addresses |
-| POST | `/api/workspace/member-lookup` | Admin looks up one registered account by exact email |
-| PUT | `/api/workspace/members/:authUserId` | Admin adds an existing registered account or updates its membership |
+| POST | `/api/workspace/member-lookup` | Admin looks up a member or pending request within this company by exact email |
+| PUT | `/api/workspace/members/:authUserId` | Admin approves a verified company access request or updates an existing membership |
 | PATCH | `/api/workspace/members/:authUserId` | Same membership operation; requires version when updating |
 | GET | `/api/workspace/projects` | List projects |
 | POST | `/api/workspace/projects` | Admin/Manager creates a project |

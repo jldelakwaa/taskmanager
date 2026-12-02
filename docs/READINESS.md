@@ -1,5 +1,7 @@
 # Readiness review — 2026-12-02
 
+Latest update: the multi-company foundation and configured-database migration are complete. See [MULTI-COMPANY.md](MULTI-COMPANY.md) for current company/platform behavior and verification. The earlier 12-table/database baseline below is retained as pre-migration evidence; current health checks cover 16 tables. The production deployment and intentionally pending email delivery remain separate rollout items.
+
 ## Current state
 
 The app uses Better Auth for identity and Supabase PostgreSQL for storage. Connected account requests/approval, role enforcement, projects, tasks, monthly calendar, daily activity reports, conflict protection, and history are implemented.

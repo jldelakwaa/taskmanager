@@ -1,4 +1,5 @@
 "use client";
+import { CompanySettings } from "./company-settings";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -197,6 +198,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           ...directory.settings,
           version: settingsVersion.current ?? directory.settings.version,
           name,
+          ...(remote?{logoUrl:String(form.get("logoUrl")||"").trim()}:{}),
           description: clean(String(form.get("description") ?? "")),
           weekStartsOn: form.get("weekStartsOn") as "Sunday" | "Monday",
         },
@@ -569,7 +571,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           </header>
           <form onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="workspace-settings-form">
             <label>
-              Team name
+              Company name
               <input
                 name="name"
                 required
@@ -602,6 +604,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                 <input readOnly value={directory.settings.timezone || "Asia/Manila"} />
               </label>
             </div>
+            {remote&&<label>Company logo URL<input name="logoUrl" maxLength={2048} defaultValue={directory.settings.logoUrl||""} placeholder="https://example.com/logo.png"/><span className="workspace-form-note">Use an HTTPS image URL. Leave blank to display the company name.</span></label>}
             {remote && conflict && <button className="secondary-button" type="button" disabled={saving} onClick={() => window.location.reload()}>Discard draft and reload</button>}
             <footer>
               <button className="primary-button" type="submit" disabled={saving}>
@@ -610,6 +613,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </button>
             </footer>
           </form>
+          {remote&&<CompanySettings/>}
         </section>
       )}
       {editingMember !== undefined && (

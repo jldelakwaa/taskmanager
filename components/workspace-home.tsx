@@ -1,6 +1,7 @@
 "use client";
 
 import { BrandLogo } from "./brand-logo";
+import { CompanyLogo } from "./company-logo";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
@@ -18,6 +19,7 @@ import { localId } from "@/lib/local-id";
 import { taskDeadline } from "@/lib/workspace-client";
 import { ArchivedTasks } from "./archived-tasks";
 import "@/app/workspace.css";
+import "@/app/company.css";
 import {
   useEffect,
   useRef,
@@ -258,7 +260,7 @@ function WorkspaceContent({
   }
 
   return (
-    <div className="workspace-app" data-theme={theme}>
+    <div className="workspace-app" data-theme={theme} data-company-id={remote?directory.settings.companyId:undefined}>
       {navigating && <div className="workspace-navigation-progress" role="status">Opening page…</div>}
       {sidebarOpen && (
         <button
@@ -271,8 +273,8 @@ function WorkspaceContent({
         className={`workspace-sidebar ${sidebarOpen ? "is-open" : ""}`}
         aria-label="Workspace navigation"
       >
-        <Link href="/" className="brand-logo" aria-label="Coliconstruct home">
-          <BrandLogo priority />
+        <Link href={remote?"/companies":"/"} className="brand-logo" aria-label={remote?"Your companies":"Coliconstruct home"}>
+          {remote?<CompanyLogo name={directory.settings.name} url={directory.settings.logoUrl}/>:<BrandLogo priority />}
         </Link>
         <div className="workspace-identity">
           <div className="workspace-symbol">
@@ -284,6 +286,7 @@ function WorkspaceContent({
           </div>
           <span className="workspace-yellow-dot" />
         </div>
+        {remote&&<Link href="/companies" className="company-switch">Switch or manage companies</Link>}
         {!remote && <div className="sidebar-label">PREVIEW</div>}
         <nav className="sidebar-nav">
           {visibleNav.map((item) => (

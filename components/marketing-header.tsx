@@ -33,7 +33,7 @@ export function MarketingHeader() {
           href="/"
           aria-label="Coliconstruct home"
         >
-          <BrandLogo priority original />
+          <BrandLogo priority />
         </Link>
         <span className="marketing-brand-divider" />
         <span className="marketing-product-name">Task Manager</span>

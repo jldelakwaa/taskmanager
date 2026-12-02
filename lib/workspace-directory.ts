@@ -23,6 +23,10 @@ export type Directory = {
   members: Member[];
   projects: Project[];
   settings: {
+    companyId?: string;
+    slug?: string;
+    logoUrl?: string;
+    ownerUserId?: string;
     version?: number;
     timezone?: string;
     name: string;

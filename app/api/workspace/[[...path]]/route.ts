@@ -3,6 +3,7 @@ import { pool } from "@/lib/auth-options.mjs";
 import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, WorkspaceError } from "@/lib/workspace-store.mjs";
 import { getSessionCookie } from "better-auth/cookies";
 import { readActivity } from "@/lib/workspace-reports.mjs";
+import { selectedCompany } from "@/lib/company-selection";
 
 const json = (data: unknown, status = 200) => Response.json(data, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
@@ -35,7 +36,9 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     if (!getSessionCookie(request.headers)) return json({ message: "Sign in to continue." }, 401);
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return json({ message: "Sign in to continue." }, 401);
-    const workspaceId = process.env.WORKSPACE_ID || "coliconstruct";
+    const expectedCompany=request.headers.get("x-company-id");
+    if(request.method!=="GET"&&!expectedCompany) return json({message:"Refresh the company page before saving."},409);
+    const workspaceId = await selectedCompany(session.user.id,expectedCompany);
     const parts = (await context.params).path ?? [];
     const [resource = "workspace", id] = parts;
     if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot"].includes(resource)) {

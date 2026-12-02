@@ -21,6 +21,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 
+function pendingInvitation() { try{return Boolean(sessionStorage.getItem("taskmanager-invite"));}catch{return false;} }
+
 function CallbackMessage() {
   const params = useSearchParams();
   if (params.get("verified") === "1") return <p role="status" className="auth-success">Email verification complete. Sign in to continue.</p>;
@@ -56,7 +58,7 @@ export function AuthForm({
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/dashboard",
+        callbackURL: pendingInvitation()?"/invite":"/companies",
         errorCallbackURL: "/sign-in?error=google",
       });
       if (result.error) {
@@ -104,7 +106,7 @@ export function AuthForm({
         );
         return;
       }
-      router.replace("/dashboard");
+      router.replace(pendingInvitation()?"/invite":signingUp?"/companies":"/dashboard");
       router.refresh();
     } catch {
       setError("Unable to connect. Please try again shortly.");

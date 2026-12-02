@@ -1,6 +1,8 @@
 # Task Manager
 
-Next.js application with a Coliconstruct task workspace, Better Auth, email/password authentication, optional Google sign-in, and PostgreSQL sessions.
+Next.js application with isolated company workspaces, Better Auth, email/password authentication, optional Google sign-in, and PostgreSQL sessions. Coliconstruct remains the original company.
+
+See [docs/MULTI-COMPANY.md](docs/MULTI-COMPANY.md) for company creation/selection, verified onboarding, invitations, ownership, separate platform administration, migration evidence, and remaining commercial rollout work.
 
 See [ROADMAP.md](ROADMAP.md) for the reviewed implementation status, next build phases, proposed data model, and application flow.
 
@@ -24,6 +26,9 @@ The workspace has real page routes and a shared sidebar:
 
 | Route | Page |
 | --- | --- |
+| `/companies` | Company memberships, selection, company creation and access requests |
+| `/invite` | Accept a company-specific invitation using a verified account |
+| `/platform` | Separate platform administration for company service access |
 | `/dashboard` | Task summary, board, daily agenda, and team progress |
 | `/tasks` | Task board and table, search, filters, creation, and editing |
 | `/calendar` | Monthly calendar and date links to reports |
@@ -39,7 +44,7 @@ In local development with authentication unconfigured, these pages remain an exp
 
 Once authentication is configured, private pages require a valid session and active database membership. Admin routes require the database Admin role. `ADMIN_USER_IDS` is no longer an authorization mechanism. Accounts without membership see an access-pending screen; missing application tables show a setup screen. Editing browser-local sample roles does not grant access.
 
-Tasks, members, projects, and workspace settings are shared through PostgreSQL. Members can update their assigned task progress; Admins and Managers can manage workspace tasks. Administrators add already registered accounts by exact email and manage their roles/access. This does not send invitations or create login accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest shared records. Theme preferences remain browser-local.
+Tasks, members, projects, and settings are shared within each company through PostgreSQL. Members update their assigned task progress; Admins and Managers manage that company's tasks. Administrators approve company-specific access requests, copy/revoke invitation links, and manage existing memberships. They cannot browse unrelated registered accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest authorized records. Theme preferences remain browser-local.
 
 Daily reports now separate **Activity** from **Planned tasks**, with date/user/project filters saved in the URL. Task history shows who changed which fields and when. Historical attribution survives reassignment and later edits; Member access remains scoped. See [docs/DAILY-REPORTS.md](docs/DAILY-REPORTS.md) for counting rules, timezone boundaries, and permissions.
 
@@ -155,6 +160,7 @@ pnpm test:workspace
 pnpm test:database
 pnpm test:auth
 pnpm test:workspace-ui
+pnpm test:companies-ui
 ```
 
 `test:workspace-ui` requires a fresh build and installed Microsoft Edge, or `PLAYWRIGHT_CHANNEL=chromium` with Playwright Chromium installed. It starts an ephemeral PGlite PostgreSQL socket and an isolated Next.js server with test-only credentials, then exercises real login, membership, task/project/settings saves, conflicts, deadline filters, archive/restore, password reset, and two-browser permissions. It does not load production credentials or create production accounts. Google sign-in still requires separate real OAuth/browser-consent verification. Before company rollout, also verify hosted signup/recovery and independent PostgreSQL connection behavior.

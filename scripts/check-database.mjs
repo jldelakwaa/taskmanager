@@ -24,7 +24,7 @@ try {
     check("Read-only audit", connections.every(row => row.read_only === "on"));
     check("Verified TLS", clients.every(client => client.connection.stream.encrypted && client.connection.stream.authorized));
     const db = clients[0];
-    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration"];
+    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration", "tm_join_request", "tm_invitation", "tm_platform_admin", "tm_platform_audit"];
     const tables = (await db.query(`SELECT c.relname, c.relrowsecurity, pg_get_userbyid(c.relowner) AS owner
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [expected])).rows;
@@ -43,6 +43,9 @@ try {
     const indexes = (await db.query(`SELECT count(*)::int AS count FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND (NOT i.indisvalid OR NOT i.indisready)`)).rows[0].count;
     check("Valid indexes", indexes === 0, `${indexes} invalid`);
+    const invalidOwners=(await db.query(`SELECT count(*)::int AS count FROM tm_workspace w
+      WHERE w.owner_user_id IS NULL OR NOT EXISTS(SELECT 1 FROM tm_membership m WHERE m.workspace_id=w.id AND m.user_id=w.owner_user_id AND m.role='Admin' AND m.active)`)).rows[0].count;
+    check("Company owners have active administrator membership",invalidOwners===0,`${invalidOwners} invalid`);
     const workspaceId = process.env.WORKSPACE_ID || "coliconstruct";
     const summary = (await db.query(`SELECT
       (SELECT count(*)::int FROM tm_workspace WHERE id=$1) AS workspaces,

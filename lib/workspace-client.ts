@@ -6,9 +6,10 @@ export class WorkspaceRequestError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 export async function workspaceRequest<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  const companyId=typeof document!=="undefined"?document.querySelector(".workspace-app")?.getAttribute("data-company-id"):null;
   const response = await fetch(`/api/workspace${path}`, {
     method, credentials: "same-origin", cache: "no-store", signal,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: { ...(body===undefined?{}:{"Content-Type":"application/json"}), ...(companyId?{"X-Company-ID":companyId}:{}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = await response.json();
@@ -46,7 +47,7 @@ export function zonedInstant(date: string, time: string, timezone: string) {
   throw new Error("This local time does not exist in the workspace timezone. Choose another time.");
 }
 
-type WorkspaceRow = { name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
+type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
 type TaskRow = { id: string; title: string; description: string; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
@@ -59,7 +60,7 @@ export async function loadWorkspace(): Promise<WorkspaceSnapshot> {
 
 export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows }: WorkspacePayload): WorkspaceSnapshot {
   const directory: Directory = {
-    settings: { name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
+    settings: { companyId:workspace.id,slug:workspace.slug,logoUrl:workspace.logo_url||"",ownerUserId:workspace.owner_user_id,name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
     members: members.map((row, index) => ({ id: row.user_id, name: row.name, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,
       initials: row.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(), color: ["blue", "purple", "orange"][index % 3] })),
     projects: projects.map(row => ({ id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),

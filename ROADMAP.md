@@ -1,6 +1,6 @@
 # Task Manager: build roadmap and application flow
 
-Reviewed: 2026-12-02 (Asia/Manila). See [docs/READINESS.md](docs/READINESS.md) for current verification evidence and deployment blockers. Older dated evidence below is historical.
+Reviewed: 2026-12-02 (Asia/Manila). See [docs/MULTI-COMPANY.md](docs/MULTI-COMPANY.md) for the implemented company foundation, migration and platform administration. See [docs/READINESS.md](docs/READINESS.md) for deployment blockers. Older dated evidence below is historical.
 
 This plan is based on the current source code, local checks, a read-only auth-schema check, and anonymous production checks. Checked boxes describe implemented foundations, not a completed production workflow. Unchecked boxes are proposed work. Keep this file updated as each phase is verified.
 

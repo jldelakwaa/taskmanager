@@ -23,11 +23,12 @@ test("historical report and task history integration", async t => {
   async function stamp(instant) { await query("UPDATE tm_activity SET created_at=$1 WHERE id=(SELECT max(id) FROM tm_activity)", [instant]); }
   let task, sourceProject, targetProject;
   try {
-    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL);
+    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, "emailVerified" boolean DEFAULT true);
       CREATE TABLE "session" (id text PRIMARY KEY, "userId" text REFERENCES "user"(id));
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('worker1','Worker One','one@example.test'),('worker2','Worker Two','two@example.test'),('outsider','Outsider','out@example.test');`);
     await migrateWorkspace(pool, true);
     await bootstrapWorkspace(pool, "admin", "company");
+    await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('company','worker1'),('company','worker2')");
     await save("admin", "members", "worker1", { role: "Member" });
     await save("admin", "members", "worker2", { role: "Member" });
     sourceProject = await save("admin", "projects", null, { name: "Source" });

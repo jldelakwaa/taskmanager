@@ -91,7 +91,7 @@ export function AccountRequests() {
   if (!remote) return <section className="workspace-panel workspace-empty"><h2>Account requests</h2><p>Registered accounts appear here when you’re signed in as an administrator.</p></section>;
   return <section className="workspace-panel account-requests" aria-labelledby="account-requests-title">
     <div className="workspace-section-toolbar">
-      <div><h2 id="account-requests-title">Account requests</h2><p>Review new registrations and choose who can join your team.</p></div>
+      <div><h2 id="account-requests-title">Account requests</h2><p>Review requests to join this company and choose a company role.</p></div>
       <button type="button" className="secondary-button" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw size={15} />Refresh requests</button>
     </div>
     <div className="account-request-filters">
@@ -106,7 +106,7 @@ export function AccountRequests() {
     {message && <p className="workspace-success" role="status">{message}</p>}
     {error && <p className="workspace-notice" role="alert">{error}</p>}
     {loading ? <p className="account-request-loading" role="status"><LoaderCircle size={18} className="animate-spin" />Loading registered accounts…</p>
-      : !accounts.length && !error ? <div className="workspace-empty"><UserCheck size={26} /><h3>{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p>New registrations are listed here. Use Refresh requests to check for new accounts.</p></div> : null}
+      : !accounts.length && !error ? <div className="workspace-empty"><UserCheck size={26} /><h3>{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p>Only requests and memberships for your company appear here. Refresh to check for new requests.</p></div> : null}
     {!loading && accounts.length > 0 && <div className="account-request-list">{accounts.map(account => <article className="account-request-card" key={account.id}>
       <div className="account-request-person"><h3>{account.name}</h3><p>{account.email}</p><span>Registered {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(account.created_at))}</span></div>
       <div className="account-request-details">
@@ -119,7 +119,7 @@ export function AccountRequests() {
           <label>Team role<select aria-label={`Role for ${account.email}`} disabled={!!activating || loading} value={roles[account.id] || account.role || "Member"} onChange={event => setRoles(previous => ({ ...previous, [account.id]: event.target.value as AccessRole }))}>
             <option value="Member">Member</option><option value="Manager">Manager</option><option value="Admin">Admin</option>
           </select></label>
-          <button className="primary-button" type="button" disabled={!!activating || loading} onClick={() => void activate(account)}>
+          <button className="primary-button" type="button" disabled={!!activating || loading || (account.status==="pending"&&!account.email_verified)} title={account.status==="pending"&&!account.email_verified?"Email verification is required before approval.":undefined} onClick={() => void activate(account)}>
             {activating === account.id ? <LoaderCircle className="animate-spin" size={16} /> : <UserCheck size={16} />}{activating === account.id ? "Activating…" : "Activate account"}
           </button>
         </>}

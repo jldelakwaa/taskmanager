@@ -53,6 +53,7 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
                   {checking ? "Checking access…" : state === "pending" ? "Check access" : "Try again"}
                 </button>}
               {state !== "unconfigured" && <SignOutButton disabled={checking} className="access-secondary" />}
+              {state==="pending"&&<Link href="/companies" className="access-secondary">Choose or join a company</Link>}
             </div>
             <p className="access-feedback" role="status" aria-live="polite">
               {checking ? "Checking your latest access permissions…" : checked ? state === "pending" ? "Your team access is still pending. Please contact an administrator." : "Still unable to continue. Please contact your administrator." : ""}

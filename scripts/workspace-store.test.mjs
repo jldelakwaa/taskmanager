@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 2);
+      assert.equal((await migrateWorkspace(pool)).length, 3);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 2);
+      assert.equal((await migrateWorkspace(pool, true)).length, 3);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -59,6 +59,8 @@ test("workspace database integration", async t => {
       assert.equal((await list("admin", "projects")).items.length, 0);
       await assert.rejects(bootstrapWorkspace(pool, "missing", "invalid"), rejected(400));
       assert.equal((await query("SELECT * FROM tm_workspace WHERE id='invalid'")).rowCount, 0);
+      await query('UPDATE "user" SET "emailVerified"=true WHERE id<>\'outsider\'');
+      await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('company','manager'),('company','member'),('company','outsider'),('company','admin2')");
       await save("admin", "members", "manager", { role: "Manager" });
       await save("admin", "members", "member", { role: "Member" });
     });
@@ -86,6 +88,7 @@ test("workspace database integration", async t => {
       await query("UPDATE tm_membership SET active=false WHERE user_id='member'");
       assert.deepEqual((await list("admin", "accounts", { status: "inactive" })).items.map(row => row.id), ["member"]);
       await query("UPDATE tm_membership SET active=true WHERE user_id='member'");
+      await query("DELETE FROM tm_join_request WHERE workspace_id='company' AND user_id='outsider'");
       await bootstrapWorkspace(pool, "outsider", "private-company");
       assert.ok(!(await list("admin", "accounts", { status: "all" })).items.some(row => row.id === "outsider"));
       await query("DELETE FROM tm_audit WHERE workspace_id='private-company'");
@@ -252,6 +255,7 @@ test("workspace database integration", async t => {
 
     await t.test("last admin cannot be removed, including overlapping demotions", async () => {
       await assert.rejects(save("admin", "members", "admin", { version: 1, active: false }), rejected(409));
+      await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('company','admin2')");
       await save("admin", "members", "admin2", { role: "Admin" });
       const results = await Promise.allSettled([
         save("admin", "members", "admin2", { version: 1, active: false }),
@@ -262,6 +266,7 @@ test("workspace database integration", async t => {
     });
 
     await t.test("a Member cannot read or change another assignee's task in the same workspace", async () => {
+      await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('other','manager')");
       await save("outsider", "members", "manager", { role: "Member" }, "other");
       const otherTask = (await list("outsider", "tasks", {}, "other")).items[0];
       assert.equal((await list("manager", "tasks", {}, "other")).items.length, 0);
