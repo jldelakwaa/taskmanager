@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import { useMarketingTheme } from "./marketing-theme";
 import "@/app/workspace-loading.css";
 
@@ -9,7 +9,7 @@ export function WorkspaceLoading() {
   return <div className="app-loading" data-theme={theme} aria-busy="true">
     <span className="app-loading-status" role="status">Loading…</span>
     <div className="app-loading-sidebar" aria-hidden="true">
-      <Image src="/brand/coliconstruct-logo.png" alt="" width={2135} height={736} priority />
+      <BrandLogo alt="" priority />
       <div className="app-loading-team app-loading-placeholder" />
       {Array.from({ length: 7 }, (_, index) => <div className="app-loading-nav" key={index}><i className="app-loading-placeholder" /><span className="app-loading-placeholder" /></div>)}
     </div>

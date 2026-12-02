@@ -47,11 +47,6 @@
   width: 100%;
   height: auto;
 }
-:is(.auth-page[data-theme="dark"], html[data-theme="dark"] .auth-page) .auth-brand {
-  background: #f0f6fc;
-  border-radius: 6px;
-  padding: 3px 7px;
-}
 .auth-product-label {
   border-left: 1px solid var(--auth-line);
   padding-left: 24px;
@@ -537,3 +532,7 @@
     padding: 24px 19px;
   }
 }
+.recovery-main { width: min(100%, 480px); padding: 36px 20px; margin: 0 auto; }
+.recovery-main .auth-card { width: 100%; }
+.recovery-main fieldset { border: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
+.auth-success { padding: 12px; margin: 16px 0; border: 1px solid #6c9b81; border-radius: 6px; color: var(--auth-ink); font-size: 13px; line-height: 1.7; }

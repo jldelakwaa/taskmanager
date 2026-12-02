@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
@@ -15,6 +15,8 @@ import {
 } from "@/lib/workspace-navigation";
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { localId } from "@/lib/local-id";
+import { taskDeadline } from "@/lib/workspace-client";
+import { ArchivedTasks } from "./archived-tasks";
 import "@/app/workspace.css";
 import {
   useEffect,
@@ -152,6 +154,7 @@ function WorkspaceContent({
   const [query, setQuery] = useState("");
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
+  const [deadline, setDeadline] = useState("all");
   const selectedDate = params.get("date");
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
@@ -174,6 +177,7 @@ function WorkspaceContent({
     (task) =>
       (assignee === "all" || task.assignee === assignee) &&
       (status === "all" || task.status === status) &&
+      (deadline === "all" || taskDeadline(task, today) === deadline) &&
       `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
@@ -268,13 +272,7 @@ function WorkspaceContent({
         aria-label="Workspace navigation"
       >
         <Link href="/" className="brand-logo" aria-label="Coliconstruct home">
-          <Image
-            src="/brand/coliconstruct-logo.png"
-            alt="Coliconstruct Engineering Services"
-            width={2135}
-            height={736}
-            priority
-          />
+          <BrandLogo priority />
         </Link>
         <div className="workspace-identity">
           <div className="workspace-symbol">
@@ -510,6 +508,13 @@ function WorkspaceContent({
                   </article>
                 ))}
               </section>
+              {remote && <div className="deadline-summary" aria-label="Task deadlines">
+                {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item =>
+                  <button key={item.id} className={`secondary-button ${deadline === item.id ? "deadline-selected" : ""}`} aria-pressed={deadline === item.id}
+                    onClick={() => { setDeadline(deadline === item.id ? "all" : item.id); setQuery(""); setAssignee("all"); setStatus("all"); }}>
+                    <Clock3 size={16} />{item.label}: {tasks.filter(task => taskDeadline(task, today) === item.id).length}
+                  </button>)}
+              </div>}
             </>
           )}
 
@@ -594,13 +599,19 @@ function WorkspaceContent({
                       ))}
                     </select>
                   </label>
-                  {(query || assignee !== "all" || status !== "all") && (
+                  {remote && <label className="filter-select">
+                    <Clock3 size={15} /><select aria-label="Filter by deadline" value={deadline} onChange={event => setDeadline(event.target.value)}>
+                      <option value="all">All deadlines</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option>
+                    </select>
+                  </label>}
+                  {(query || assignee !== "all" || status !== "all" || deadline !== "all") && (
                     <button
                       className="clear-filters"
                       onClick={() => {
                         setQuery("");
                         setAssignee("all");
                         setStatus("all");
+                        setDeadline("all");
                       }}
                     >
                       Clear filters <X size={12} />
@@ -613,6 +624,7 @@ function WorkspaceContent({
                       : `${filtered.length} tasks in view`}
                 </span>
               </div>}
+              {remote && canManage && page === "tasks" && <ArchivedTasks />}
 
               {page === "reports" ? (
                 <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
@@ -745,7 +757,7 @@ function WorkspaceContent({
                               {task.priority}
                             </span>
                           </td>
-                          <td>{displayDate(task.date, today)}</td>
+                          <td>{displayDate(task.date, today)}{remote && task.dueDate && <DeadlineLabel task={task} today={today} />}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -840,6 +852,7 @@ function WorkspaceContent({
                               <p className="task-description">
                                 {task.description}
                               </p>
+                              {remote && task.dueDate && <DeadlineLabel task={task} today={today} />}
                               <div className="task-card-meta">
                                 <span
                                   className={`priority priority-${task.priority.toLowerCase()}`}
@@ -1020,6 +1033,13 @@ function WorkspaceContent({
   );
 }
 
+function DeadlineLabel({ task, today }: { task: Task; today: string }) {
+  const deadline = taskDeadline(task, today);
+  return <span className={`task-deadline task-deadline-${deadline}`}>
+    {deadline === "overdue" ? "Overdue · " : deadline === "today" ? "Due today · " : "Due "}{task.dueDate}
+  </span>;
+}
+
 function TaskDialog({
   task,
   initialDate,
@@ -1033,7 +1053,8 @@ function TaskDialog({
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
-  const { directory, remote, role, saving, error, conflict, refresh } = useWorkspaceData();
+  const { directory, remote, role, saving, error, conflict, refresh, setTaskArchived } = useWorkspaceData();
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const progressOnly = remote && role === "Member";
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
@@ -1207,6 +1228,13 @@ function TaskDialog({
           <label>Due date<input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></label>
         </>}
         {remote && task && <TaskHistory taskId={task.id} version={task.version} />}
+        {remote && task && !progressOnly && <div className="task-archive-action">
+          {confirmArchive ? <>
+            <p>Archive this task? It will leave active views. Its history stays available, and you can restore it from Archived tasks.</p>
+            <button type="button" className="secondary-button" disabled={saving} onClick={async () => { if (await setTaskArchived(task.id, task.version!, true)) onClose(); }}>Confirm archive</button>
+            <button type="button" className="secondary-button" disabled={saving} onClick={() => setConfirmArchive(false)}>Keep task</button>
+          </> : <button type="button" className="secondary-button" disabled={saving} onClick={() => setConfirmArchive(true)}>Archive task</button>}
+        </div>}
         {error && <p role="alert" className="dialog-error">{error}</p>}
         {conflict && <button type="button" className="secondary-button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
         <footer>

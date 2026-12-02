@@ -49,7 +49,7 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
         return json(await readWorkspaceSnapshot(pool, workspaceId, session.user.id));
       }
       if (["report", "history"].includes(resource)) return json(await readActivity(pool, workspaceId, session.user.id, resource, query));
-      if (Object.keys(query).some(key => !(resource === "accounts" ? ["limit", "cursor", "status", "search"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
+      if (Object.keys(query).some(key => !(resource === "accounts" ? ["limit", "cursor", "status", "search"] : resource === "tasks" ? ["limit", "cursor", "archived"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
       return json(await listRecords(pool, workspaceId, session.user.id, resource, query));
     }
     // Cookie-authenticated mutations must originate from the app, including API callers.

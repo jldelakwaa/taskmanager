@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -35,7 +35,7 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
     <main className="access-screen">
       <div className="access-shell">
         <Link href="/" className="access-brand" aria-label="Coliconstruct home">
-          <Image src="/brand/coliconstruct-logo.png" alt="Coliconstruct Engineering Services" width={2135} height={736} priority />
+          <BrandLogo priority />
           <span>Task Manager</span>
         </Link>
         <section className="access-card" aria-labelledby="access-title" aria-busy={loading || checking}>

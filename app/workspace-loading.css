@@ -5,7 +5,7 @@
 :is(.app-loading[data-theme="dark"], html[data-theme="dark"] .app-loading) { --loading-bg: #111e2c; --loading-surface: #172738; --loading-line: #2a3d50; --loading-bar: #263b50; --loading-ink: #a9c2dc; }
 .app-loading-status { position: absolute; top: 27px; right: 32px; z-index: 1; color: var(--loading-ink); font-size: 12px; }
 .app-loading-sidebar { flex: 0 0 232px; padding: 28px 20px; border-right: 1px solid var(--loading-line); background: var(--loading-surface); }
-.app-loading-sidebar img { width: 192px; height: auto; margin-bottom: 38px; }
+.app-loading-sidebar .company-logo { width: 192px; margin-bottom: 38px; }
 .app-loading-placeholder { display: block; border-radius: 6px; background: var(--loading-bar); animation: app-loading-pulse 1.8s ease-in-out infinite; }
 .app-loading-team { width: 140px; height: 28px; margin-bottom: 40px; }
 .app-loading-nav { display: flex; align-items: center; gap: 14px; padding: 16px 8px; }

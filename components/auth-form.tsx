@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,6 +23,7 @@ import { authClient } from "@/lib/auth-client";
 
 function CallbackMessage() {
   const params = useSearchParams();
+  if (params.get("verified") === "1") return <p role="status" className="auth-success">Email verification complete. Sign in to continue.</p>;
   if (!params.has("error")) return null;
   return (
     <p role="alert" className="auth-error">
@@ -116,13 +117,7 @@ export function AuthForm({
     <div className="auth-page" data-theme={theme}>
       <header className="auth-header">
         <Link href="/" className="auth-brand" aria-label="Coliconstruct home">
-          <Image
-            src="/brand/coliconstruct-logo.png"
-            alt="Coliconstruct Engineering Services"
-            width={2135}
-            height={736}
-            priority
-          />
+          <BrandLogo priority />
         </Link>
         <span className="auth-product-label">Task Manager</span>
         <div className="auth-header-actions">
@@ -350,6 +345,7 @@ export function AuthForm({
               <ArrowRight size={16} />
             </button>
           </form>
+          {!signingUp && <p className="auth-switch"><Link href="/forgot-password">Forgot password?</Link> · <Link href="/verify-email">Verify email</Link></p>}
           <p className="auth-switch">
             {signingUp ? "Already have an account? " : "New to the workspace? "}
             <Link href={signingUp ? "/sign-in" : "/sign-up"}>

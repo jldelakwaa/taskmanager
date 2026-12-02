@@ -207,6 +207,21 @@ test("workspace database integration", async t => {
       project = await save("admin", "projects", project.id, { version: project.version, archived: false });
     });
 
+    await t.test("archive filters, role restrictions, restoration and stale versions preserve history", async () => {
+      const before = (await query("SELECT count(*)::int AS count FROM tm_activity WHERE task_id=$1", [task.id])).rows[0].count;
+      task = await save("admin", "tasks", task.id, { version: task.version, archived: true });
+      assert.ok((await list("admin", "tasks", { archived: "true" })).items.some(row => row.id === task.id));
+      assert.ok(!(await list("admin", "tasks", { archived: "false" })).items.some(row => row.id === task.id));
+      await assert.rejects(list("member", "tasks", { archived: "true" }), rejected(403));
+      await assert.rejects(list("admin", "tasks", { archived: "invalid" }), rejected(400));
+      await assert.rejects(save("member", "tasks", task.id, { version: task.version, archived: false }), rejected(403));
+      await assert.rejects(save("admin", "tasks", task.id, { version: task.version - 1, archived: false }), rejected(409));
+      task = await save("manager", "tasks", task.id, { version: task.version, archived: false });
+      assert.equal(task.archived_at, null);
+      assert.ok(!(await list("admin", "tasks", { archived: "true" })).items.some(row => row.id === task.id));
+      assert.equal((await query("SELECT count(*)::int AS count FROM tm_activity WHERE task_id=$1", [task.id])).rows[0].count, before + 2);
+    });
+
     await t.test("schedule validation and pagination", async () => {
       for (const bad of [{ dueDate: "2026-02-30" }, { dueDate: "0000-01-01" }, { scheduledStart: "2026-10-29T10:00:00" }, { scheduledStart: "2026-02-30T10:00:00Z" }, { scheduledStart: "2026-10-29T24:00:00Z" }, { scheduledStart: "2026-10-29T10:00:00Z", scheduledEnd: "2026-10-29T09:00:00Z", allDayDate: null }]) {
         await assert.rejects(save("admin", "tasks", task.id, { version: task.version, ...bad }), rejected(400));

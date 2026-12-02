@@ -2166,7 +2166,16 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--hero-top);
+  /* Keep the company logo and navigation on a light surface in both themes. */
+  color-scheme: light;
+  --ink: #153551;
+  --secondary: #46647f;
+  --surface: #fff;
+  --surface-soft: #eaf1f8;
+  --blue-text: #286da9;
+  --blue-soft: #e5effa;
+  --line: #cddce9;
+  background: #fff;
   backdrop-filter: blur(18px);
   transition:
     background-color 0.24s,
@@ -2174,7 +2183,7 @@
     box-shadow 0.24s;
 }
 .marketing-header.is-scrolled {
-  background: #d9e9fbf5;
+  background: #fff;
   border-bottom-color: transparent;
   box-shadow: 0 5px 22px #16395612;
 }
@@ -2254,17 +2263,11 @@
   color: #93c4ee;
 }
 :is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-header {
-  background: var(--hero-top);
-}
-:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-header.is-scrolled {
-  background: #1c3650f5;
-  border-bottom-color: transparent;
-  box-shadow: 0 6px 25px #00000038;
-}
-:is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-brand {
-  padding: 3px 7px;
-  background: #f0f6fc;
-  border-radius: 6px;
+  background: #edf2f7;
+  --surface: #edf2f7;
+  --surface-soft: #e1e9f1;
+  --blue-soft: #dce7f2;
+  --line: #bdcddd;
 }
 :is(.marketing-page[data-theme="dark"], html[data-theme="dark"] .marketing-page) .marketing-feature-card {
   background: linear-gradient(150deg, var(--surface), var(--surface-soft));

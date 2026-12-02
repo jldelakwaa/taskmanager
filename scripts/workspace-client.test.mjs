@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate } from "../lib/workspace-client.ts";
+import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline } from "../lib/workspace-client.ts";
+
+test("deadlines use due dates, include held work, and exclude completed or undated tasks", () => {
+  const today = "2026-12-02";
+  assert.equal(taskDeadline({ status: "To do", dueDate: "2026-12-01" }, today), "overdue");
+  assert.equal(taskDeadline({ status: "On Hold", dueDate: "2026-12-01" }, today), "overdue");
+  assert.equal(taskDeadline({ status: "In progress", dueDate: today }, today), "today");
+  assert.equal(taskDeadline({ status: "To do", dueDate: "2026-12-03" }, today), "upcoming");
+  assert.equal(taskDeadline({ status: "Done", dueDate: "2026-12-01" }, today), "none");
+  assert.equal(taskDeadline({ status: "To do" }, today), "none");
+});
 
 test("planned work includes overnight intervals and excludes the midnight end day", () => {
   const task = { date: "2026-11-02", time: "23:00", endDate: "2026-11-03", endTime: "01:00" };

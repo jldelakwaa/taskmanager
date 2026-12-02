@@ -23,6 +23,11 @@ export function plannedOnDate(task: Task, date: string) {
   return task.date <= date && date <= end && !(date === end && task.endTime === "00:00");
 }
 
+export function taskDeadline(task: Pick<Task, "status" | "dueDate">, today: string) {
+  if (task.status === "Done" || !task.dueDate) return "none";
+  return task.dueDate < today ? "overdue" : task.dueDate === today ? "today" : "upcoming";
+}
+
 function zonedParts(instant: string | Date, timezone: string) {
   return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",

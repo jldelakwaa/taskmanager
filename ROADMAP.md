@@ -1,6 +1,6 @@
 # Task Manager: build roadmap and application flow
 
-Reviewed: 2026-10-29 (Asia/Manila).
+Reviewed: 2026-12-02 (Asia/Manila). See [docs/READINESS.md](docs/READINESS.md) for current verification evidence and deployment blockers. Older dated evidence below is historical.
 
 This plan is based on the current source code, local checks, a read-only auth-schema check, and anonymous production checks. Checked boxes describe implemented foundations, not a completed production workflow. Unchecked boxes are proposed work. Keep this file updated as each phase is verified.
 
@@ -8,14 +8,14 @@ This plan is based on the current source code, local checks, a read-only auth-sc
 
 Build a shared task manager for Coliconstruct first, with a public product website ready for future marketing.
 
-- Stack: Next.js, Better Auth, PostgreSQL on Neon, deployment on Vercel.
+- Stack: Next.js, Better Auth, PostgreSQL on Supabase, deployment on Vercel.
 - Tasks: **To do**, **In progress**, **Done**, **On Hold**.
 - Views: dashboard, board, table, calendar, and daily report per user.
 - Administration: members and roles, projects, workspace settings.
 - Branding: company logo, white/blue palette, light/dark appearance, responsive layouts.
 - Start with one company workspace. Prepare workspace ownership in the schema; add customer self-service and billing after the company pilot.
 
-**Current stage:** connected workspace implementation with database-backed authentication, memberships, business APIs, and task/admin screens. Production activation still requires reviewed business migrations and initial database membership.
+**Current stage:** connected workspace with account approval, task/admin screens, daily reporting, deadline visibility, and task archive/restore. The configured Supabase database has all migrations and an active administrator. The recorded Vercel deployment still reports incomplete workspace configuration. Recovery/verification code is implemented; email delivery is deliberately pending until a sender domain is available.
 
 Development update (2026-10-29): authenticated screens now read/write the shared `/api/workspace` APIs. Database membership controls page/API access; public demo storage stays isolated. Full-stack tests cover real browser sessions and two users against ephemeral PostgreSQL. See [WORKSPACE-BACKEND.md](docs/WORKSPACE-BACKEND.md) for setup, actual permissions, API contract, and remaining work. No business migration has been applied to production by this work.
 
@@ -26,10 +26,10 @@ Development validation: production build, lint, TypeScript, seed tests, and embe
 | Area | Current implementation | Still needed |
 | --- | --- | --- |
 | Public website | Home page, product preview, feature/workflow/FAQ content, sticky shrinking navigation, theme toggle | Final launch copy, genuine contact flow, public release details |
-| Authentication | Email/password forms, Better Auth routes, PostgreSQL session/rate-limit configuration, optional Google provider | Full real-account checks, Google credentials, recovery/verification emails, company membership admission |
+| Authentication | Email/password, optional Google, database sessions/rate limits, recovery/verification code, company account approval | Hosted account/Google checks; configure sender domain and email delivery |
 | Admin bootstrap | Auth seed plus database membership initialization; explicit existing-account handling | Choose real admin and verify hosted access |
-| Dashboard | Authorized shared task summary, board, daily agenda, progress | Overdue summaries and larger-dataset aggregation tuning |
-| Tasks | Database-backed creation/editing/status, board/table, filters, version conflicts, read-only task history panel | Archive/restore controls |
+| Dashboard | Authorized shared summary, board, daily agenda, progress, overdue/due-today shortcuts and deadline filters | Larger-dataset aggregation tuning |
+| Tasks | Database-backed editing/status, board/table, filters, conflicts, history, confirmed archive/restore | General filter URL persistence |
 | Calendar | Shared scheduled tasks, timezone-aware intervals, selected date passed to reports | Day/week time-grid views and calendar rescheduling |
 | Reports | Separate daily activity and planned tasks; date/actor/project filters, historical snapshots, status summaries, URL persistence | Narrative updates, export/printing if needed |
 | Team | Real membership directory; counts limited to visible tasks; emails restricted to admins | Invitations and richer member profiles |
@@ -62,7 +62,8 @@ Follow the phases in order. Complete each exit check before calling that phase f
 - [ ] Confirm production `DATABASE_URL`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL`; use the stable production origin for the auth URL.
 - [ ] Complete signup/login, incorrect password, refresh, sign-out, expired-session, and admin/non-admin access checks with controlled accounts.
 - [ ] Configure Google OAuth credentials and exact production `/api/auth/callback/google` redirect URI; test successful and cancelled consent.
-- [ ] Add verification/password-reset email delivery, expiring single-use links, and clear recovery UI. Keep automatic account linking disabled until verified ownership is handled.
+- [x] Add recovery/verification UI, optional email transport, expiring reset links, replay rejection, and session revocation. Keep automatic account linking disabled.
+- [ ] Configure verified sender domain and email credentials; verify real inbox delivery. Deliberately pending at the user's request.
 - [x] Add a production configuration guard for private routes while keeping `/preview` explicitly public and isolated.
 
 **Exit check:** the chosen admin can sign in and open `/admin`; a normal member cannot. Signed-out users cannot open private pages. Missing production configuration does not grant workspace access.
@@ -82,7 +83,8 @@ Follow the phases in order. Complete each exit check before calling that phase f
 
 ### Phase 3 — Connect real administration
 
-- [ ] Finish membership onboarding: registered-account lists/addition and real roles are connected; invitation delivery/acceptance remains pending.
+- [x] Finish registered-account onboarding: pending-account lists, approval, roles, and refreshed access are connected and browser-tested.
+- [ ] Add invitation delivery/acceptance if the pilot needs it.
 - [x] Deactivation must block workspace reads/writes and revoke applicable sessions; keep historic assignments and audit records.
 - [x] Prevent removal/deactivation/demotion of the last active administrator on the server, including concurrent requests.
 - [x] Replace project names on tasks with stable project IDs. Allow authorized project renaming without breaking task references.
@@ -97,11 +99,11 @@ Follow the phases in order. Complete each exit check before calling that phase f
 - [x] Replace the authenticated task provider with server queries/mutations. Leave `/preview` on separate sample-only storage.
 - [x] Support title, description, project, assignee, status, priority, due date, optional scheduled start/end, and all-day tasks.
 - [x] Validate lengths, dates, enum values, member/project ownership, and permissions on the server.
-- [ ] Write activity for creation, edits, reassignment, rescheduling, status changes, and archive/restore.
+- [x] Write activity for creation, edits, reassignment, rescheduling, status changes, and archive/restore.
 - [x] Add completion timestamp and reopen behavior; retain previous completion events in history.
 - [x] Make board and table operate on the same records and apply the same filters. Handle failed saves and stale edits clearly.
-- [ ] Build dashboard counts, today's agenda, overdue work, and team progress from authorized queries.
-- [ ] Support task archive/restore with a clear confirmation flow; avoid permanent deletion in normal use.
+- [x] Build dashboard counts, today's agenda, overdue work, and team progress from authorized records.
+- [x] Support task archive/restore with a clear confirmation flow; avoid permanent deletion in normal use.
 - [x] Add empty, loading, error, and retry states. Real workspaces must not silently fall back to sample tasks.
 
 **Exit check:** two authorized users see the same task across dashboard, board, table, and calendar after refresh. Rejected changes do not appear saved. Other workspaces' data stays inaccessible.
@@ -136,7 +138,8 @@ Google Calendar synchronization is optional later work; the app's own calendar d
 - [ ] Test forged direct requests, cross-workspace IDs, stale edits, simultaneous last-admin changes, and expired sessions.
 - [ ] Verify desktop/mobile layouts, keyboard operation, dialogs, readable contrast, and both themes with real data and empty states.
 - [ ] Set up a documented database backup and restore procedure, migration rollback/recovery approach, error logging without secrets, and an availability check.
-- [ ] Confirm that hosting plans permit the intended commercial use; set usage alerts and document ownership/access for Vercel, Neon, domain, and email service.
+- [ ] Confirm that hosting plans permit the intended commercial use; set usage alerts and document ownership/access for Vercel, Supabase, domain, and email service.
+- [x] Add GitHub Actions checks for lint, TypeScript, integration tests, build, and isolated browser workflows. Remote workflow execution remains to be verified after push.
 - [ ] Update setup/deployment documentation and deploy the reviewed commit. Keep database changes and environment changes coordinated.
 
 **Exit check:** the company can complete a normal workday without sample data, browser-only records, manual database edits, or unexpected permission gaps.
@@ -147,7 +150,7 @@ Google Calendar synchronization is optional later work; the app's own calendar d
 - [ ] Add workspace onboarding, ownership transfer, invite acceptance, account recovery, and data export/offboarding.
 - [ ] Finalize product positioning, accurate screenshots, service/contact page, support channel, privacy policy, and terms.
 - [ ] Decide plans/pricing and billing only after measuring actual usage and support needs.
-- [ ] Add realtime updates if the pilot shows users need immediate shared-board updates; enabling Neon Realtime alone does not implement subscriptions or permissions.
+- [ ] Add realtime updates if the pilot shows users need immediate shared-board updates; retain server authorization for any subscriptions.
 - [ ] Consider notifications, reminders, recurring tasks, comments, attachments, subtasks, and integrations based on pilot feedback.
 
 **Exit check:** a new customer can onboard, invite their team, use the app, obtain support, and leave/export data without seeing company-internal information.

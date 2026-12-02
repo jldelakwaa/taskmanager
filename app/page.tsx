@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import type { Metadata } from "next";
 import {
@@ -423,12 +423,7 @@ export default function Home() {
             href="/"
             aria-label="Coliconstruct home"
           >
-            <Image
-              src="/brand/coliconstruct-logo.png"
-              alt="Coliconstruct Engineering Services"
-              width={2135}
-              height={736}
-            />
+            <BrandLogo />
           </Link>
           <p>A Coliconstruct workspace. Thoughtfully in progress.</p>
         </div>

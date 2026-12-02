@@ -4,6 +4,8 @@ Next.js application with a Coliconstruct task workspace, Better Auth, email/pass
 
 See [ROADMAP.md](ROADMAP.md) for the reviewed implementation status, next build phases, proposed data model, and application flow.
 
+See [docs/READINESS.md](docs/READINESS.md) for the 2026-12-02 database health results, deployment configuration finding, deadline/archive controls, and intentionally pending email delivery. `pnpm db:check` checks the configured database without changing records.
+
 The connected workspace is documented in [docs/WORKSPACE-BACKEND.md](docs/WORKSPACE-BACKEND.md): versioned migrations, database memberships, projects/tasks, authorization, version conflicts, and activity/audit history. Authenticated screens now load/save through these APIs; only the public preview and unconfigured local development mode use sample data. `pnpm test:workspace` runs isolated PostgreSQL and client tests without requiring account setup.
 
 ## Public home page and workspace preview
@@ -138,7 +140,7 @@ Reference: https://better-auth.com/docs/authentication/google
 - Passwords require 12-128 characters; Better Auth hashes them.
 - Sessions expire after seven days and refresh after one day of activity.
 - Rate limits persist in PostgreSQL, including five email login attempts per minute.
-- Signup is public but never grants company membership. Database roles control real admin access. Invitations, email verification, and password reset emails are not implemented yet.
+- Signup is public but never grants company membership. Database roles control real admin access. Invitation delivery remains pending. Recovery and verification pages/transport are implemented; email delivery stays disabled until `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are configured with a verified sender. Existing accounts do not require verification to retain access.
 - Automatic account linking is disabled until email verification is implemented. Use the original login method for an existing email address; choosing another method does not automatically merge accounts.
 - Call `requireSession()` inside future protected pages, server actions, and data access functions. Future API endpoints must validate sessions and enforce task/user permissions separately. Hiding UI is not authorization.
 - Session data is not placed in a shared application cache.
@@ -151,7 +153,8 @@ pnpm exec tsc --noEmit
 pnpm build
 pnpm test:workspace
 pnpm test:database
+pnpm test:auth
 pnpm test:workspace-ui
 ```
 
-`test:workspace-ui` requires a fresh build and installed Microsoft Edge. It starts an ephemeral PGlite PostgreSQL socket and an isolated Next.js server with test-only credentials, then exercises real login, membership, task/project/settings saves, conflict handling, and two-browser permissions. It does not load production credentials or create production accounts. Google sign-in still requires separate real OAuth/browser-consent verification. Before company rollout, also verify hosted signup/recovery and independent PostgreSQL connection behavior.
+`test:workspace-ui` requires a fresh build and installed Microsoft Edge, or `PLAYWRIGHT_CHANNEL=chromium` with Playwright Chromium installed. It starts an ephemeral PGlite PostgreSQL socket and an isolated Next.js server with test-only credentials, then exercises real login, membership, task/project/settings saves, conflicts, deadline filters, archive/restore, password reset, and two-browser permissions. It does not load production credentials or create production accounts. Google sign-in still requires separate real OAuth/browser-consent verification. Before company rollout, also verify hosted signup/recovery and independent PostgreSQL connection behavior.

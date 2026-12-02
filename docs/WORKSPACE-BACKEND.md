@@ -132,9 +132,9 @@ For full-stack verification, run `pnpm build` then `pnpm test:workspace-ui`. It 
 
 Remaining work:
 
-1. Add invitation delivery/acceptance, account verification/recovery, and project-specific Manager scope if needed.
+1. Configure actual account verification/recovery email delivery when a sender domain is available; UI and transport are implemented. Add invitation delivery/acceptance and project-specific Manager scope if needed.
 2. Add optional narrative work updates, report export/printing, and further search/filter persistence.
-3. Add task archive/restore controls to the screens (the API already supports them) and day/week calendar views. The task-history panel is implemented.
-4. Apply reviewed migrations and initialize membership in the chosen hosted environment, then run hosted authenticated smoke checks with independent connections, expired sessions, and two devices. None of these production changes run automatically from tests/builds.
+3. Add day/week calendar views if needed. Confirmed task archive/restore, deadline summaries/filters, and task history are implemented.
+4. The configured Supabase database now has both migrations and an active administrator. Configure the intended Vercel deployment, then run hosted authenticated smoke checks with independent connections, expired sessions, and two devices. None of these production changes run automatically from tests/builds. See [READINESS.md](READINESS.md).
 
 The runtime build flagged vulnerabilities in Next.js 16.4.0. Next.js and its ESLint configuration were patched to 16.4.1, the advisory's patched release: [Next.js advisory](https://github.com/advisories/GHSA-2464-fhr4-w9xw). Recheck dependency audit as part of release validation.

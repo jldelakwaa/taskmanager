@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { ArrowUpRight, Moon, Sun } from "lucide-react";
@@ -33,13 +33,7 @@ export function MarketingHeader() {
           href="/"
           aria-label="Coliconstruct home"
         >
-          <Image
-            src="/brand/coliconstruct-logo.png"
-            alt="Coliconstruct Engineering Services"
-            width={2135}
-            height={736}
-            priority
-          />
+          <BrandLogo priority original />
         </Link>
         <span className="marketing-brand-divider" />
         <span className="marketing-product-name">Task Manager</span>

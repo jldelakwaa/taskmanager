@@ -14,6 +14,7 @@ type Data = {
   refresh: () => Promise<void>;
   saveDirectory: (value: Directory) => Promise<boolean>;
   saveTasks: (tasks: Task[]) => Promise<boolean>;
+  setTaskArchived: (id: string, version: number, archived: boolean) => Promise<boolean>;
 };
 const Context = createContext<Data | null>(null);
 function subscribe(callback: () => void) {
@@ -43,7 +44,7 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
     try { storeTasks(value, taskKey); setError(""); return true; }
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
-  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, saveDirectory, saveTasks }}>{children}</Context>;
+  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, saveDirectory, saveTasks, setTaskArchived: async () => false }}>{children}</Context>;
 }
 function RemoteData({ children, initialSnapshot }: { children: ReactNode; initialSnapshot?: WorkspaceSnapshot }) {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(initialSnapshot ?? null);
@@ -140,7 +141,8 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
         weekStartsOn: next.settings.weekStartsOn, version: next.settings.version });
     });
   }
-  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory }}>{children}</Context>;
+  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory,
+    setTaskArchived: (id, version, archived) => mutate(() => workspaceRequest(`/tasks/${encodeURIComponent(id)}`, "PATCH", { version, archived })) }}>{children}</Context>;
 }
 export function useWorkspaceData() {
   const value = useContext(Context);

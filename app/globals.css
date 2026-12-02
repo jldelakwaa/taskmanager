@@ -85,7 +85,7 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--border);
   margin: 0 2px 23px;
 }
-.brand-logo img {
+.brand-logo .company-logo {
   width: 195px;
   height: auto;
 }
@@ -1533,7 +1533,7 @@ textarea:focus-visible {
     padding-left: 12px;
     padding-right: 12px;
   }
-  .brand-logo img {
+  .brand-logo .company-logo {
     width: 177px;
   }
   .workspace-content {
@@ -1873,3 +1873,13 @@ textarea:focus-visible {
     animation: none !important;
   }
 }
+.company-logo { position: relative; display: block; width: 100%; line-height: 0; }
+.company-logo img { display: block; width: 100%; height: auto; }
+.company-logo-wordmark {
+  position: absolute; inset: 0; pointer-events: none; display: none;
+  background: #e1edf8;
+  mask: url("/brand/coliconstruct-logo.png") center / 100% 100% no-repeat;
+  /* Follow the original wordmark: navy CONSTRUCT and the small tagline only. */
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 51% 100%, 51% 60%, 58% 60%);
+}
+:is(html[data-theme="dark"], [data-theme="dark"]) .company-logo:not(.company-logo-original) .company-logo-wordmark { display: block; }
