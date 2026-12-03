@@ -13,6 +13,8 @@ export async function workspaceRequest<T>(path = "", method = "GET", body?: unkn
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = await response.json();
+  if (response.status === 403 && result.code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined")
+    window.location.replace("/set-password");
   if (!response.ok) throw new WorkspaceRequestError(response.status, result.message || "Unable to complete this request.");
   return result as T;
 }

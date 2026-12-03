@@ -29,6 +29,8 @@ export async function companyRequest<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = await response.json();
+  if (response.status === 403 && result.code === "PASSWORD_CHANGE_REQUIRED")
+    window.location.replace("/set-password");
   if (!response.ok)
     throw new CompanyRequestError(
       response.status,

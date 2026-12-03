@@ -139,7 +139,7 @@ export function JoinCompany({
                   defaultValue={code}
                   minLength={3}
                   maxLength={63}
-                  pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
+                  pattern="[a-z0-9](?:[a-z0-9]|-){1,61}[a-z0-9]"
                   autoCapitalize="none"
                 />
               </label>

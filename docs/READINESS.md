@@ -1,6 +1,6 @@
 # Readiness review — 2026-12-02
 
-Latest update: the multi-company foundation and configured-database migration are complete. See [MULTI-COMPANY.md](MULTI-COMPANY.md) for current company/platform behavior and verification. The earlier 12-table/database baseline below is retained as pre-migration evidence; current health checks cover 16 tables. The production deployment and intentionally pending email delivery remain separate rollout items.
+Latest update: the multi-company foundation and configured-database migration are complete. Migration 006 adds initial password setup for newly provisioned administrators; existing accounts are unchanged. See [MULTI-COMPANY.md](MULTI-COMPANY.md) for current company/platform behavior and verification. The earlier 12-table/database baseline below is retained as pre-migration evidence; current health checks cover 17 tables. The production deployment and intentionally pending email delivery remain separate rollout items.
 
 ## Current state
 

@@ -1,14 +1,22 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { namedField, reportFieldError } from "@/lib/form-validation";
+import "@/app/password-settings.css";
 
-export function PasswordSettings() {
+export function PasswordSettings({ required = false }: { required?: boolean }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [fieldError, setFieldError] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [done, setDone] = useState(false);
   const [visible, setVisible] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!busy && fieldError && formRef.current)
+      reportFieldError(namedField(formRef.current, "newPassword"), fieldError);
+  }, [busy, fieldError]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -16,6 +24,7 @@ export function PasswordSettings() {
       form = new FormData(element);
     setBusy(true);
     setError("");
+    setFieldError("");
     setDone(false);
     try {
       const result = await authClient.changePassword({
@@ -24,11 +33,19 @@ export function PasswordSettings() {
         revokeOtherSessions: true,
       });
       if (result.error) {
+        if (result.error.code === "TEMPORARY_PASSWORD_REUSED") {
+          setFieldError(result.error.message || "Choose a different password.");
+          return;
+        }
         setError(
           result.error.status === 429
             ? "Too many attempts. Wait a moment before trying again."
             : "Unable to change your password. Check your current password and try again.",
         );
+        return;
+      }
+      if (required) {
+        window.location.replace("/enter");
         return;
       }
       element.reset();
@@ -41,14 +58,14 @@ export function PasswordSettings() {
     }
   }
   return (
-    <section className="workspace-panel password-settings" id="password">
-      <header>
+    <section className={required ? "password-settings setup-password-settings" : "workspace-panel password-settings"} id="password">
+      {!required && <header>
         <span className="workspace-panel-symbol">
           <KeyRound size={21} />
         </span>
         <h2>Password</h2>
-      </header>
-      <form className="account-password-form" onSubmit={submit}>
+      </header>}
+      <form ref={formRef} className="account-password-form" onSubmit={submit} onInput={() => setFieldError("")}>
         <fieldset disabled={busy}>
           {(
             [
@@ -104,7 +121,7 @@ export function PasswordSettings() {
             the change.
           </p>
           {error && (
-            <p role="alert" className="workspace-notice">
+            <p role="alert" className={required ? "auth-error" : "workspace-notice"}>
               {error}
             </p>
           )}
@@ -113,8 +130,8 @@ export function PasswordSettings() {
               Password updated.
             </p>
           )}
-          <button className="primary-button" type="submit">
-            {busy ? "Updating…" : "Update password"}
+          <button className={required ? "auth-submit" : "primary-button"} type="submit">
+            {busy ? "Updating…" : required ? "Save and continue" : "Update password"}
           </button>
         </fieldset>
       </form>

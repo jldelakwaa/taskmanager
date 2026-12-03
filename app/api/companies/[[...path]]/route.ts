@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { authConfigured, getAuth } from "@/lib/auth";
 import { pool } from "@/lib/auth-options.mjs";
+import { passwordSetupRequired } from "@/lib/password-setup.mjs";
 import { WorkspaceError } from "@/lib/workspace-store.mjs";
 import { COMPANY_COOKIE, selectedCompany } from "@/lib/company-selection";
 import {
@@ -70,6 +71,8 @@ async function handle(
       headers: request.headers,
     });
     if (!session) return json({ message: "Sign in to continue." }, 401);
+    if (await passwordSetupRequired(pool, session.user.id))
+      return json({ code: "PASSWORD_CHANGE_REQUIRED", message: "Change your temporary password to continue." }, 403);
     const parts = (await context.params).path || [];
     const [action, id, detail] = parts;
     if (parts.length > 3) return json({ message: "Page not found." }, 404);

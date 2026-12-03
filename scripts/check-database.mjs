@@ -24,7 +24,7 @@ try {
     check("Read-only audit", connections.every(row => row.read_only === "on"));
     check("Verified TLS", clients.every(client => client.connection.stream.encrypted && client.connection.stream.authorized));
     const db = clients[0];
-    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration", "tm_join_request", "tm_invitation", "tm_platform_admin", "tm_platform_audit"];
+    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration", "tm_join_request", "tm_invitation", "tm_platform_admin", "tm_platform_audit", "tm_password_setup"];
     const tables = (await db.query(`SELECT c.relname, c.relrowsecurity, pg_get_userbyid(c.relowner) AS owner
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [expected])).rows;

@@ -7,6 +7,8 @@ import { Pool } from "pg";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { authEmailConfigured, sendAuthEmail } from "../lib/auth-email.mjs";
+import { passwordSetupHooks, passwordSetupRequired } from "../lib/password-setup.mjs";
+import { migrateWorkspace } from "./migrate-workspace.mjs";
 
 test("email transport is optional, validates origin, and hides provider failures", async () => {
   assert.equal(authEmailConfigured({}), false);
@@ -34,12 +36,13 @@ test("real auth recovery, verification, session revocation, and bigint rate limi
     const { authOptions, pool: unusedPool } = await import("../lib/auth-options.mjs");
     await unusedPool.end();
     const sent = [];
-    const options = { ...authOptions, database: pool, baseURL: "http://localhost:39876", secret: randomBytes(32).toString("hex"),
+    const options = { ...authOptions, database: pool, hooks: passwordSetupHooks(pool), baseURL: "http://localhost:39876", secret: randomBytes(32).toString("hex"),
       logger: { disabled: true },
       emailAndPassword: { ...authOptions.emailAndPassword, sendResetPassword: async value => { sent.push(value); } },
       emailVerification: { ...authOptions.emailVerification, sendOnSignUp: false, sendVerificationEmail: async value => { sent.push(value); } },
     };
     await (await getMigrations(options)).runMigrations();
+    await migrateWorkspace(pool, true);
     const auth = betterAuth(options);
     const originalPassword = randomBytes(24).toString("hex");
     const user = (await auth.api.signUpEmail({ body: { name: "Recovery Member", email: "recovery@example.test", password: originalPassword } })).user;
@@ -86,6 +89,44 @@ test("real auth recovery, verification, session revocation, and bigint rate limi
         }));
         assert.equal(response.status, i < 3 ? 200 : 429);
       }
+    });
+    await t.test("temporary admin setup survives failures/reset and only a different authenticated password clears it", async () => {
+      const temporary = randomBytes(24).toString("hex"), replacement = randomBytes(24).toString("hex"), resetPassword = randomBytes(24).toString("hex");
+      const admin = (await auth.api.signUpEmail({ body: { name: "New Admin", email: "temporary-admin@example.test", password: temporary } })).user;
+      const hash = (await pool.query('SELECT password FROM "account" WHERE "userId"=$1 AND "providerId"=\'credential\'', [admin.id])).rows[0].password;
+      await pool.query("INSERT INTO tm_password_setup(user_id,initial_password_hash) VALUES ($1,$2)", [admin.id,hash]);
+      const login = async password => {
+        const response = await auth.api.signInEmail({ body: { email: admin.email, password }, asResponse: true });
+        assert.equal(response.status,200);
+        return new Headers({ cookie: response.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ") });
+      };
+      let headers = await login(temporary);
+      const change = async (currentPassword,newPassword) => {
+        try { return await auth.api.changePassword({ headers, body: { currentPassword,newPassword,revokeOtherSessions:false }, asResponse:true }); }
+        catch(error) { if(error.statusCode) return Response.json(error.body,{status:error.statusCode});throw error; }
+      };
+      assert.equal(await passwordSetupRequired(pool,admin.id),true);
+      const reused = await change(temporary,temporary);
+      assert.equal(reused.status,400);assert.equal((await reused.json()).code,"TEMPORARY_PASSWORD_REUSED");
+      assert.equal((await change("incorrect-current",replacement)).status,400);
+      assert.equal((await change(temporary,"short")).status,400);
+      assert.equal(await passwordSetupRequired(pool,admin.id),true);
+      assert.equal((await pool.query('SELECT password FROM "account" WHERE "userId"=$1',[admin.id])).rows[0].password,hash);
+      await requestReset(admin.email);
+      await auth.api.resetPassword({ body: { token:sent.at(-1).token,newPassword:resetPassword } });
+      assert.equal(await passwordSetupRequired(pool,admin.id),true,"resetting credentials cannot skip initial setup");
+      headers=await login(resetPassword);
+      const anotherSession=await login(resetPassword);
+      assert.equal((await change(resetPassword,temporary)).status,400,"original temporary password stays rejected after a reset");
+      const changed=await change(resetPassword,replacement);
+      assert.equal(changed.status,200);assert.ok(changed.headers.getSetCookie().length>0);
+      assert.equal(await passwordSetupRequired(pool,admin.id),false);
+      assert.equal(await auth.api.getSession({headers}),null);
+      assert.equal(await auth.api.getSession({headers:anotherSession}),null);
+      assert.equal((await pool.query('SELECT count(*)::int AS count FROM "session" WHERE "userId"=$1',[admin.id])).rows[0].count,1);
+      headers=await login(replacement);
+      assert.equal((await change(replacement,randomBytes(24).toString("hex"))).status,200,"ordinary password changes still work after setup");
+      assert.equal(await passwordSetupRequired(pool,user.id),false,"existing users are not enrolled");
     });
   } finally { if (pool) await pool.end(); await socket.stop(); await db.close(); }
 });

@@ -1,5 +1,6 @@
 import { authConfigured, getAuth } from "@/lib/auth";
 import { pool } from "@/lib/auth-options.mjs";
+import { passwordSetupRequired } from "@/lib/password-setup.mjs";
 import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, WorkspaceError } from "@/lib/workspace-store.mjs";
 import { getSessionCookie } from "better-auth/cookies";
 import { readActivity } from "@/lib/workspace-reports.mjs";
@@ -36,6 +37,8 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     if (!getSessionCookie(request.headers)) return json({ message: "Sign in to continue." }, 401);
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return json({ message: "Sign in to continue." }, 401);
+    if (await passwordSetupRequired(pool, session.user.id))
+      return json({ code: "PASSWORD_CHANGE_REQUIRED", message: "Change your temporary password to continue." }, 403);
     const expectedCompany=request.headers.get("x-company-id");
     if(request.method!=="GET"&&!expectedCompany) return json({message:"Refresh the company page before saving."},409);
     const workspaceId = await selectedCompany(session.user.id,expectedCompany);

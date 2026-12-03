@@ -115,7 +115,7 @@ try {
     await page.locator('input[name="email"]').fill(users[name].email);
     await page.locator('input[name="password"]').fill(suppliedPassword);
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL(url => ["/companies", "/admin", "/tasks", "/platform"].includes(url.pathname));
+    await page.waitForURL(url => ["/companies", "/admin", "/tasks", "/platform", "/set-password"].includes(url.pathname));
   }
   async function changeTheme(page, value) {
     const settings=await page.context().newPage();
@@ -212,6 +212,18 @@ try {
   const signupContext=await browser.newContext({viewport:{width:390,height:844}});
   const signup=await signupContext.newPage();
   signup.on("pageerror",error=>runtimeErrors.push(error.message));
+  async function invalidCodePopup(page, field, button, container) {
+    const height=await container.evaluate(el=>el.getBoundingClientRect().height);
+    for(const value of ["bad code","-invalid","invalid-","bad_code"]){
+      await field.fill(value);await button.click();
+      assert.equal(await field.evaluate(el=>el===document.activeElement&&el.validity.patternMismatch),true);
+      assert.equal(await container.evaluate(el=>el.getBoundingClientRect().height),height);
+    }
+    await field.fill("valid-internal-hyphen");
+    assert.equal(await field.evaluate(el=>el.checkValidity()),true);
+  }
+  await signup.goto(`${origin}/sign-up`);
+  await invalidCodePopup(signup,signup.locator('input[name="companyCode"]'),signup.getByRole("button",{name:"Create account",exact:true}),signup.locator(".auth-card"));
   async function registerAtCompany(code, email, suppliedPassword=password) {
     await signup.goto(`${origin}/sign-up`);
     await signup.locator('input[name="companyCode"]:visible').fill(code);
@@ -267,6 +279,7 @@ try {
   await worker
     .getByRole("button", { name: "Join company", exact: true })
     .click();
+  await invalidCodePopup(worker,worker.locator('input[name="slug"]').last(),worker.getByRole("button",{name:"Request access",exact:true}),worker.getByRole("dialog"));
   await worker.locator('input[name="slug"]').last().fill("alpha-company");
   await worker
     .getByRole("button", { name: "Request access", exact: true })
@@ -646,18 +659,58 @@ try {
   assert.equal((await bob.request.patch(`${origin}/api/companies/platform/${provisioned.id}/code`,{headers:{Origin:origin},data:{slug:"forged-company-code",version:savedCode.version}})).status(),403);
   await worker.goto(`${origin}/join-company?company=${oldProvisionedCode}`);
   await worker.getByRole("alert").filter({hasText:"Company not found"}).waitFor();
+  await worker.getByText("Use another company code",{exact:true}).click();
+  await invalidCodePopup(worker,worker.locator('input[name="company"]'),worker.getByRole("button",{name:"Continue",exact:true}),worker.locator(".auth-card"));
+  console.log("Native company-code popups reject spaces, underscores and edge hyphens across signup, chooser and join correction without layout shifts: passed");
   provisioned.slug=newProvisionedCode;
   users.Provisioned={email:"company-admin@example.test"};
   const adminContext=await browser.newContext({extraHTTPHeaders:{"x-forwarded-for":"198.51.100.21"}});
   const companyAdmin=await adminContext.newPage();
   companyAdmin.on("pageerror",error=>runtimeErrors.push(error.message));
-  await login(companyAdmin,"Provisioned",process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);await ready(companyAdmin);
+  await login(companyAdmin,"Provisioned",process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.getByRole("heading",{name:"Choose a new password",exact:true}).waitFor();
+  const provisionedUser=(await pool.query('SELECT id FROM "user" WHERE email=$1',[users.Provisioned.email])).rows[0];
+  assert.equal((await pool.query("SELECT 1 FROM tm_password_setup WHERE user_id=$1",[provisionedUser.id])).rowCount,1);
+  for(const path of ["/api/companies","/api/companies/platform","/api/workspace/snapshot","/api/workspace/report"]){
+    const blocked=await companyAdmin.request.get(origin+path);
+    assert.equal(blocked.status(),403);assert.equal((await blocked.json()).code,"PASSWORD_CHANGE_REQUIRED");
+  }
+  assert.equal((await companyAdmin.request.post(`${origin}/api/workspace/projects`,{headers:{Origin:origin,"X-Company-ID":provisioned.id},data:{name:"Must not save"}})).status(),403);
+  for(const path of ["/admin","/tasks","/companies","/account","/platform"]){
+    await companyAdmin.goto(origin+path);await companyAdmin.waitForURL("**/set-password");
+    await companyAdmin.getByRole("heading",{name:"Choose a new password",exact:true}).waitFor();
+  }
+  assert.equal(await companyAdmin.locator(".workspace-sidebar,.management-sidebar").count(),0);
+  for(const theme of ["light","dark"]){
+    await companyAdmin.evaluate(value=>{localStorage.setItem("coliconstruct-theme",value);window.dispatchEvent(new Event("coliconstruct-theme-change"));},theme);
+    for(const width of [1280,390]){
+      await companyAdmin.setViewportSize({width,height:900});
+      assert.ok(await companyAdmin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await companyAdmin.screenshot({path:`.artifacts/password-setup-${theme}-${width}.png`,fullPage:true});
+    }
+  }
+  const initialPassword=randomBytes(24).toString("hex");
+  for(const name of ["currentPassword","newPassword","confirmPassword"])
+    await companyAdmin.locator(`input[name="${name}"]`).fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.getByRole("button",{name:"Save and continue",exact:true}).click();
+  await companyAdmin.waitForFunction(()=>{const el=document.querySelector('input[name="newPassword"]');return document.activeElement===el&&el.validity.customError;});
+  assert.equal(await companyAdmin.locator(".password-settings").getByRole("alert").count(),0);
+  await companyAdmin.locator('input[name="newPassword"]').fill(initialPassword);
+  await companyAdmin.locator('input[name="confirmPassword"]').fill(initialPassword);
+  await companyAdmin.locator('input[name="currentPassword"]').fill("wrong-current-password");
+  await companyAdmin.getByRole("button",{name:"Save and continue",exact:true}).click();
+  await companyAdmin.getByRole("alert").filter({hasText:"Check your current password"}).waitFor();
+  assert.equal((await pool.query("SELECT 1 FROM tm_password_setup WHERE user_id=$1",[provisionedUser.id])).rowCount,1);
+  await companyAdmin.locator('input[name="currentPassword"]').fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.getByRole("button",{name:"Save and continue",exact:true}).click();
+  await companyAdmin.waitForURL("**/admin");await ready(companyAdmin);
+  assert.equal((await pool.query("SELECT 1 FROM tm_password_setup WHERE user_id=$1",[provisionedUser.id])).rowCount,0);
   assert.equal(await companyAdmin.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
   assert.equal((await companyAdmin.request.get(`${origin}/api/companies/platform`)).status(),403);
   await companyAdmin.goto(`${origin}/account`);
   await companyAdmin.getByRole("heading",{name:"Password",exact:true}).waitFor();
   const changedPassword=randomBytes(24).toString("hex");
-  await companyAdmin.locator('input[name="currentPassword"]').fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.locator('input[name="currentPassword"]').fill(initialPassword);
   await companyAdmin.locator('input[name="newPassword"]').fill(changedPassword);
   await companyAdmin.locator('input[name="confirmPassword"]').fill(changedPassword);
   await companyAdmin.getByRole("button",{name:"Update password",exact:true}).click();

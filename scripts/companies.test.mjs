@@ -88,8 +88,8 @@ test("company migration preserves the existing company, business records and rol
       INSERT INTO tm_task(id,workspace_id,project_id,title,created_by) VALUES ('22222222-2222-4222-8222-222222222222','coliconstruct','11111111-1111-4111-8111-111111111111','Existing task','alice');`);
     const prior = (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t"))
       .rows;
-    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql"]);
-    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
     assert.deepEqual(
       (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t")).rows,
       prior,
@@ -560,6 +560,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
             "tm_join_request",
             "tm_platform_admin",
             "tm_platform_audit",
+            "tm_password_setup",
           ]) {
             assert.deepEqual(
               (await db.query(`SELECT * FROM ${table}`)).rows,
@@ -590,9 +591,9 @@ test("role constraint upgrade refuses ambiguous legacy managers without changing
     await db.exec("INSERT INTO tm_workspace(id,name,slug) VALUES ('legacy','Legacy','legacy'); INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('legacy','bob','Manager')");
     await assert.rejects(migrateWorkspace(pool,true),/Convert legacy Manager/);
     assert.equal((await db.query("SELECT role FROM tm_membership WHERE user_id='bob'")).rows[0].role,"Manager");
-    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
     await db.query("UPDATE tm_membership SET role='Member' WHERE user_id='bob'");
-    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
     await assert.rejects(db.query("UPDATE tm_membership SET role='Manager' WHERE user_id='bob'"),error=>error.code==="23514");
   } finally { await db.close(); }
 });
@@ -640,6 +641,8 @@ test("platform provisioning creates hashed admin credentials atomically and neve
     assert.equal(company.slug,"new-customer");assert.equal(company.adminAccountCreated,true);
     const owner=(await db.query('SELECT u.id,u."emailVerified",a.password FROM "user" u JOIN "account" a ON a."userId"=u.id WHERE u.email=$1',["new.admin@example.test"])).rows[0];
     assert.equal(owner.emailVerified,false);
+    assert.equal((await db.query("SELECT initial_password_hash FROM tm_password_setup WHERE user_id=$1",[owner.id])).rows[0].initial_password_hash,owner.password);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,1);
     assert.equal(await verifyPassword({hash:owner.password,password}),true);
     assert.equal((await listCompanies(pool,owner.id)).items[0].role,"Admin");
     assert.deepEqual((await listCompanies(pool,"platform")).items,[]);
@@ -648,6 +651,9 @@ test("platform provisioning creates hashed admin credentials atomically and neve
     assert.equal(second.adminAccountCreated,false);assert.notEqual(second.slug,company.slug);
     assert.equal((await db.query('SELECT password FROM "account" WHERE "userId"=$1',[owner.id])).rows[0].password,owner.password);
     assert.equal((await listCompanies(pool,owner.id)).items.length,2);
+    await db.query("DELETE FROM tm_password_setup WHERE user_id=$1",[owner.id]);
+    await createCompany(pool,"platform",{name:"Already Rotated",email:"new.admin@example.test"});
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,0);
     await assert.rejects(createCompany(pool,"platform",{name:"Unsafe Assignment",email:"unverified@example.test"}),rejected(403));
     await assert.rejects(createCompany(pool,"platform",{name:"No Configuration",email:"no-config@example.test"},{defaultPassword:"short"}),rejected(503));
     assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["no-config@example.test"])).rows.length,0);
@@ -655,6 +661,7 @@ test("platform provisioning creates hashed admin credentials atomically and neve
     await assert.rejects(createCompany(pool,"platform",{name:"Rollback Customer",email:"rollback@example.test"},{defaultPassword:password}),/test audit failure/);
     assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["rollback@example.test"])).rows.length,0);
     assert.equal((await db.query("SELECT id FROM tm_workspace WHERE slug='rollback-customer'")).rows.length,0);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,0);
   } finally {await db.close();}
 });
 
