@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 6);
+      assert.equal((await migrateWorkspace(pool)).length, 7);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 6);
+      assert.equal((await migrateWorkspace(pool, true)).length, 7);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -256,7 +256,8 @@ test("workspace database integration", async t => {
     await t.test("last admin cannot be removed, including overlapping demotions", async () => {
       await assert.rejects(save("admin", "members", "admin", { version: 1, active: false }), rejected(409));
       await query("INSERT INTO tm_join_request(workspace_id,user_id) VALUES ('company','admin2')");
-      await save("admin", "members", "admin2", { role: "Admin" });
+      await assert.rejects(save("admin", "members", "admin2", {role:"Admin"}), rejected(409));
+      await save("admin", "members", "admin2", { role: "Member" });
       const results = await Promise.allSettled([
         save("admin", "members", "admin2", { version: 1, active: false }),
         save("admin2", "members", "admin", { version: 1, active: false }),

@@ -375,7 +375,6 @@ try {
   await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
   assert.equal(await bob.locator('input[name="email"]').evaluate(el=>el===document.activeElement && el.validity.typeMismatch),true);
   await bob.locator('input[name="email"]').fill(users.Worker.email);
-  await bob.locator('select[name="role"]').selectOption("Admin");
   await bob
     .getByRole("button", { name: "Create invitation", exact: true })
     .click();
@@ -390,7 +389,7 @@ try {
   await invitePage
     .getByRole("button", { name: "Accept invitation", exact: true })
     .click();
-  await invitePage.waitForURL("**/admin");
+  await invitePage.waitForURL("**/tasks");
   await invitePage.goto(`${origin}/tasks`);
   await ready(invitePage);
   assert.equal(
@@ -401,7 +400,7 @@ try {
     await invitePage
       .getByRole("button", { name: "New task", exact: true })
       .count(),
-    1,
+    0,
   );
   assert.ok(
     !(await invitePage.locator("body").innerText()).includes(
@@ -465,44 +464,37 @@ try {
     "Company branding, invitation acceptance, per-company roles and stale-tab write protection: passed",
   );
 
-  await pool.query("INSERT INTO tm_platform_admin(user_id) VALUES ($1)", [
-    users.Alice.id,
-  ]);
   assert.equal(
     (await bob.request.get(`${origin}/api/companies/platform`)).status(),
     403,
   );
-  await alice.goto(`${origin}/platform`);
-  assert.deepEqual(await alice.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies"]);
-  await alice.getByRole("link", {name:"Beta Company",exact:true}).click();
-  await alice.waitForURL("**/platform/companies/" + betaId);
-  await alice.getByRole("heading",{name:"Company administrators",exact:true}).waitFor();
-  assert.equal(await alice.getByRole("button",{name:"Open company administration",exact:true}).count(),0);
+  await platform.goto(`${origin}/platform`);
+  assert.deepEqual(await platform.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies"]);
+  await platform.getByRole("link", {name:"Beta Company",exact:true}).click();
+  await platform.waitForURL("**/platform/companies/" + betaId);
+  await platform.getByRole("heading",{name:"Company administrators",exact:true}).waitFor();
+  assert.equal(await platform.getByRole("button",{name:"Open company administration",exact:true}).count(),0);
   await bob.goto(`${origin}/platform/companies/${betaId}`);
   await bob.getByRole("heading",{name:"Platform access required",exact:true}).waitFor();
-  await alice.goto(`${origin}/companies`); await alice.waitForURL("**/platform");
-  await alice.getByRole("link", {name:"Alpha Company",exact:true}).click();
-  await alice.getByRole("button",{name:"Open company administration",exact:true}).click();
-  await alice.waitForURL("**/admin"); await ready(alice);
-  assert.deepEqual(await alice.locator(".sidebar-nav button").allTextContents(),["Overview","Projects","Tasks","Team","Reports","Settings"]);
-  await alice.goto(`${origin}/platform`);
-  const betaCard = alice
+  await platform.goto(`${origin}/companies`); await platform.waitForURL("**/platform");
+  await platform.goto(`${origin}/platform`);
+  const betaCard = platform
     .locator(".platform-table tbody tr")
     .filter({ hasText: "Beta Company" });
-  await alice
+  await platform
     .getByRole("searchbox", { name: "Search companies", exact: true })
     .fill("Beta");
-  await alice.getByRole("button", { name: "Search", exact: true }).click();
-  await alice.waitForFunction(
+  await platform.getByRole("button", { name: "Search", exact: true }).click();
+  await platform.waitForFunction(
     () => document.querySelectorAll(".platform-table tbody tr").length === 1,
   );
-  await alice
+  await platform
     .getByRole("combobox", { name: "Company status", exact: true })
     .selectOption("paused");
-  await alice
+  await platform
     .getByRole("heading", { name: "No matching companies", exact: true })
     .waitFor();
-  await alice
+  await platform
     .getByRole("combobox", { name: "Company status", exact: true })
     .selectOption("all");
   await betaCard.locator("summary").waitFor();
@@ -510,7 +502,7 @@ try {
   await betaCard
     .getByRole("button", { name: "Pause company", exact: true })
     .click();
-  await alice
+  await platform
     .getByRole("dialog", { name: "Pause company", exact: true })
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
@@ -526,59 +518,59 @@ try {
   await betaCard
     .getByRole("button", { name: "Pause company", exact: true })
     .click();
-  await alice
+  await platform
     .getByRole("dialog", { name: "Pause company", exact: true })
     .getByRole("button", { name: "Confirm pause", exact: true })
     .click();
   await betaCard.getByText("Paused", { exact: true }).waitFor();
-  await alice.screenshot({
+  await platform.screenshot({
     path: ".artifacts/platform-desktop-light.png",
     fullPage: true,
   });
-  await changeTheme(alice,"dark");
-  await alice.screenshot({
+  await changeTheme(platform,"dark");
+  await platform.screenshot({
     path: ".artifacts/platform-desktop-dark.png",
     fullPage: true,
   });
-  await alice.setViewportSize({ width: 390, height: 844 });
+  await platform.setViewportSize({ width: 390, height: 844 });
   assert.ok(
-    await alice.evaluate(
+    await platform.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await alice.screenshot({
+  await platform.screenshot({
     path: ".artifacts/platform-mobile-dark.png",
     fullPage: true,
   });
-  await alice
+  await platform
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
   assert.equal(
-    await alice
+    await platform
       .getByRole("navigation", { name: "Management pages", exact: true })
       .isVisible(),
     true,
   );
-  await alice.keyboard.press("Escape");
+  await platform.keyboard.press("Escape");
   assert.equal(
-    await alice
+    await platform
       .getByRole("navigation", { name: "Management pages", exact: true })
       .isVisible(),
     false,
   );
-  await changeTheme(alice,"light");
-  await alice.screenshot({
+  await changeTheme(platform,"light");
+  await platform.screenshot({
     path: ".artifacts/platform-mobile-light.png",
     fullPage: true,
   });
-  await alice.setViewportSize({ width: 1280, height: 900 });
+  await platform.setViewportSize({ width: 1280, height: 900 });
   assert.equal(
     (await bob.request.get(`${origin}/api/workspace/snapshot`)).status(),
     403,
   );
   assert.equal(
     (
-      await alice.request.post(`${origin}/api/companies/select`, {
+      await platform.request.post(`${origin}/api/companies/select`, {
         headers: { Origin: origin },
         data: { id: betaId },
       })
@@ -589,7 +581,7 @@ try {
   await betaCard
     .getByRole("button", { name: "Reactivate company", exact: true })
     .click();
-  await alice
+  await platform
     .getByRole("dialog", { name: "Reactivate company", exact: true })
     .getByRole("button", { name: "Confirm reactivation", exact: true })
     .click();
@@ -758,6 +750,17 @@ try {
   assert.equal(await worker.getByRole("button",{name:"New task",exact:true}).count(),0);
   assert.equal((await worker.request.post(`${origin}/api/companies/platform`,{headers:{Origin:origin},data:{name:"Forbidden",email:users.Worker.email}})).status(),403);
   assert.deepEqual(runtimeErrors,[]);
+  await companyAdmin.goto(`${origin}/admin/settings`);await ready(companyAdmin);
+  await companyAdmin.getByRole("combobox",{name:"New company owner",exact:true}).selectOption(users.Worker.id);
+  await companyAdmin.getByRole("button",{name:"Transfer ownership",exact:true}).click();
+  await companyAdmin.getByRole("button",{name:"Confirm ownership transfer",exact:true}).click();
+  await companyAdmin.waitForURL("**/tasks");await ready(companyAdmin);
+  assert.equal((await companyAdmin.request.get(`${origin}/api/workspace/accounts`)).status(),403);
+  await worker.goto(`${origin}/enter?context=company`);await worker.waitForURL("**/admin");await ready(worker);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_membership WHERE workspace_id=$1 AND role='Admin' AND removed_at IS NULL",[provisioned.id])).rows[0].n,1);
+  assert.equal((await pool.query("SELECT owner_user_id FROM tm_workspace WHERE id=$1",[provisioned.id])).rows[0].owner_user_id,users.Worker.id);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_platform_admin")).rows[0].n,1);
+  console.log("Company Admin handover replaces the sole administrator and immediately removes the outgoing admin's management access: passed");
   await adminContext.close();
   await platformContext.close();
   console.log("Unverified seeded Platform Admin creates a new customer; default password login, password change, member approval and role isolation: passed");

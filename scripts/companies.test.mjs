@@ -88,8 +88,8 @@ test("company migration preserves the existing company, business records and rol
       INSERT INTO tm_task(id,workspace_id,project_id,title,created_by) VALUES ('22222222-2222-4222-8222-222222222222','coliconstruct','11111111-1111-4111-8111-111111111111','Existing task','alice');`);
     const prior = (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t"))
       .rows;
-    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
-    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
     assert.deepEqual(
       (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t")).rows,
       prior,
@@ -384,7 +384,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
         await save(alpha, "alice", "members", "staff", {
           version: 2,
           active: true,
-          role: "Admin",
+          role: "Member",
         });
       },
     );
@@ -396,7 +396,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
             version: 1,
             active: false,
           }),
-          rejected(409),
+          rejected(403),
         );
         await assert.rejects(
           transferCompanyOwner(pool, alpha.id, "staff", {
@@ -434,10 +434,16 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
         });
         await assert.rejects(
           save(alpha, "alice", "members", "staff", {
-            version: 3,
+            version: 4,
             role: "Member",
           }),
-          rejected(409),
+          rejected(403),
+        );
+        assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_membership WHERE workspace_id=$1 AND role='Admin'",[alpha.id])).rows[0].n,1);
+        await transferCompanyOwner(pool,alpha.id,"staff",{userId:"alice",version:settings.version+1});
+        await assert.rejects(
+          save(alpha, "staff", "members", "alice", {version:3,active:false}),
+          rejected(403),
         );
       },
     );
@@ -526,7 +532,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
       await assert.rejects(platformCompanyDetails(pool,"platform","missing"),rejected(404));
       const details=await platformCompanyDetails(pool,"platform",alpha.id);
       assert.equal(details.can_administer,false);
-      assert.equal(details.owner_email,"staff@example.test");
+      assert.equal(details.owner_email,"alice@example.test");
       assert.ok(details.administrators.some(admin=>admin.email==="alice@example.test"));
       assert.equal(Object.hasOwn(details,"tasks"),false);
       await assert.rejects(readWorkspaceSnapshot(pool,alpha.id,"platform"),rejected(403));
@@ -591,9 +597,9 @@ test("role constraint upgrade refuses ambiguous legacy managers without changing
     await db.exec("INSERT INTO tm_workspace(id,name,slug) VALUES ('legacy','Legacy','legacy'); INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('legacy','bob','Manager')");
     await assert.rejects(migrateWorkspace(pool,true),/Convert legacy Manager/);
     assert.equal((await db.query("SELECT role FROM tm_membership WHERE user_id='bob'")).rows[0].role,"Manager");
-    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
     await db.query("UPDATE tm_membership SET role='Member' WHERE user_id='bob'");
-    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
     await assert.rejects(db.query("UPDATE tm_membership SET role='Manager' WHERE user_id='bob'"),error=>error.code==="23514");
   } finally { await db.close(); }
 });
@@ -620,7 +626,8 @@ test("one case-insensitive email identity can join two companies without duplica
     }
     assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,2);
     await mutateRecord(pool,alpha.id,"alice","members",identity.id,{role:"Member"});
-    await mutateRecord(pool,beta.id,"bob","members",identity.id,{role:"Admin"});
+    await mutateRecord(pool,beta.id,"bob","members",identity.id,{role:"Member"});
+    await transferCompanyOwner(pool,beta.id,"bob",{userId:identity.id,version:1});
     const companies=(await listCompanies(pool,identity.id)).items;
     assert.equal(companies.length,2);
     assert.equal(companies.find(item=>item.id===alpha.id).role,"Member");
@@ -665,6 +672,36 @@ test("platform provisioning creates hashed admin credentials atomically and neve
   } finally {await db.close();}
 });
 
+
+test("single-admin constraints, atomic handover and removed identities preserve historical records",async()=>{
+  const db=await PGlite.create(),pool=adapter(db);
+  try {
+    await db.exec(users);await migrateWorkspace(pool,true);
+    await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
+    await assert.rejects(db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('stranger')"),error=>error.code==="23505");
+    const company=await createCompany(pool,"platform",{name:"Single Admin",email:"alice@example.test"});
+    await requestCompanyAccess(pool,"staff",{slug:company.slug});
+    await mutateRecord(pool,company.id,"alice","members","staff",{role:"Member"});
+    await assert.rejects(mutateRecord(pool,company.id,"alice","members","staff",{role:"Admin",version:1}),rejected(409));
+    await assert.rejects(inviteToCompany(pool,company.id,"alice",{email:"stranger@example.test",role:"Admin"}),rejected(409));
+    await assert.rejects(db.query("UPDATE tm_membership SET role='Admin' WHERE workspace_id=$1 AND user_id='staff'",[company.id]),error=>error.code==="23505");
+    const project=await mutateRecord(pool,company.id,"alice","projects",null,{name:"History"});
+    const task=await mutateRecord(pool,company.id,"alice","tasks",null,{title:"Keep this",projectId:project.id});
+    await transferCompanyOwner(pool,company.id,"alice",{userId:"staff",version:1});
+    assert.equal((await db.query("SELECT owner_user_id FROM tm_workspace WHERE id=$1",[company.id])).rows[0].owner_user_id,"staff");
+    assert.equal((await db.query("SELECT role FROM tm_membership WHERE workspace_id=$1 AND user_id='alice'",[company.id])).rows[0].role,"Member");
+    await db.exec(`CREATE FUNCTION fail_handover() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='company.owner_transferred' THEN RAISE EXCEPTION 'handover audit failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_handover BEFORE INSERT ON tm_audit FOR EACH ROW EXECUTE FUNCTION fail_handover();`);
+    await assert.rejects(transferCompanyOwner(pool,company.id,"staff",{userId:"alice",version:2}),/handover audit failure/);
+    assert.equal((await db.query("SELECT owner_user_id FROM tm_workspace WHERE id=$1",[company.id])).rows[0].owner_user_id,"staff");
+    await db.query("UPDATE tm_membership SET active=false,removed_at=now() WHERE workspace_id=$1 AND user_id='alice'",[company.id]);
+    assert.equal((await readWorkspaceSnapshot(pool,company.id,"staff")).members.some(row=>row.user_id==="alice"),false);
+    assert.equal((await listRecords(pool,company.id,"staff","accounts",{status:"all"})).items.some(row=>row.id==="alice"),false);
+    await assert.rejects(mutateRecord(pool,company.id,"staff","members","alice",{version:2,active:true}),rejected(404));
+    assert.equal((await db.query("SELECT created_by FROM tm_task WHERE id=$1",[task.id])).rows[0].created_by,"alice");
+    assert.ok((await db.query("SELECT 1 FROM tm_activity WHERE actor_id='alice'")).rows.length>0);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_membership WHERE workspace_id=$1 AND role='Admin'",[company.id])).rows[0].n,1);
+  }finally{await db.close();}
+});
 
 test("only platform can edit unique company codes without changing tenant identities or business records",async()=>{
   const db=await PGlite.create(),pool=adapter(db);

@@ -79,7 +79,9 @@ test("company and platform seeds grant separate, repeatable access without promo
     await query("INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('coliconstruct','member','Member')");
     await initializeSeedAccess({pool,id:"member",kind:"company"});
     assert.equal((await query("SELECT role FROM tm_membership WHERE user_id='member'")).rows[0].role,"Member");
-    await assert.rejects(initializeSeedAccess({pool,id:"missing",kind:"platform"}),error=>error.code==="23503");
+    await assert.rejects(initializeSeedAccess({pool,id:"missing",kind:"platform"}),error=>error.status===409);
+    await assert.rejects(initializeSeedAccess({pool,id:"company",kind:"platform"}),error=>error.status===409);
+    await assert.rejects(initializeSeedAccess({pool,id:"platform",kind:"company"}),error=>error.status===409);
     await assert.rejects(initializeSeedAccess({pool,id:"company",kind:"unknown"}),/Unknown administrator/);
   } finally {await db.close();}
 });

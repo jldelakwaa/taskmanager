@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { createDatabasePool } from "../lib/database.mjs";
+import { initializeSeedAccess } from "./seed-admin.mjs";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 if (existsSync(".env")) process.loadEnvFile(".env");
 const email = process.argv
@@ -19,10 +20,7 @@ try {
   if (!user)
     throw new Error("Register the intended platform administrator first.");
   if (process.argv.includes("--apply")) {
-    await pool.query(
-      "INSERT INTO tm_platform_admin(user_id) VALUES ($1) ON CONFLICT DO NOTHING",
-      [user.id],
-    );
+    await initializeSeedAccess({pool,id:user.id,kind:"platform"});
     console.log(
       "Platform administrator grant applied. Company memberships and passwords were preserved.",
     );

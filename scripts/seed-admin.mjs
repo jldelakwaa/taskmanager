@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bootstrapWorkspace } from "../lib/workspace-store.mjs";
+import { bootstrapWorkspace, transaction, WorkspaceError } from "../lib/workspace-store.mjs";
 
 export async function seedAdmin({ pool, auth, email, name, password, allowExisting = false, seedPrefix = "ADMIN" }) {
   const normalizedEmail = email?.trim().toLowerCase();
@@ -32,7 +32,14 @@ export async function seedAdmin({ pool, auth, email, name, password, allowExisti
 
 export async function initializeSeedAccess({ pool, id, kind, workspaceId = "coliconstruct" }) {
   if (kind === "platform") {
-    await pool.query("INSERT INTO tm_platform_admin(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
+    await transaction(pool,async db=>{
+      await db.query("SELECT pg_advisory_xact_lock(728419023)");
+      const current=(await db.query("SELECT user_id FROM tm_platform_admin LIMIT 1")).rows[0];
+      if(current&&current.user_id!==id)throw new WorkspaceError(409,"The Platform Admin is already configured. Use that account.");
+      if((await db.query("SELECT 1 FROM tm_membership WHERE user_id=$1 AND active",[id])).rowCount)
+        throw new WorkspaceError(409,"Use a separate account for Platform Admin.");
+      await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ($1) ON CONFLICT(user_id) DO NOTHING",[id]);
+    });
   } else if (kind === "company") {
     await bootstrapWorkspace(pool, id, workspaceId);
   } else throw new Error("Unknown administrator seed type.");
@@ -57,6 +64,11 @@ export async function runAdminSeed(kind = "company") {
       throw new Error("Set up workspace tables with pnpm workspace:migrate before seeding.");
     }
     const allowExisting = process.argv.includes("--existing-user");
+    if(kind==="platform"){
+      const current=(await pool.query('SELECT u.email FROM tm_platform_admin p JOIN "user" u ON u.id=p.user_id LIMIT 1')).rows[0];
+      if(current&&current.email.toLowerCase()!==process.env.ADMINPLATFORM_SEED_EMAIL.trim().toLowerCase())
+        throw new Error("The Platform Admin is already configured. Use that account.");
+    }
     const generated = !allowExisting && !process.env[`${prefix}_SEED_PASSWORD`];
     const password = process.env[`${prefix}_SEED_PASSWORD`] || randomBytes(24).toString("base64url");
     let credentialFile;

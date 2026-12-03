@@ -171,7 +171,7 @@ try {
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   await adminPage.screenshot({ path: ".artifacts/account-requests-desktop.png", fullPage: true });
-  await requestCard.getByRole("combobox", { name: `Role for ${member.email}`, exact: true }).selectOption("Member");
+  assert.equal(await requestCard.getByRole("combobox").count(),0,"New accounts are Members; administrator replacement uses handover.");
   await adminPage.route("**/api/workspace/members/**", async route => {
     await new Promise(resolve => setTimeout(resolve, 600)); await route.continue();
   }, { times: 1 });

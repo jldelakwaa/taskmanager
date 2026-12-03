@@ -395,7 +395,6 @@ function WorkspaceContent({
             </div>
           </div>
           {dataError && <div role="alert" className="workspace-notice">{dataError}</div>}
-          {remote && isTaskPage && page !== "reports" && canManage && !directory.projects.some(project => !project.archived) && <div className="workspace-notice">Create an active project in Projects before adding tasks.</div>}
           {notice && (
             <div role="alert" className="workspace-notice">
               {notice}

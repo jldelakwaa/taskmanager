@@ -6,6 +6,7 @@ import { companyRequest, CompanyRequestError } from "@/lib/company-client";
 import { reportFieldError } from "@/lib/form-validation";
 import { CopyCompanyCode } from "./copy-company-code";
 import { AppDialog } from "./app-dialog";
+import { Pencil } from "lucide-react";
 
 type Code = { id: string; slug: string; version: number };
 export function CompanyCodeSettings({ company }: { company: Code }) {
@@ -64,7 +65,9 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
       <span className="company-code-actions">
         <CopyCompanyCode key={current.slug} code={current.slug} />
         <button
-          className="secondary-button"
+          className="secondary-button record-icon-action"
+          aria-label="Edit code"
+          title="Edit company code"
           onClick={() => {
             setError("");
             setFieldError("");
@@ -73,7 +76,7 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
             setDraft({ slug: current.slug, version: current.version });
           }}
         >
-          Edit code
+          <Pencil size={16} />
         </button>
       </span>
       {notice && <span role="status">{notice}</span>}

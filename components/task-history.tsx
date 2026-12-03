@@ -2,7 +2,7 @@
 import { ContentLoading } from "./loading-state";
 
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { X, RefreshCw } from "lucide-react";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/workspace-client";
 import type { ActivityPage, TaskActivity } from "@/lib/activity-types";
 import { useWorkspaceData } from "./workspace-data";
@@ -45,7 +45,7 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
   }
   return <section className="activity-feed" aria-label={kind === "report" ? "Daily activity" : "Task history events"} aria-busy={loading}>
     <div className="activity-feed-toolbar"><span>Times shown in {displayTimezone}. Newest changes first.</span>
-      <button type="button" className="secondary-button" disabled={loading} onClick={reload}>Refresh activity</button></div>
+      <button type="button" className="secondary-button record-icon-action" aria-label="Refresh activity" title="Refresh activity" disabled={loading} onClick={reload}><RefreshCw size={16} /></button></div>
     {data?.summary && <>
       <div className="activity-summary" aria-label="Activity summary">
         {([ ["Tasks touched", data.summary.tasks], ["Completed", data.summary.completed], ["Started", data.summary.started], ["On hold", data.summary.on_hold], ["Reopened", data.summary.reopened], ["Recorded changes", data.summary.events] ] as const).map(([label, value]) =>

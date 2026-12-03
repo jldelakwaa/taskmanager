@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { companyRequest } from "@/lib/company-client";
 import { useWorkspaceData } from "./workspace-data";
+import { Copy, RefreshCw, X } from "lucide-react";
 import "@/app/company.css";
 type Invite = {
   id: string;
@@ -65,6 +66,10 @@ export function CompanySettings({
           "Invitation created. Copy the link and share it privately with the invited person.",
         );
       } else {
+        if (path === "/transfer-owner") {
+          window.location.replace("/enter?context=company");
+          return;
+        }
         setNotice("Company access updated.");
         setConfirm(false);
         await refresh();
@@ -81,7 +86,7 @@ export function CompanySettings({
     const form = new FormData(event.currentTarget);
     void action("/invitations", {
       email: form.get("email"),
-      role: form.get("role"),
+      role: "Member",
     });
   }
   return (
@@ -110,13 +115,6 @@ export function CompanySettings({
                 disabled={busy}
               />
             </label>
-            <label>
-              Company role
-              <select name="role" disabled={busy}>
-                <option>Member</option>
-                <option value="Admin">Company Admin</option>
-              </select>
-            </label>
             <button className="primary-button" disabled={busy} type="submit">
               Create invitation
             </button>
@@ -134,7 +132,9 @@ export function CompanySettings({
                 />
               </label>
               <button
-                className="secondary-button"
+                className="secondary-button record-icon-action"
+                aria-label="Copy invitation link"
+                title="Copy invitation link"
                 type="button"
                 onClick={async () => {
                   try {
@@ -147,13 +147,15 @@ export function CompanySettings({
                   }
                 }}
               >
-                Copy invitation link
+                <Copy size={16} />
               </button>
             </div>
           )}
           <button
             type="button"
-            className="secondary-button"
+            className="secondary-button record-icon-action"
+            aria-label="Refresh invitations"
+            title="Refresh invitations"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -171,7 +173,7 @@ export function CompanySettings({
               }
             }}
           >
-            Refresh invitations
+            <RefreshCw size={16} />
           </button>
           {!page.items.length && <p>No invitations yet.</p>}
           <ul>
@@ -190,13 +192,15 @@ export function CompanySettings({
                 {!invite.accepted_at && !invite.revoked_at && (
                   <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button record-icon-action"
+                    aria-label={`Revoke invitation for ${invite.email}`}
+                    title={`Revoke invitation for ${invite.email}`}
                     disabled={busy}
                     onClick={() =>
                       void action(`/invitations/${invite.id}/revoke`, {})
                     }
                   >
-                    Revoke invitation
+                    <X size={16} />
                   </button>
                 )}
               </li>
@@ -230,8 +234,8 @@ export function CompanySettings({
         <div>
           <h2>Company ownership</h2>
           <p>
-            You are the company owner. Transfer ownership to another active
-            administrator before leaving or changing your own role.
+            Hand over administration to an active member. They become the sole
+            Company Admin and you become a Member.
           </p>
           <label>
             New company owner
@@ -244,12 +248,11 @@ export function CompanySettings({
                 setConfirm(false);
               }}
             >
-              <option value="">Choose an administrator</option>
+              <option value="">Choose an active member</option>
               {directory.members
                 .filter(
                   (member) =>
                     member.active &&
-                    member.accessRole === "Admin" &&
                     member.id !== userId,
                 )
                 .map((member) => (
@@ -262,8 +265,8 @@ export function CompanySettings({
           {confirm ? (
             <>
               <p>
-                Transfer company ownership? The new owner will control future
-                ownership transfers.
+                Replace yourself as Company Admin? The selected member will
+                become the owner and sole administrator. You will become a Member.
               </p>
               <button
                 className="secondary-button"

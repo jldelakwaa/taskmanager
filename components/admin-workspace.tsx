@@ -6,6 +6,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Archive,
+  ArchiveRestore,
+  UserRoundMinus,
+  UserRoundCheck,
   ArrowUpRight,
   Check,
   CheckCheck,
@@ -391,21 +394,23 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                     </td>
                     <td>
                       <div className="admin-row-actions">
-                        <button
+                        {!remote && <button
                           aria-label={`Edit ${member.name}`}
+                          title={`Edit ${member.name}`}
                           onClick={() => {
                             setError("");
                             setEditingMember(member);
                           }}
                         >
                           <Pencil size={14} />
-                          Edit
-                        </button>
+                        </button>}
                         <button
                           aria-label={`${member.active ? "Deactivate" : "Reactivate"} ${member.name}`}
+                          title={member.accessRole === "Admin" ? "Hand over company administration before deactivating this account" : `${member.active ? "Deactivate" : "Reactivate"} ${member.name}`}
+                          disabled={saving || member.accessRole === "Admin"}
                           onClick={() => toggleMember(member)}
                         >
-                          {member.active ? "Deactivate" : "Reactivate"}
+                          {member.active ? <UserRoundMinus size={16} /> : <UserRoundCheck size={16} />}
                         </button>
                       </div>
                     </td>
@@ -501,21 +506,23 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
                   </div>
                   <footer>
                     <button
-                      className="secondary-button"
+                      className="secondary-button record-icon-action"
+                      aria-label={`Edit ${project.name}`}
+                      title={`Edit ${project.name}`}
                       onClick={() => {
                         setError("");
                         setEditingProject(project);
                       }}
                     >
                       <Pencil size={13} />
-                      Edit details
                     </button>
                     <button
-                      className="secondary-button"
+                      className="secondary-button record-icon-action"
+                      aria-label={`${project.archived ? "Restore" : "Archive"} ${project.name}`}
+                      title={`${project.archived ? "Restore" : "Archive"} ${project.name}`}
                       onClick={() => toggleProject(project)}
                     >
-                      <Archive size={13} />
-                      {project.archived ? "Restore" : "Archive"}
+                      {project.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
                     </button>
                   </footer>
                 </article>
@@ -709,16 +716,15 @@ function MemberDialog({
             Job title
             <input name="job" maxLength={80} defaultValue={member?.role} />
           </label>}
-          <label>
-            {remote ? "Workspace role" : "Demo role"}
+          {remote ? <input type="hidden" name="accessRole" value="Member" /> : <label>
+            Demo role
             <select
               name="accessRole"
               defaultValue={member?.accessRole ?? "Member"}
             >
-              <option>Member</option>
-              <option value="Admin">Company Admin</option>
+              {member?.accessRole === "Admin" ? <option value="Admin">Company Admin</option> : <option>Member</option>}
             </select>
-          </label>
+          </label>}
         </div>
         {error && (
           <p className="dialog-error" role="alert">

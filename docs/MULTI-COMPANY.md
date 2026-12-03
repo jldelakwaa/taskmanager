@@ -59,7 +59,7 @@ pnpm db:check
 pnpm workspace:check
 ```
 
-The upgrade requires exactly one existing active administrator selected by `ADMIN_SEED_EMAIL` (or a single active admin when that variable is absent). It writes an ignored `.artifacts/companies-before-*.json` business backup, applies only the company migration, compares all pre-existing business fields/rows, and grants that selected account platform administration. It never resets passwords or seeds customer records. Use it only when explicitly intending that platform grant. Ordinary `pnpm workspace:migrate` applies the schema without granting platform access.
+The upgrade requires exactly one existing active administrator selected by `ADMIN_SEED_EMAIL` (or a single active admin when that variable is absent). It writes an ignored `.artifacts/companies-before-*.json` business backup, applies pending migrations and compares pre-existing business fields/rows. It never resets passwords, seeds customer records or grants platform access. Provision the separate Platform Admin with `pnpm auth:seed-platform-admin`.
 
 For a separately designated, already registered platform administrator:
 
@@ -126,6 +126,14 @@ All forms share browser constraint-validation popups through the root `FormValid
 6. Members sign up with the company code, verify their email, and wait for Company Admin approval.
 
 Only a Platform Admin can edit a company code. Codes are normalized to lowercase, must be unique, and contain 3–63 letters, numbers or internal hyphens. Saving checks the company version to reject stale edits and records a `company.code_changed` platform audit event. Share the new code for future sign-ups; the old code stops resolving. Company IDs, existing memberships, invitations, tasks and history remain unchanged. No database migration is needed for code editing.
+
+## One administrator per scope
+
+Migration `007_single_administrators.sql` enforces one Platform Admin and one non-removed Company Admin per company with unique indexes. It refuses unresolved duplicates instead of choosing an account. Invitations and ordinary approvals add Members; they cannot add another Company Admin. The owner can hand over administration to a verified active Member in company Settings. The outgoing admin becomes a Member, the selected person becomes the owner/Admin, and the audit event commits in the same transaction. The outgoing browser then opens its Member view.
+
+Platform provisioning rejects the Platform Admin's email as a company administrator. Seeding is repeatable for the designated accounts and refuses to promote a second administrator; a company seed preserves an existing Member's role. The configured accounts are `adminplatform@taskmanager.test` for Platform Admin and `admintest@taskmanager.test` for Coliconstruct. The requested legacy `admin@taskmanager.test` login was removed, its sessions/credentials revoked and ownership transferred to the designated Company Admin. Its inactive archived membership and renamed identity remain only for the original audit reference; neither appears in Members/account directories. Existing business records and the remaining passwords were preserved.
+
+Record-action buttons in tables/cards use icons with descriptive accessible names and title tooltips, as documented in `AGENTS.md`. Form submissions and confirmations keep their text. Tasks no longer shows the standalone create-a-project notice; New task remains unavailable until an active project exists, with an explanatory tooltip.
 
 Set `COMPANY_ADMIN_DEFAULT_PASSWORD` in Vercel's production environment before deploying this flow. The default is never returned by the API or displayed in the company directory. No existing customer records, owners, roles or passwords are migrated by this UI/provisioning change.
 

@@ -56,7 +56,7 @@ try {
   ).rows;
   if (admins.length !== 1)
     throw new Error(
-      "Select exactly one existing company administrator through ADMIN_SEED_EMAIL before granting platform access.",
+      "Select exactly one existing company administrator through ADMIN_SEED_EMAIL before upgrading.",
     );
   const before = await snapshot();
   mkdirSync(".artifacts", { recursive: true });
@@ -98,10 +98,6 @@ try {
       before,
       "Existing business records changed during the upgrade. Inspect concurrent edits before proceeding; never restore automatically.",
     );
-    await pool.query(
-      "INSERT INTO tm_platform_admin(user_id) VALUES ($1) ON CONFLICT DO NOTHING",
-      [admins[0].user_id],
-    );
     const digest = createHash("sha256")
       .update(JSON.stringify(after))
       .digest("hex");
@@ -111,7 +107,7 @@ try {
           applied: true,
           businessRecordsPreserved: true,
           businessDigest: digest,
-          platformAdministratorGranted: true,
+          platformAdministratorGranted: false,
         },
         null,
         2,

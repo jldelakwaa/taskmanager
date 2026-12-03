@@ -46,6 +46,11 @@ try {
     const invalidOwners=(await db.query(`SELECT count(*)::int AS count FROM tm_workspace w
       WHERE w.owner_user_id IS NULL OR NOT EXISTS(SELECT 1 FROM tm_membership m WHERE m.workspace_id=w.id AND m.user_id=w.owner_user_id AND m.role='Admin' AND m.active)`)).rows[0].count;
     check("Company owners have active administrator membership",invalidOwners===0,`${invalidOwners} invalid`);
+    const adminCounts=(await db.query(`SELECT
+      (SELECT count(*)::int FROM tm_platform_admin) AS platform_admins,
+      (SELECT count(*)::int FROM tm_workspace w WHERE (SELECT count(*) FROM tm_membership m WHERE m.workspace_id=w.id AND m.role='Admin' AND m.removed_at IS NULL)<>1) AS invalid_companies`)).rows[0];
+    check("Exactly one Platform Admin",adminCounts.platform_admins===1);
+    check("Exactly one Company Admin per company",adminCounts.invalid_companies===0);
     const workspaceId = process.env.WORKSPACE_ID || "coliconstruct";
     const summary = (await db.query(`SELECT
       (SELECT count(*)::int FROM tm_workspace WHERE id=$1) AS workspaces,

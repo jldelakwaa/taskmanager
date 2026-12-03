@@ -20,7 +20,6 @@ export function AccountRequests() {
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
-  const [roles, setRoles] = useState<Record<string, AccessRole>>({});
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -68,12 +67,12 @@ export function AccountRequests() {
     mutationBusy.current = true;
     setActivating(account.id); setError(""); setMessage("");
     try {
-      const role = roles[account.id] || account.role || "Member";
+      const role = "Member";
       await workspaceRequest(`/members/${encodeURIComponent(account.id)}`, "PUT", {
         role, active: true, ...(account.version === null ? {} : { version: account.version }),
       });
       setAccounts(previous => previous.filter(item => item.id !== account.id));
-      setMessage(`${account.name} now has team access as ${role === "Admin" ? "an administrator" : "a member"}.`);
+      setMessage(`${account.name} now has team access as a member.`);
       // Refresh failure must never retry an already committed approval.
       await load();
       await refresh();
@@ -92,8 +91,8 @@ export function AccountRequests() {
   if (!remote) return <section className="workspace-panel workspace-empty"><h2>Account requests</h2><p>Registered accounts appear here when you’re signed in as an administrator.</p></section>;
   return <section className="workspace-panel account-requests" aria-labelledby="account-requests-title">
     <div className="workspace-section-toolbar">
-      <div><h2 id="account-requests-title">Account requests</h2><p>Review requests to join this company and choose a company role.</p></div>
-      <button type="button" className="secondary-button" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw size={15} />Refresh requests</button>
+      <div><h2 id="account-requests-title">Account requests</h2><p>Review requests to join this company.</p></div>
+      <button type="button" className="secondary-button record-icon-action" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw size={15} /></button>
     </div>
     <div className="account-request-filters">
       <form onSubmit={searchAccounts} role="search" aria-label="Search registered accounts">
@@ -116,12 +115,9 @@ export function AccountRequests() {
         <span>{account.providers.map(provider => provider === "credential" ? "Email and password" : provider === "google" ? "Google" : "Other sign-in").join(" · ") || "No sign-in method"}</span>
       </div>
       <div className="account-request-actions">
-        {account.status === "active" ? <span className="workspace-inline-note">Role: {account.role}. Manage access in Users &amp; roles.</span> : <>
-          <label>Team role<select aria-label={`Role for ${account.email}`} disabled={!!activating || loading} value={roles[account.id] || account.role || "Member"} onChange={event => setRoles(previous => ({ ...previous, [account.id]: event.target.value as AccessRole }))}>
-            <option value="Member">Member</option><option value="Admin">Company Admin</option>
-          </select></label>
-          <button className="primary-button" type="button" disabled={!!activating || loading || (account.status==="pending"&&!account.email_verified)} title={account.status==="pending"&&!account.email_verified?"Email verification is required before approval.":undefined} onClick={() => void activate(account)}>
-            {activating === account.id ? <LoaderCircle className="animate-spin" size={16} /> : <UserCheck size={16} />}{activating === account.id ? "Activating…" : "Activate account"}
+        {account.status === "active" ? null : <>
+          <button className="primary-button record-icon-action" type="button" aria-label={activating === account.id ? "Activating…" : "Activate account"} aria-busy={activating === account.id} disabled={!!activating || loading || (account.status==="pending"&&!account.email_verified)} title={account.status==="pending"&&!account.email_verified?"Email verification is required before approval.":"Activate account"} onClick={() => void activate(account)}>
+            {activating === account.id ? <LoaderCircle className="animate-spin" size={16} /> : <UserCheck size={16} />}
           </button>
         </>}
       </div>
