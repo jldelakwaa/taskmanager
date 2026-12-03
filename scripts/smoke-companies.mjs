@@ -39,6 +39,7 @@ try {
     RESEND_API_KEY: "",
     AUTH_EMAIL_FROM: "",
     WORKSPACE_ID: "obsolete-default",
+    COMPANY_ADMIN_DEFAULT_PASSWORD: randomBytes(24).toString("hex"),
   });
   const { betterAuth } = await import("better-auth");
   const { getMigrations } = await import("better-auth/db/migration");
@@ -55,7 +56,7 @@ try {
   });
   const password = randomBytes(24).toString("hex");
   const users = {};
-  for (const name of ["Alice", "Bob", "Worker", "Unverified"]) {
+  for (const name of ["Alice", "Bob", "Worker", "Unverified", "Platform"]) {
     users[name] = (
       await auth.api.signUpEmail({
         body: { name, email: `${name.toLowerCase()}@example.test`, password },
@@ -65,6 +66,8 @@ try {
   await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id<>$1', [
     users.Unverified.id,
   ]);
+  await pool.query("INSERT INTO tm_platform_admin(user_id) VALUES ($1)",[users.Platform.id]);
+  await pool.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',[users.Platform.id]);
   child = spawn(
     process.execPath,
     [
@@ -107,12 +110,12 @@ try {
   const runtimeErrors = [];
   for (const page of [alice, bob, worker, unverified])
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
-  async function login(page, name) {
+  async function login(page, name, suppliedPassword=password) {
     await page.goto(`${origin}/sign-in`);
     await page.locator('input[name="email"]').fill(users[name].email);
-    await page.locator('input[name="password"]').fill(password);
+    await page.locator('input[name="password"]').fill(suppliedPassword);
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL(url => ["/companies", "/admin", "/tasks"].includes(url.pathname));
+    await page.waitForURL(url => ["/companies", "/admin", "/tasks", "/platform"].includes(url.pathname));
   }
   async function changeTheme(page, value) {
     const settings=await page.context().newPage();
@@ -129,23 +132,35 @@ try {
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
   }
+  const platformContext=await browser.newContext({extraHTTPHeaders:{"x-forwarded-for":"198.51.100.20"}});
+  const platform=await platformContext.newPage();
+  platform.on("pageerror",error=>runtimeErrors.push(error.message));
+  async function provision(name,email) {
+    await platform.goto(`${origin}/platform`);
+    await platform.getByRole("button",{name:"Create company",exact:true}).click();
+    const dialog=platform.getByRole("dialog",{name:"Create company",exact:true});
+    const height=await dialog.evaluate(el=>el.getBoundingClientRect().height);
+    await dialog.getByRole("button",{name:"Create company",exact:true}).click();
+    assert.equal(await dialog.locator('input[name="name"]').evaluate(el=>el===document.activeElement && el.validity.valueMissing),true);
+    assert.equal(await dialog.evaluate(el=>el.getBoundingClientRect().height),height);
+    assert.equal(await dialog.locator('input[type="password"]').count(),0);
+    await dialog.locator('input[name="name"]').fill(name);
+    await dialog.locator('input[name="email"]').fill(email);
+    await dialog.getByRole("button",{name:"Create company",exact:true}).click();
+    await dialog.waitFor({state:"hidden"});
+    await platform.getByRole("link",{name,exact:true}).waitFor();
+    const company=(await pool.query("SELECT id,slug FROM tm_workspace WHERE name=$1",[name])).rows[0];
+    assert.equal((await pool.query("SELECT 1 FROM tm_membership WHERE workspace_id=$1 AND user_id=$2",[company.id,users.Platform.id])).rowCount,0);
+    return company;
+  }
   async function create(page, name, slug) {
+    const owner=page===alice?users.Alice:users.Bob;
+    const company=await provision(name,owner.email);
+    assert.equal(company.slug,slug);
     await page.goto(`${origin}/companies`);
-    await page
-      .getByRole("button", { name: "Create company", exact: true })
-      .click();
-    const createDialog = page.getByRole("dialog", {
-      name: "Create company",
-      exact: true,
-    });
-    await createDialog.locator('input[name="name"]').fill(name);
-    await createDialog.locator('input[name="slug"]').fill(slug);
-    await createDialog
-      .getByRole("button", { name: "Create company", exact: true })
-      .click();
-    await page.waitForURL("**/admin");
-    await ready(page);
-    return await page.locator(".workspace-app").getAttribute("data-company-id");
+    await page.getByRole("button",{name:"Open "+name,exact:true}).click();
+    await page.waitForURL("**/admin");await ready(page);
+    return company.id;
   }
   async function projectTask(page, title) {
     await page.goto(`${origin}/admin/projects`);
@@ -179,20 +194,14 @@ try {
   await login(worker, "Worker");
   await login(unverified, "Unverified");
   await unverified.goto(`${origin}/companies`);
-  await unverified
-    .getByRole("button", { name: "Create company", exact: true })
-    .waitFor();
-  assert.equal(
-    await unverified
-      .getByRole("button", { name: "Create company", exact: true })
-      .isDisabled(),
-    true,
-  );
+  await unverified.getByRole("heading",{name:"Choose company",exact:true}).waitFor();
+  assert.equal(await unverified.getByRole("button",{name:"Create company",exact:true}).count(),0);
+  await login(platform,"Platform");
   assert.equal(
     (
       await unverified.request.post(`${origin}/api/companies`, {
         headers: { Origin: origin },
-        data: { name: "Forged", slug: "forged-company" },
+        data: { name: "Forged", slug: "forged-company", email:"unverified@example.test" },
       })
     ).status(),
     403,
@@ -200,6 +209,60 @@ try {
   const alphaId = await create(alice, "Alpha Company", "alpha-company");
   const betaId = await create(bob, "Beta Company", "beta-company");
   assert.notEqual(alphaId, betaId);
+  const signupContext=await browser.newContext({viewport:{width:390,height:844}});
+  const signup=await signupContext.newPage();
+  signup.on("pageerror",error=>runtimeErrors.push(error.message));
+  async function registerAtCompany(code, email, suppliedPassword=password) {
+    await signup.goto(`${origin}/sign-up`);
+    await signup.locator('input[name="companyCode"]:visible').fill(code);
+    await signup.locator('input[name="name"]:visible').fill("Shared Identity");
+    await signup.locator('input[name="email"]:visible').fill(email);
+    await signup.locator('input[name="password"]:visible').fill(suppliedPassword);
+    await signup.locator('input[name="confirmPassword"]:visible').fill(suppliedPassword);
+    await signup.getByRole("button",{name:"Create account",exact:true}).click();
+  }
+  await registerAtCompany("alpha-company","Multi.Company@Example.test");
+  await signup.waitForURL("**/join-company?company=alpha-company");
+  await signup.getByRole("status").filter({hasText:"Access requested"}).waitFor();
+  await signup.getByRole("link",{name:"Verify email",exact:true}).waitFor();
+  assert.ok(await signup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await signup.screenshot({path:".artifacts/signup-company-pending-mobile.png",fullPage:true});
+  const identity=(await pool.query('SELECT id FROM "user" WHERE lower(email)=$1',["multi.company@example.test"])).rows[0];
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,1);
+  assert.equal((await alice.request.put(`${origin}/api/workspace/members/${identity.id}`,{headers:{Origin:origin,"X-Company-ID":alphaId},data:{role:"Member",active:true}})).status(),403);
+  await signup.getByRole("button",{name:"Sign out",exact:true}).click();
+  await registerAtCompany("beta-company","MULTI.COMPANY@example.test",randomBytes(24).toString("hex"));
+  await signup.getByRole("alert").filter({hasText:"already exists"}).waitFor();
+  await signup.locator(".auth-error").getByRole("link",{name:"Sign in",exact:true}).click();
+  await signup.waitForURL("**/sign-in?company=beta-company");
+  await signup.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+  assert.equal(await signup.locator('input[name="companyCode"]:visible').count(),0);
+  await signup.locator('input[name="email"]:visible').fill("multi.company@example.test");
+  await signup.locator('input[name="password"]:visible').fill(password);
+  await signup.getByRole("button",{name:"Sign In",exact:true}).click();
+  await signup.waitForURL("**/join-company?company=beta-company");
+  await signup.getByRole("status").filter({hasText:"Access requested"}).waitFor();
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM "user" WHERE lower(email)=$1',["multi.company@example.test"])).rows[0].n,1);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,2);
+  await signup.reload();
+  await signup.getByRole("status").filter({hasText:"Access requested"}).waitFor();
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,2);
+  await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[identity.id]);
+  for(const [adminPage,companyId] of [[alice,alphaId],[bob,betaId]]) {
+    const response=await adminPage.request.put(`${origin}/api/workspace/members/${identity.id}`,{headers:{Origin:origin,"X-Company-ID":companyId},data:{role:"Member",active:true}});
+    assert.equal(response.status(),200);
+  }
+  await signup.goto(`${origin}/join-company?company=beta-company`);
+  await signup.getByRole("button",{name:"Open company",exact:true}).click();
+  await signup.waitForURL("**/tasks");await ready(signup);
+  assert.equal(await signup.locator(".workspace-app").getAttribute("data-company-id"),betaId);
+  await signup.goto(`${origin}/companies`);
+  await signup.getByRole("button",{name:"Open Alpha Company",exact:true}).waitFor();
+  await signup.getByRole("button",{name:"Open Beta Company",exact:true}).waitFor();
+  assert.equal(await signup.getByRole("button",{name:/^Open (Alpha|Beta) Company$/}).count(),2);
+  await signupContext.close();
+  console.log("Company code at signup, pending verification, duplicate email reuse, two approvals and one shared identity: passed");
+
   await worker.goto(`${origin}/companies`);
   await worker
     .getByRole("button", { name: "Join company", exact: true })
@@ -295,6 +358,9 @@ try {
   );
   await bob.goto(`${origin}/admin/users`);
   await ready(bob);
+  await bob.locator('input[name="email"]').fill("invalid-email");
+  await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
+  assert.equal(await bob.locator('input[name="email"]').evaluate(el=>el===document.activeElement && el.validity.typeMismatch),true);
   await bob.locator('input[name="email"]').fill(users.Worker.email);
   await bob.locator('select[name="role"]').selectOption("Admin");
   await bob
@@ -537,6 +603,111 @@ try {
   console.log(
     "A fresh login with multiple memberships requires company selection: passed",
   );
+  const provisioned=await provision("Provisioned Customer","company-admin@example.test");
+  const oldProvisionedCode=provisioned.slug;
+  const newProvisionedCode="edited-company-code";
+  await platform.goto(`${origin}/platform/companies/${provisioned.id}`);
+  await platform.getByRole("button",{name:"Edit code",exact:true}).click();
+  const codeDialog=platform.getByRole("dialog",{name:"Edit company code",exact:true});
+  await codeDialog.locator('input[name="slug"]').fill("");
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
+  assert.equal(await codeDialog.locator('input[name="slug"]').evaluate(el=>el===document.activeElement && el.validity.valueMissing),true);
+  await codeDialog.locator('input[name="slug"]').fill("bad code");
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
+  assert.equal(await codeDialog.locator('input[name="slug"]').evaluate(el=>el===document.activeElement && el.validity.patternMismatch),true);
+  await codeDialog.locator('input[name="slug"]').fill("alpha-company");
+  const beforeCodeHeight=await codeDialog.evaluate(el=>el.getBoundingClientRect().height);
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
+  await platform.waitForFunction(()=>document.querySelector('dialog[open] input[name="slug"]')?.validationMessage.includes("already in use"));
+  assert.equal(await codeDialog.getByRole("alert").count(),0);
+  assert.equal(await codeDialog.evaluate(el=>el.getBoundingClientRect().height),beforeCodeHeight);
+  await codeDialog.locator('input[name="slug"]').fill(newProvisionedCode);
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
+  await codeDialog.waitFor({state:"hidden"});
+  await platform.locator(".company-code-copy code").filter({hasText:newProvisionedCode}).waitFor();
+  await platform.reload();
+  await platform.locator(".company-code-copy code").filter({hasText:newProvisionedCode}).waitFor();
+  const initialCodeVersion=(await pool.query("SELECT version FROM tm_workspace WHERE id=$1",[provisioned.id])).rows[0].version;
+  await platform.getByRole("button",{name:"Edit code",exact:true}).click();
+  await codeDialog.locator('input[name="slug"]').fill("unsaved-local-code");
+  assert.equal((await platform.request.patch(`${origin}/api/companies/platform/${provisioned.id}/code`,{headers:{Origin:origin},data:{slug:"changed-in-another-tab",version:initialCodeVersion}})).status(),200);
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
+  await codeDialog.getByRole("alert").filter({hasText:"details changed"}).waitFor();
+  assert.equal(await codeDialog.locator('input[name="slug"]').inputValue(),"unsaved-local-code");
+  await codeDialog.getByRole("button",{name:"Reload current code",exact:true}).click();
+  await platform.locator(".company-code-copy code").filter({hasText:"changed-in-another-tab"}).waitFor();
+  await platform.getByRole("button",{name:"Edit code",exact:true}).click();
+  await codeDialog.locator('input[name="slug"]').fill(newProvisionedCode);
+  await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();await codeDialog.waitFor({state:"hidden"});
+  await platform.locator(".company-code-copy code").filter({hasText:newProvisionedCode}).waitFor();
+  const savedCode=(await pool.query("SELECT slug,version FROM tm_workspace WHERE id=$1",[provisioned.id])).rows[0];
+  assert.equal(savedCode.slug,newProvisionedCode);
+  assert.equal((await platform.request.patch(`${origin}/api/companies/platform/${provisioned.id}/code`,{headers:{Origin:origin},data:{slug:"stale-company-code",version:savedCode.version-1}})).status(),409);
+  assert.equal((await bob.request.patch(`${origin}/api/companies/platform/${provisioned.id}/code`,{headers:{Origin:origin},data:{slug:"forged-company-code",version:savedCode.version}})).status(),403);
+  await worker.goto(`${origin}/join-company?company=${oldProvisionedCode}`);
+  await worker.getByRole("alert").filter({hasText:"Company not found"}).waitFor();
+  provisioned.slug=newProvisionedCode;
+  users.Provisioned={email:"company-admin@example.test"};
+  const adminContext=await browser.newContext({extraHTTPHeaders:{"x-forwarded-for":"198.51.100.21"}});
+  const companyAdmin=await adminContext.newPage();
+  companyAdmin.on("pageerror",error=>runtimeErrors.push(error.message));
+  await login(companyAdmin,"Provisioned",process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);await ready(companyAdmin);
+  assert.equal(await companyAdmin.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
+  assert.equal((await companyAdmin.request.get(`${origin}/api/companies/platform`)).status(),403);
+  await companyAdmin.goto(`${origin}/account`);
+  await companyAdmin.getByRole("heading",{name:"Password",exact:true}).waitFor();
+  const changedPassword=randomBytes(24).toString("hex");
+  await companyAdmin.locator('input[name="currentPassword"]').fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.locator('input[name="newPassword"]').fill(changedPassword);
+  await companyAdmin.locator('input[name="confirmPassword"]').fill(changedPassword);
+  await companyAdmin.getByRole("button",{name:"Update password",exact:true}).click();
+  await companyAdmin.getByRole("status").filter({hasText:"Password updated."}).waitFor();
+  await companyAdmin.getByRole("button",{name:"Sign out",exact:true}).click();
+  await companyAdmin.goto(`${origin}/sign-in`);
+  await companyAdmin.locator('input[name="email"]').fill(users.Provisioned.email);
+  await companyAdmin.locator('input[name="password"]').fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
+  await companyAdmin.getByRole("button",{name:"Sign In",exact:true}).click();
+  await companyAdmin.getByRole("alert").filter({hasText:"Unable to sign in"}).waitFor();
+  await login(companyAdmin,"Provisioned",changedPassword);await ready(companyAdmin);
+  const newCodeContext=await browser.newContext({extraHTTPHeaders:{"x-forwarded-for":"198.51.100.22"}});
+  const newCodeMember=await newCodeContext.newPage();
+  newCodeMember.on("pageerror",error=>runtimeErrors.push(error.message));
+  await newCodeMember.goto(`${origin}/sign-up`);
+  await newCodeMember.locator('input[name="companyCode"]').fill(newProvisionedCode);
+  await newCodeMember.locator('input[name="name"]').fill("Updated Code Member");
+  await newCodeMember.locator('input[name="email"]').fill("code-member@example.test");
+  await newCodeMember.locator('input[name="password"]').fill(password);
+  await newCodeMember.locator('input[name="confirmPassword"]').fill(password);
+  await newCodeMember.getByRole("button",{name:"Create account",exact:true}).click();
+  await newCodeMember.waitForURL("**/join-company?company="+newProvisionedCode);
+  await newCodeMember.getByRole("status").filter({hasText:"Access requested"}).waitFor();
+  const codeIdentity=(await pool.query('SELECT id FROM "user" WHERE email=$1',["code-member@example.test"])).rows[0];
+  assert.equal((await pool.query("SELECT workspace_id FROM tm_join_request WHERE user_id=$1",[codeIdentity.id])).rows[0].workspace_id,provisioned.id);
+  await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[codeIdentity.id]);
+  await companyAdmin.goto(`${origin}/admin/users`);await ready(companyAdmin);
+  const codeRequest=companyAdmin.locator(".account-request-card").filter({hasText:"code-member@example.test"});
+  await codeRequest.getByRole("button",{name:"Activate account",exact:true}).click();await codeRequest.waitFor({state:"hidden"});
+  await newCodeMember.getByRole("button",{name:"Check access",exact:true}).click();
+  await newCodeMember.getByRole("button",{name:"Open company",exact:true}).click();
+  await newCodeMember.waitForURL("**/tasks");await ready(newCodeMember);
+  assert.equal(await newCodeMember.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
+  await newCodeContext.close();
+  console.log("Company code editing: duplicate popup, persistence, stale edit recovery, rejected old code and sign-up with the new code: passed");
+  assert.equal((await worker.request.post(`${origin}/api/companies/join`,{headers:{Origin:origin},data:{slug:provisioned.slug}})).status(),200);
+  await companyAdmin.goto(`${origin}/admin/users`);await ready(companyAdmin);
+  const provisionedRequest=companyAdmin.locator(".account-request-card").filter({hasText:users.Worker.email});
+  await provisionedRequest.getByRole("button",{name:"Activate account",exact:true}).click();
+  await provisionedRequest.waitFor({state:"hidden"});
+  await worker.goto(`${origin}/companies`);
+  await worker.getByRole("button",{name:"Open Provisioned Customer",exact:true}).click();
+  await worker.waitForURL("**/tasks");await ready(worker);
+  assert.equal(await worker.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
+  assert.equal(await worker.getByRole("button",{name:"New task",exact:true}).count(),0);
+  assert.equal((await worker.request.post(`${origin}/api/companies/platform`,{headers:{Origin:origin},data:{name:"Forbidden",email:users.Worker.email}})).status(),403);
+  assert.deepEqual(runtimeErrors,[]);
+  await adminContext.close();
+  await platformContext.close();
+  console.log("Unverified seeded Platform Admin creates a new customer; default password login, password change, member approval and role isolation: passed");
   console.log(
     "Two-company browser-to-database verification passed. No hosted data or accounts changed.",
   );

@@ -8,6 +8,7 @@ import { listCompanies } from "@/lib/company-store.mjs";
 import { selectedCompany } from "@/lib/company-selection";
 import { companyLanding } from "@/lib/role-navigation.mjs";
 import { AccessStatus } from "@/components/access-status";
+import { PageLoading } from "@/components/loading-state";
 
 async function Entry({
   searchParams,
@@ -38,7 +39,7 @@ export default function Page(props: {
   searchParams: Promise<{ context?: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">Opening your account…</p>}>
+    <Suspense fallback={<PageLoading />}>
       <Entry {...props} />
     </Suspense>
   );

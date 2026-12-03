@@ -93,7 +93,7 @@ export function CompanySettings({
         <>
           <h2>Invitations</h2>
           <p>
-            Company address: <strong>{directory.settings.slug}</strong>. Share
+            Company code: <strong>{directory.settings.slug}</strong>. Share
             it for access requests, or create a private invitation link. Links
             expire after seven days.
           </p>

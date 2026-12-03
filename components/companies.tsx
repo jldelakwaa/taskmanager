@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ArrowUpRight, Building2, Plus } from "lucide-react";
+import { ArrowUpRight, Building2 } from "lucide-react";
 import { companyRequest, openCompany } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
 import { ManagementShell, type ManagementUser } from "./management-shell";
+import { ContentLoading } from "./loading-state";
 
 type Company = {
   id: string;
@@ -20,12 +21,18 @@ export type CompanyListData = {
   emailVerified: boolean;
   platformAdmin: boolean;
 };
-export function Companies({ user, initialData }: { user: ManagementUser; initialData: CompanyListData }) {
+export function Companies({
+  user,
+  initialData,
+}: {
+  user: ManagementUser;
+  initialData: CompanyListData;
+}) {
   const [data, setData] = useState<CompanyListData | null>(initialData),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false),
-    [form, setForm] = useState<"create" | "join" | null>(null);
+    [form, setForm] = useState<"join" | null>(null);
   async function action(path: string, body: unknown, open = false) {
     if (busy) return;
     setBusy(true);
@@ -49,13 +56,7 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    void action(
-      form === "create" ? "" : "/join",
-      form === "create"
-        ? { name: fields.get("name"), slug: fields.get("slug") }
-        : { slug: fields.get("slug") },
-      form === "create",
-    );
+    void action("/join", { slug: fields.get("slug") });
   }
   return (
     <ManagementShell
@@ -69,25 +70,13 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
           <button
             type="button"
             className="secondary-button"
-            disabled={busy || !data?.emailVerified}
+            disabled={busy || !data}
             onClick={() => {
               setError("");
               setForm("join");
             }}
           >
             Join company
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={busy || !data?.emailVerified}
-            onClick={() => {
-              setError("");
-              setForm("create");
-            }}
-          >
-            <Plus size={16} />
-            Create company
           </button>
         </div>
       </div>
@@ -102,20 +91,13 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
         </p>
       )}
       {!data && !error && (
-        <div
-          className="management-loading"
-          role="status"
-          aria-label="Loading companies"
-        >
-          <div />
-          <div />
-        </div>
+        <ContentLoading label="Loading companies…" />
       )}
       {data && (
         <>
           {!data.emailVerified && (
             <p className="management-notice">
-              Verify your email to create or join a company.{" "}
+              Verify your email before an access request can be approved.{" "}
               <Link href="/verify-email">Verify email</Link>
             </p>
           )}
@@ -141,7 +123,9 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
                   <p>{company.slug}</p>
                 </div>
                 <footer>
-                  <span className="management-role">{company.role === "Admin" ? "Company Admin" : "Member"}</span>
+                  <span className="management-role">
+                    {company.role === "Admin" ? "Company Admin" : "Member"}
+                  </span>
                   {company.suspended ? (
                     <span className="management-role">Access paused</span>
                   ) : (
@@ -166,8 +150,7 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
               <Building2 size={30} />
               <h2>No company selected yet</h2>
               <p>
-                Create a company, join an existing one, or follow an invitation
-                link.
+                Join your company using its code or follow an invitation link.
               </p>
             </section>
           )}
@@ -191,45 +174,29 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
       )}
       {form && (
         <AppDialog
-          title={form === "create" ? "Create company" : "Join company"}
+          title="Join company"
           busy={busy}
           onClose={() => {
             setForm(null);
             setError("");
           }}
         >
-          <p>
-            {form === "create"
-              ? "You’ll become the company’s owner and first administrator."
-              : "Enter the company address provided by its administrator."}
-          </p>
+          <p>Enter the company code provided by its administrator.</p>
           <form onSubmit={submit}>
-            <fieldset disabled={busy || !data?.emailVerified}>
-              {form === "create" && (
-                <label>
-                  Company name
-                  <input name="name" required maxLength={120} autoFocus />
-                </label>
-              )}
+            <fieldset disabled={busy}>
               <label>
-                Company address
+                Company code
                 <input
                   name="slug"
                   required
                   minLength={3}
                   maxLength={63}
                   pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
-                  placeholder={
-                    form === "create" ? "your-company" : "company-address"
-                  }
+                  placeholder="company-code"
                   autoCapitalize="none"
-                  autoFocus={form === "join"}
+                  autoFocus
                 />
-                <small>
-                  {form === "create"
-                    ? "3–63 lowercase letters, numbers or hyphens."
-                    : "For example, coliconstruct."}
-                </small>
+                <small>For example, coliconstruct.</small>
               </label>
               {error && (
                 <p role="alert" className="management-notice error">
@@ -245,13 +212,7 @@ export function Companies({ user, initialData }: { user: ManagementUser; initial
                   Cancel
                 </button>
                 <button className="primary-button" type="submit">
-                  {busy
-                    ? form === "create"
-                      ? "Creating…"
-                      : "Sending…"
-                    : form === "create"
-                      ? "Create company"
-                      : "Request access"}
+                  {busy ? "Sending…" : "Request access"}
                 </button>
               </footer>
             </fieldset>

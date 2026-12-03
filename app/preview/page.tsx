@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { WorkspaceHome } from "@/components/workspace-home";
 import type { Metadata } from "next";
+import { WorkspaceLoading } from "@/components/workspace-loading";
 
 export const metadata: Metadata = {
   title: "Workspace preview | Coliconstruct Task Manager",
@@ -23,7 +24,7 @@ export default function Home() {
   return (
     <Suspense
       fallback={
-        <main className="workspace-loading">Getting your workspace ready…</main>
+        <WorkspaceLoading />
       }
     >
       <Workspace />

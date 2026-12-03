@@ -491,24 +491,6 @@ html[data-theme="dark"] .management-status.paused {
   margin-top: 15px;
   margin-bottom: 0;
 }
-.management-loading {
-  display: grid;
-  gap: 16px;
-}
-.management-loading > span {
-  display: block;
-  height: 34px;
-  width: 200px;
-  background: var(--ws-soft);
-  border-radius: 5px;
-  margin-bottom: 12px;
-}
-.management-loading > div {
-  height: 100px;
-  background: var(--ws-surface);
-  border: 1px solid var(--ws-line);
-  border-radius: 9px;
-}
 .management-skip {
   position: absolute;
   top: -80px;
@@ -606,3 +588,7 @@ html[data-theme="dark"] .management-status.paused {
 .company-detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .management-row-menu > div a { display: block; padding: 12px; color: inherit; white-space: nowrap; }
 @media (max-width: 600px) { .company-detail-panel { padding: 20px; } .company-detail-panel dl { grid-template-columns: 1fr; gap: 8px; } }
+
+.company-code-copy { display: flex !important; align-items: center; flex-wrap: wrap; gap: 12px; }
+.company-code-copy [role="status"] { width: 100%; }
+.company-code-actions { display: flex !important; flex-wrap: wrap; align-items: center; gap: 12px; }

@@ -6,6 +6,7 @@ import { Building2, Menu, ShieldCheck, UserRound, X } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
 import { SignOutButton } from "./sign-out-button";
 import { useMarketingTheme } from "./marketing-theme";
+import { ContentLoading } from "./loading-state";
 import "@/app/workspace.css";
 import "@/app/management.css";
 
@@ -135,16 +136,7 @@ export function ManagementLoading({
 }) {
   return (
     <ManagementShell mode={mode}>
-      <div
-        className="management-loading"
-        role="status"
-        aria-label="Loading companies"
-      >
-        <span />
-        <div />
-        <div />
-        <div />
-      </div>
+      <ContentLoading />
     </ManagementShell>
   );
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { verifyPassword } from "better-auth/crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { migrateWorkspace } from "./migrate-workspace.mjs";
 import {
@@ -16,6 +17,7 @@ import {
   createCompany,
   inviteToCompany,
   listCompanies,
+  readCompanyJoin,
   listInvitations,
   platformCompanies,
   platformCompanyDetails,
@@ -24,6 +26,7 @@ import {
   resolveCompanyContext,
   revokeInvitation,
   setCompanySuspended,
+  setCompanyCode,
   transferCompanyOwner,
 } from "../lib/company-store.mjs";
 
@@ -54,9 +57,9 @@ function adapter(db) {
 }
 const rejected = (status) => (error) => error.status === status;
 const token = (invitation) => invitation.path.split("#")[1];
-const users = `CREATE TABLE "user"(id text PRIMARY KEY,name text NOT NULL,email text UNIQUE NOT NULL,"emailVerified" boolean DEFAULT true,"createdAt" timestamptz DEFAULT now());
+const users = `CREATE TABLE "user"(id text PRIMARY KEY,name text NOT NULL,email text UNIQUE NOT NULL,"emailVerified" boolean DEFAULT true,"createdAt" timestamptz DEFAULT now(),"updatedAt" timestamptz DEFAULT now());
   CREATE TABLE "session"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id));
-  CREATE TABLE "account"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id),"providerId" text);
+  CREATE TABLE "account"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id),"providerId" text,"accountId" text,password text,"createdAt" timestamptz DEFAULT now(),"updatedAt" timestamptz DEFAULT now());
   INSERT INTO "user"(id,name,email) VALUES ('alice','Alice','alice@example.test'),('bob','Bob','bob@example.test'),('staff','Staff','staff@example.test'),('stranger','Stranger','stranger@example.test'),('platform','Platform','platform@example.test'),('unverified','Unverified','unverified@example.test');
   UPDATE "user" SET "emailVerified"=false WHERE id='unverified';`;
 
@@ -85,8 +88,8 @@ test("company migration preserves the existing company, business records and rol
       INSERT INTO tm_task(id,workspace_id,project_id,title,created_by) VALUES ('22222222-2222-4222-8222-222222222222','coliconstruct','11111111-1111-4111-8111-111111111111','Existing task','alice');`);
     const prior = (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t"))
       .rows;
-    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql"]);
-    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql"]);
     assert.deepEqual(
       (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t")).rows,
       prior,
@@ -115,13 +118,15 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
   try {
     await db.exec(users);
     await migrateWorkspace(pool, true);
+    await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
     await t.test(
-      "verified owners create empty companies; identity and role fields cannot be forged",
+      "platform provisions empty companies for designated admins without granting itself tenant access",
       async () => {
         await assert.rejects(
           createCompany(pool, "unverified", {
             name: "Bad",
             slug: "unverified-company",
+            email:"unverified@example.test",
           }),
           rejected(403),
         );
@@ -133,11 +138,13 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
           }),
           rejected(400),
         );
-        alpha = await createCompany(pool, "alice", {
+        alpha = await createCompany(pool, "platform", {
+          email:"alice@example.test",
           name: "Alpha",
           slug: "alpha-company",
         });
-        beta = await createCompany(pool, "bob", {
+        beta = await createCompany(pool, "platform", {
+          email:"bob@example.test",
           name: "Beta",
           slug: "beta-company",
         });
@@ -151,11 +158,12 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
           0,
         );
         await assert.rejects(
-          createCompany(pool, "bob", {
+          createCompany(pool, "platform", {
+            email:"bob@example.test",
             name: "Duplicate",
             slug: "alpha-company",
           }),
-          (error) => error.code === "23505",
+          rejected(409),
         );
         alphaProject = await save(alpha, "alice", "projects", null, {
           name: "Private Alpha",
@@ -176,10 +184,15 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
     await t.test(
       "pending accounts and exact-email lookup stay inside the intended company",
       async () => {
-        await assert.rejects(
-          requestCompanyAccess(pool, "unverified", { slug: alpha.slug }),
-          rejected(403),
-        );
+        await requestCompanyAccess(pool, "unverified", { slug: alpha.slug });
+        await requestCompanyAccess(pool, "unverified", { slug: alpha.slug });
+        assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_join_request WHERE workspace_id=$1 AND user_id='unverified'",[alpha.id])).rows[0].n,1);
+        await assert.rejects(save(alpha,"alice","members","unverified",{role:"Member"}),rejected(403));
+        assert.equal((await listCompanies(pool,"unverified")).items.length,0);
+        const onboarding=await readCompanyJoin(pool,"unverified",alpha.slug);
+        assert.equal(onboarding.verified,false);assert.equal(onboarding.requested,true);assert.equal(onboarding.role,null);
+        await assert.rejects(readCompanyJoin(pool,"unverified","invalid"),rejected(404));
+        await db.query("DELETE FROM tm_join_request WHERE user_id='unverified'");
         await requestCompanyAccess(pool, "staff", { slug: alpha.slug });
         assert.deepEqual(
           (await listRecords(pool, alpha.id, "alice", "accounts")).items.map(
@@ -440,7 +453,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
           rejected(403),
         );
         await db.query(
-          "INSERT INTO tm_platform_admin(user_id) VALUES ('platform')",
+          "INSERT INTO tm_platform_admin(user_id) VALUES ('platform') ON CONFLICT DO NOTHING",
         );
         assert.equal(
           (await platformCompanies(pool, "platform")).items.length,
@@ -482,7 +495,7 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
           1,
         );
         assert.equal(
-          (await db.query("SELECT * FROM tm_platform_audit")).rows.length,
+          (await db.query("SELECT * FROM tm_platform_audit WHERE action IN ('company.suspended','company.reactivated')")).rows.length,
           2,
         );
       },
@@ -577,9 +590,108 @@ test("role constraint upgrade refuses ambiguous legacy managers without changing
     await db.exec("INSERT INTO tm_workspace(id,name,slug) VALUES ('legacy','Legacy','legacy'); INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('legacy','bob','Manager')");
     await assert.rejects(migrateWorkspace(pool,true),/Convert legacy Manager/);
     assert.equal((await db.query("SELECT role FROM tm_membership WHERE user_id='bob'")).rows[0].role,"Manager");
-    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql"]);
     await db.query("UPDATE tm_membership SET role='Member' WHERE user_id='bob'");
-    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql"]);
     await assert.rejects(db.query("UPDATE tm_membership SET role='Manager' WHERE user_id='bob'"),error=>error.code==="23514");
   } finally { await db.close(); }
+});
+
+
+test("one case-insensitive email identity can join two companies without duplicate requests or accounts", async()=>{
+  const db=await PGlite.create(),pool=adapter(db);
+  try {
+    await db.exec(users); await migrateWorkspace(pool,true);
+    await assert.rejects(db.query('INSERT INTO "user"(id,name,email) VALUES ($1,$2,$3)',["copy","Copy","ALICE@example.test"]),error=>error.code==="23505");
+    const attempts=await Promise.allSettled([
+      db.query('INSERT INTO "user"(id,name,email) VALUES ($1,$2,$3)',["identity-one","Person","Same@Example.test"]),
+      db.query('INSERT INTO "user"(id,name,email) VALUES ($1,$2,$3)',["identity-two","Person","same@example.test"]),
+    ]);
+    assert.equal(attempts.filter(result=>result.status==="fulfilled").length,1);
+    assert.equal(attempts.find(result=>result.status==="rejected").reason.code,"23505");
+    const identity=(await db.query('SELECT id FROM "user" WHERE lower(email)=$1',["same@example.test"])).rows[0];
+    await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
+    const alpha=await createCompany(pool,"platform",{name:"Identity Alpha",slug:"identity-alpha",email:"alice@example.test"});
+    const beta=await createCompany(pool,"platform",{name:"Identity Beta",slug:"identity-beta",email:"bob@example.test"});
+    for(const company of [alpha,beta]) {
+      await requestCompanyAccess(pool,identity.id,{slug:company.slug});
+      await requestCompanyAccess(pool,identity.id,{slug:company.slug});
+    }
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,2);
+    await mutateRecord(pool,alpha.id,"alice","members",identity.id,{role:"Member"});
+    await mutateRecord(pool,beta.id,"bob","members",identity.id,{role:"Admin"});
+    const companies=(await listCompanies(pool,identity.id)).items;
+    assert.equal(companies.length,2);
+    assert.equal(companies.find(item=>item.id===alpha.id).role,"Member");
+    assert.equal(companies.find(item=>item.id===beta.id).role,"Admin");
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM "user" WHERE lower(email)=$1',["same@example.test"])).rows[0].n,1);
+  } finally {await db.close();}
+});
+
+
+test("platform provisioning creates hashed admin credentials atomically and never resets an existing identity",async()=>{
+  const db=await PGlite.create(),pool=adapter(db),password="test-only-default-password-123";
+  try {
+    await db.exec(users);await migrateWorkspace(pool,true);
+    await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
+    await db.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',["platform"]);
+    await assert.rejects(createCompany(pool,"alice",{name:"Denied",email:"new@example.test"},{defaultPassword:password}),rejected(403));
+    const company=await createCompany(pool,"platform",{name:"New Customer",email:" NEW.ADMIN@EXAMPLE.TEST "},{defaultPassword:password});
+    assert.equal(company.slug,"new-customer");assert.equal(company.adminAccountCreated,true);
+    const owner=(await db.query('SELECT u.id,u."emailVerified",a.password FROM "user" u JOIN "account" a ON a."userId"=u.id WHERE u.email=$1',["new.admin@example.test"])).rows[0];
+    assert.equal(owner.emailVerified,false);
+    assert.equal(await verifyPassword({hash:owner.password,password}),true);
+    assert.equal((await listCompanies(pool,owner.id)).items[0].role,"Admin");
+    assert.deepEqual((await listCompanies(pool,"platform")).items,[]);
+    assert.equal((await db.query("SELECT actor_id FROM tm_platform_audit WHERE workspace_id=$1",[company.id])).rows[0].actor_id,"platform");
+    const second=await createCompany(pool,"platform",{name:"New Customer",email:"new.admin@example.test"},{defaultPassword:"a-different-default-password"});
+    assert.equal(second.adminAccountCreated,false);assert.notEqual(second.slug,company.slug);
+    assert.equal((await db.query('SELECT password FROM "account" WHERE "userId"=$1',[owner.id])).rows[0].password,owner.password);
+    assert.equal((await listCompanies(pool,owner.id)).items.length,2);
+    await assert.rejects(createCompany(pool,"platform",{name:"Unsafe Assignment",email:"unverified@example.test"}),rejected(403));
+    await assert.rejects(createCompany(pool,"platform",{name:"No Configuration",email:"no-config@example.test"},{defaultPassword:"short"}),rejected(503));
+    assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["no-config@example.test"])).rows.length,0);
+    await db.exec(`CREATE FUNCTION fail_provision_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test audit failure'; END $$; CREATE TRIGGER fail_provision_audit BEFORE INSERT ON tm_platform_audit FOR EACH ROW EXECUTE FUNCTION fail_provision_audit();`);
+    await assert.rejects(createCompany(pool,"platform",{name:"Rollback Customer",email:"rollback@example.test"},{defaultPassword:password}),/test audit failure/);
+    assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["rollback@example.test"])).rows.length,0);
+    assert.equal((await db.query("SELECT id FROM tm_workspace WHERE slug='rollback-customer'")).rows.length,0);
+  } finally {await db.close();}
+});
+
+
+test("only platform can edit unique company codes without changing tenant identities or business records",async()=>{
+  const db=await PGlite.create(),pool=adapter(db);
+  try {
+    await db.exec(users);await migrateWorkspace(pool,true);
+    await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
+    const alpha=await createCompany(pool,"platform",{name:"Code Alpha",slug:"original-code",email:"alice@example.test"});
+    const beta=await createCompany(pool,"platform",{name:"Code Beta",slug:"other-code",email:"bob@example.test"});
+    const project=await mutateRecord(pool,alpha.id,"alice","projects",null,{name:"Preserved project"});
+    await mutateRecord(pool,alpha.id,"alice","tasks",null,{title:"Preserved task",projectId:project.id});
+    await requestCompanyAccess(pool,"staff",{slug:alpha.slug});
+    await mutateRecord(pool,alpha.id,"alice","members","staff",{role:"Member"});
+    await requestCompanyAccess(pool,"unverified",{slug:alpha.slug});
+    await inviteToCompany(pool,alpha.id,"alice",{email:"stranger@example.test",role:"Member"});
+    const immutableTables=["user","account","tm_membership","tm_project","tm_task","tm_activity","tm_audit","tm_join_request","tm_invitation"];
+    async function snapshot(){const result={};for(const table of immutableTables)result[table]=(await db.query(`SELECT to_jsonb(t) AS data FROM "${table}" t ORDER BY to_jsonb(t)::text`)).rows;return result;}
+    const before=await snapshot();
+    await assert.rejects(setCompanyCode(pool,"alice",alpha.id,{slug:"new-code",version:1}),rejected(403));
+    await assert.rejects(setCompanyCode(pool,"staff",alpha.id,{slug:"new-code",version:1}),rejected(403));
+    await assert.rejects(setCompanyCode(pool,"platform",alpha.id,{slug:"bad code",version:1}),rejected(400));
+    await assert.rejects(setCompanyCode(pool,"platform",alpha.id,{slug:beta.slug.toUpperCase(),version:1}),rejected(409));
+    await assert.rejects(setCompanyCode(pool,"platform","missing",{slug:"new-code",version:1}),rejected(404));
+    const changed=await setCompanyCode(pool,"platform",alpha.id,{slug:" NEW-CODE ",version:1});
+    assert.equal(changed.slug,"new-code");assert.equal(changed.id,alpha.id);assert.equal(changed.version,2);
+    await assert.rejects(setCompanyCode(pool,"platform",alpha.id,{slug:"stale-code",version:1}),rejected(409));
+    await assert.rejects(readCompanyJoin(pool,"staff",alpha.slug),rejected(404));
+    assert.equal((await readCompanyJoin(pool,"staff","new-code")).id,alpha.id);
+    assert.equal((await platformCompanyDetails(pool,"platform",alpha.id)).owner_email,"alice@example.test");
+    assert.deepEqual(await snapshot(),before);
+    const noChange=await setCompanyCode(pool,"platform",alpha.id,{slug:"new-code",version:2});
+    assert.equal(noChange.updated,false);assert.equal(noChange.version,2);
+    assert.deepEqual((await db.query("SELECT actor_id,workspace_id,action FROM tm_platform_audit WHERE action='company.code_changed'")).rows,[{actor_id:"platform",workspace_id:alpha.id,action:"company.code_changed"}]);
+    await db.exec(`CREATE FUNCTION fail_code_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test code audit failure'; END $$; CREATE TRIGGER fail_code_audit BEFORE INSERT ON tm_platform_audit FOR EACH ROW EXECUTE FUNCTION fail_code_audit();`);
+    await assert.rejects(setCompanyCode(pool,"platform",alpha.id,{slug:"rollback-code",version:2}),/test code audit failure/);
+    assert.equal((await db.query("SELECT slug FROM tm_workspace WHERE id=$1",[alpha.id])).rows[0].slug,"new-code");
+  } finally {await db.close();}
 });

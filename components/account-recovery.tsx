@@ -1,10 +1,13 @@
 "use client";
+import { ContentLoading } from "./loading-state";
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Mail } from "lucide-react";
+import { namedField, reportFieldError } from "@/lib/form-validation";
 import { authClient } from "@/lib/auth-client";
 import { useMarketingTheme } from "./marketing-theme";
+import { normalizeCompanyCode } from "@/lib/signup-company";
 import { AuthHeader } from "./auth-header";
 import "@/app/auth.css";
 
@@ -21,7 +24,7 @@ export function AccountRecovery({
         <div className="auth-page">
           <AuthHeader />
           <main className="recovery-main">
-            <p role="status">Loading…</p>
+            <ContentLoading />
           </main>
         </div>
       }
@@ -39,6 +42,7 @@ function RecoveryForm({
 }) {
   const params = useSearchParams(),
     token = params.get("token");
+  const company = normalizeCompanyCode(params.get("company"));
   const { theme } = useMarketingTheme();
   const [pending, setPending] = useState(false),
     [done, setDone] = useState(false),
@@ -64,7 +68,7 @@ function RecoveryForm({
     const form = new FormData(event.currentTarget),
       password = String(form.get("password") || "");
     if (mode === "reset" && password !== form.get("confirmPassword")) {
-      setError("Passwords do not match.");
+      reportFieldError(namedField(event.currentTarget,"confirmPassword"),"Passwords do not match.");
       return;
     }
     setPending(true);
@@ -82,7 +86,7 @@ function RecoveryForm({
           : mode === "verify"
             ? await authClient.sendVerificationEmail({
                 email,
-                callbackURL: "/sign-in?verified=1",
+                callbackURL: "/sign-in?verified=1" + (company ? "&company=" + encodeURIComponent(company) : ""),
               })
             : await authClient.requestPasswordReset({
                 email,
@@ -194,6 +198,8 @@ function RecoveryForm({
                         <input
                           id="recovery-confirm"
                           name="confirmPassword"
+                          data-match-field="password"
+                          data-match-message="Passwords do not match."
                           type={showConfirm ? "text" : "password"}
                           autoComplete="new-password"
                           minLength={12}

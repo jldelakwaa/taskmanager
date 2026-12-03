@@ -1,4 +1,5 @@
 "use client";
+import { ContentLoading } from "./loading-state";
 
 import { useRef, useState } from "react";
 import { workspaceRequest } from "@/lib/workspace-client";
@@ -28,7 +29,7 @@ export function ArchivedTasks() {
     <p className="workspace-form-note">Archived tasks keep their history. Restore a task to show it in active views again.</p>
     <button type="button" className="secondary-button" disabled={loading || saving} onClick={() => void load()}>Refresh archived tasks</button>
     {(error || saveError) && <p role="alert">{error || saveError}</p>}
-    {loading && <p role="status">Loading archived tasks…</p>}
+    {loading && <ContentLoading label="Loading archived tasks…" />}
     {!loading && !error && !page.items.length && <p>No archived tasks.</p>}
     <ul>{page.items.map(task => <li key={task.id}>
       <span>{task.title}</span>

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./loading-state.css";
+import { FormValidation } from "@/components/form-validation";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       {/* Grammar extensions can add body attributes before React hydrates. */}
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <FormValidation />
         {children}
       </body>
     </html>

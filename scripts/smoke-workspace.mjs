@@ -66,6 +66,14 @@ try {
     await page.waitForFunction(value=>document.documentElement.dataset.theme===value,value);
     await settings.close();
   }
+  async function fieldPopup(field, submit, container, message) {
+    const height=await container.evaluate(el=>el.getBoundingClientRect().height);
+    await submit();
+    await field.page().waitForFunction(el=>document.activeElement===el,await field.elementHandle());
+    assert.ok(await field.evaluate(el=>!el.validity.valid && Boolean(el.validationMessage)));
+    if(message) assert.match(await field.evaluate(el=>el.validationMessage),message);
+    assert.ok(Math.abs(await container.evaluate(el=>el.getBoundingClientRect().height)-height)<1,"Validation must not add layout space");
+  }
   async function ready(page) {
     await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor();
     await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" });
@@ -107,9 +115,9 @@ try {
     await themePage.route("**/_next/static/**", route => route.request().resourceType() === "script" ? route.abort() : route.continue());
     await themePage.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
     assert.equal(await themePage.locator("html").getAttribute("data-theme"), theme);
-    const screen = themePage.locator(".workspace-app:visible, .app-loading:visible").first();
+    const screen = themePage.locator(".workspace-app:visible, .page-loading:visible").first();
     await screen.waitFor();
-    const expectedColors = theme === "dark" ? ["rgb(15, 29, 45)", "rgb(17, 30, 44)"] : ["rgb(239, 245, 251)", "rgb(240, 245, 250)"];
+    const expectedColors = theme === "dark" ? ["rgb(15, 29, 45)", "rgb(17, 30, 44)"] : ["rgb(239, 245, 251)", "rgb(240, 245, 250)", "rgb(245, 248, 252)"];
     assert.ok(expectedColors.includes(await screen.evaluate(element => getComputedStyle(element).backgroundColor)));
     await themePage.screenshot({ path: `.artifacts/before-hydration-${theme}.png`, fullPage: true });
     await themeContext.close();
@@ -186,6 +194,9 @@ try {
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
   await adminPage.route("**/api/workspace/projects", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage." }) }), { times: 1 });
   await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+  await adminPage.getByRole("dialog").locator('input[name="name"]').fill("   ");
+  await fieldPopup(adminPage.getByRole("dialog").locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save project",exact:true}).click(),adminPage.getByRole("dialog"),/required/);
+  assert.equal(await adminPage.getByRole("dialog").getByRole("alert").count(),0);
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Live project");
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
   await adminPage.getByRole("dialog").getByRole("alert").waitFor();
@@ -198,10 +209,15 @@ try {
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   await adminPage.getByRole("button", { name: "New task", exact: true }).click();
   let dialog = adminPage.getByRole("dialog");
+  await dialog.locator('input[name="title"]').fill("   ");
+  await fieldPopup(dialog.locator('input[name="title"]'),()=>dialog.getByRole("button",{name:"Create task",exact:true}).click(),dialog,/required/);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_task")).rows[0].n,0);
   await dialog.locator('input[name="title"]').fill("Shared inspection");
   await dialog.locator('select[name="assignee"]').selectOption(member.id);
   await dialog.locator('input[name="date"]').fill("2026-11-02");
   await dialog.locator('input[name="time"]').fill("09:00");
+  await dialog.locator('input[name="endTime"]').fill("");
+  await fieldPopup(dialog.locator('input[name="endTime"]'),()=>dialog.getByRole("button",{name:"Create task",exact:true}).click(),dialog,/end time/);
   await dialog.locator('input[name="endTime"]').fill("10:00");
   await dialog.locator('input[name="dueDate"]').fill("2026-11-03");
   await dialog.getByRole("button", { name: "Create task", exact: true }).click();
@@ -323,6 +339,8 @@ try {
   console.log("Daily actor/project/date filters, complete pagination, planned mode, and read-only task history: passed");
 
   await adminPage.goto(`${origin}/admin/settings`); await ready(adminPage);
+  await adminPage.locator('input[name="name"]').fill("   ");
+  await fieldPopup(adminPage.locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save settings",exact:true}).click(),adminPage.locator(".workspace-settings-form"),/required/);
   await adminPage.locator('input[name="name"]').fill("Shared company");
   await adminPage.locator('select[name="weekStartsOn"]').selectOption("Monday");
   await adminPage.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -402,6 +420,9 @@ try {
   await recoveryPage.goto(`${origin}/reset-password?token=${browserToken}`);
   const replacementPassword = randomBytes(24).toString("hex");
   await recoveryPage.locator('input[name="password"]').fill(replacementPassword);
+  await recoveryPage.locator('input[name="confirmPassword"]').fill("different-password-value");
+  await fieldPopup(recoveryPage.locator('input[name="confirmPassword"]'),()=>recoveryPage.getByRole("button",{name:"Save new password",exact:true}).click(),recoveryPage.locator("form"),/Passwords do not match/);
+  assert.equal(await recoveryPage.locator(".auth-error").count(),0);
   await recoveryPage.locator('input[name="confirmPassword"]').fill(replacementPassword);
   await recoveryPage.getByRole("button", { name: "Show password", exact: true }).click();
   assert.equal(await recoveryPage.locator('input[name="password"]').getAttribute("type"), "text");
@@ -475,18 +496,30 @@ try {
   await publicPage.getByRole("alert").getByText("This verification link is invalid or expired.",{exact:false}).waitFor();
   assert.equal(await publicPage.locator(".auth-success").count(),0);
   await publicPage.goto(`${origin}/sign-up`);
+  await publicPage.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
+  await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>publicPage.getByRole("button",{name:"Create account",exact:true}).click(),publicPage.locator("form:visible"));
+  assert.equal(await publicPage.locator(".auth-error:visible").count(),0);
+  const google=publicPage.getByRole("button",{name:"Continue with Google",exact:true});
+  if(await google.isEnabled()) await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>google.click(),publicPage.locator("form:visible"),/company code/);
+  await publicPage.locator('input[name="companyCode"]').fill("smoke-company");
   await publicPage.locator('input[name="name"]').fill("New Company User");
   await publicPage.locator('input[name="email"]').fill("onboarding@example.test");
   await publicPage.locator('input[name="password"]').fill(password);
+  await publicPage.locator('input[name="confirmPassword"]').fill("different-password-value");
+  await fieldPopup(publicPage.locator('input[name="confirmPassword"]'),()=>publicPage.getByRole("button",{name:"Create account",exact:true}).click(),publicPage.locator("form:visible"),/Passwords do not match/);
+  assert.equal(await publicPage.locator(".auth-error:visible").count(),0);
   await publicPage.locator('input[name="confirmPassword"]').fill(password);
   await publicPage.getByRole("button",{name:"Create account",exact:true}).click();
-  await publicPage.waitForURL(url => url.pathname === "/companies");
+  await publicPage.waitForURL(url => url.pathname === "/join-company");
+  await publicPage.getByRole("status").filter({hasText:"Access requested"}).waitFor();
   await publicPage.getByRole("link",{name:"Verify email",exact:true}).waitFor();
-  assert.equal(await publicPage.getByRole("button",{name:"Create company",exact:true}).isDisabled(),true);
+  assert.equal(await publicPage.getByRole("button",{name:"Create company",exact:true}).count(),0);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_join_request r JOIN \"user\" u ON u.id=r.user_id WHERE lower(u.email)='onboarding@example.test'")).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_workspace")).rows[0].count,1);
   await publicContext.close();
   assert.deepEqual(errors,[]);
   console.log("Public/account pages fit both themes and sizes; verification states, signup next step and search shortcut: passed");
+  console.log("Field popups focus required/whitespace/password/schedule fields without layout changes across signup, recovery, settings, project and task forms: passed");
   console.log("Isolated full-stack workspace smoke passed. No production accounts or data changed.");
 } finally {
   if (browser) await browser.close();

@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 4);
+      assert.equal((await migrateWorkspace(pool)).length, 5);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 4);
+      assert.equal((await migrateWorkspace(pool, true)).length, 5);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);

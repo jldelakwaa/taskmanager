@@ -12,6 +12,7 @@ import {
   ManagementLoading,
 } from "@/components/management-shell";
 import { AccessStatus } from "@/components/access-status";
+import { CompanyCodeSettings } from "@/components/company-code-settings";
 import { OpenCompanyButton } from "@/components/open-company-button";
 import { PlatformCompanyStatus } from "@/components/platform-company-status";
 
@@ -61,8 +62,10 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       <section className="management-panel company-detail-panel">
         <h2>Company details</h2>
         <dl>
-          <dt>Company address</dt>
-          <dd>{company.slug}</dd>
+          <dt>Company code</dt>
+          <dd>
+            <CompanyCodeSettings company={company} />
+          </dd>
           <dt>Owner</dt>
           <dd>
             {company.owner_name || "Unassigned"}

@@ -14,6 +14,7 @@ import {
   resolveCompany,
   revokeInvitation,
   setCompanySuspended,
+  setCompanyCode,
   transferCompanyOwner,
 } from "@/lib/company-store.mjs";
 
@@ -108,10 +109,10 @@ async function handle(
       return json({ message: "Request origin is not allowed." }, 403);
     const data = await body(request);
     if (request.method === "POST") {
-      if (parts.length === 0) {
-        const result = await createCompany(pool, session.user.id, data);
-        await select(result.id);
-        return json(result, 201);
+      if (parts.length === 0 || (parts.length === 1 && action === "platform")) {
+        // Creating a customer company must not change the actor's selected
+        // company or grant them access to that customer's business data.
+        return json(await createCompany(pool, session.user.id, data),201);
       }
       if (parts.length === 1 && action === "select") {
         if (
@@ -156,6 +157,8 @@ async function handle(
           await transferCompanyOwner(pool, companyId, session.user.id, data),
         );
     }
+    if (request.method === "PATCH" && parts.length === 3 && action === "platform" && detail === "code")
+      return json(await setCompanyCode(pool, session.user.id, id, data));
     if (
       request.method === "PATCH" &&
       parts.length === 2 &&
@@ -169,7 +172,7 @@ async function handle(
     const code = (error as { code?: string }).code;
     if (code === "23505")
       return json(
-        { message: "That company address is already in use. Choose another." },
+        { message: "That company code is already in use. Choose another." },
         409,
       );
     if (["42P01", "42703"].includes(code || ""))

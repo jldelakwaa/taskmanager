@@ -1056,3 +1056,10 @@
 .workspace-account-menu > div { display: grid; gap: 4px; padding: 8px 0; }
 .workspace-account-menu a { padding: 10px 8px; color: var(--ws-muted); text-decoration: none; border-radius: 6px; }
 .workspace-account-menu a:hover { background: var(--ws-soft); color: var(--ws-ink); }
+
+.account-password-form { max-width: 480px; }
+.account-password-form fieldset { border: 0; padding: 0; display: grid; gap: 18px; }
+.account-password-form label { display: grid; gap: 8px; font-size: 12px; }
+.password-settings-input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--ws-line); border-radius: 7px; padding: 0 10px; background: var(--ws-bg); }
+.password-settings-input input { min-width: 0; width: 100%; padding: 12px 0; border: 0; background: transparent; color: var(--ws-ink); }
+.account-password-form .primary-button { justify-self: start; }

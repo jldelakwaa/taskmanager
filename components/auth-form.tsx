@@ -1,9 +1,11 @@
 "use client";
+import { ContentLoading, LoadingIndicator } from "./loading-state";
 
 import Link from "next/link";
 import { AuthHeader } from "./auth-header";
 import {
   ArrowRight,
+  Building2,
   Check,
   Eye,
   EyeOff,
@@ -16,15 +18,38 @@ import { useMarketingTheme } from "./marketing-theme";
 import "@/app/auth.css";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState, type FormEvent } from "react";
+import {
+  normalizeCompanyCode,
+  rememberCompanyRequest,
+  companyJoinPath,
+} from "@/lib/signup-company";
+import { namedField, reportFieldError } from "@/lib/form-validation";
 import { authClient } from "@/lib/auth-client";
 
-function pendingInvitation() { try{return Boolean(sessionStorage.getItem("taskmanager-invite"));}catch{return false;} }
+function pendingInvitation() {
+  try {
+    return Boolean(sessionStorage.getItem("taskmanager-invite"));
+  } catch {
+    return false;
+  }
+}
 
 function CallbackMessage() {
   const params = useSearchParams();
   const error = params.get("error");
-  if (error && /token|expired|signature/i.test(error)) return <p role="alert" className="auth-error">This verification link is invalid or expired. <Link href="/verify-email">Request another link</Link>.</p>;
-  if (!error && params.get("verified") === "1") return <p role="status" className="auth-success">Email verification complete. Sign in to continue.</p>;
+  if (error && /token|expired|signature/i.test(error))
+    return (
+      <p role="alert" className="auth-error">
+        This verification link is invalid or expired.{" "}
+        <Link href="/verify-email">Request another link</Link>.
+      </p>
+    );
+  if (!error && params.get("verified") === "1")
+    return (
+      <p role="status" className="auth-success">
+        Email verification complete. Sign in to continue.
+      </p>
+    );
   if (!params.has("error")) return null;
   return (
     <p role="alert" className="auth-error">
@@ -34,13 +59,35 @@ function CallbackMessage() {
   );
 }
 
-export function AuthForm({
+function AuthFormContent({
   mode,
   googleEnabled,
 }: {
   mode: "sign-in" | "sign-up";
   googleEnabled: boolean;
 }) {
+  const params = useSearchParams();
+  const [companyCode, setCompanyCode] = useState(params.get("company") || "");
+  const invited = params.get("invited") === "1";
+  const company = normalizeCompanyCode(companyCode);
+  const companyQuery = company
+    ? "?company=" + encodeURIComponent(company)
+    : invited
+      ? "?invited=1"
+      : "";
+  function prepareCompany() {
+    if (pendingInvitation()) return "/invite";
+    if (signingUp && !invited && !company) {
+      const field = document.getElementById(`${formId}-company`) as HTMLInputElement | null;
+      reportFieldError(field, "Enter the company code provided by your administrator.");
+      return null;
+    }
+    if (company) {
+      rememberCompanyRequest(company);
+      return companyJoinPath(company);
+    }
+    return "/enter";
+  }
   const formId = useId();
   const signingUp = mode === "sign-up";
   const { theme } = useMarketingTheme();
@@ -52,13 +99,17 @@ export function AuthForm({
 
   async function signInWithGoogle() {
     if (pending || !googleEnabled) return;
+    const destination = prepareCompany();
+    if (!destination) return;
     setPending(true);
     setError("");
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: pendingInvitation()?"/invite":"/enter",
-        errorCallbackURL: "/sign-in?error=google",
+        callbackURL: destination,
+        errorCallbackURL:
+          "/sign-in?error=google" +
+          (company ? "&company=" + encodeURIComponent(company) : ""),
       });
       if (result.error) {
         setError("Unable to continue with Google. Please try again.");
@@ -80,18 +131,27 @@ export function AuthForm({
     const password = String(form.get("password") ?? "");
     const name = String(form.get("name") ?? "").trim();
     if (signingUp && !name) {
-      setError("Enter your name.");
+      reportFieldError(namedField(event.currentTarget, "name"), "Enter your name.");
       return;
     }
     if (signingUp && password !== form.get("confirmPassword")) {
-      setError("Passwords do not match.");
+      reportFieldError(namedField(event.currentTarget, "confirmPassword"), "Passwords do not match.");
       return;
     }
+    const destination = prepareCompany();
+    if (!destination) return;
     setPending(true);
     setError("");
     try {
       const result = signingUp
-        ? await authClient.signUp.email({ name, email, password, callbackURL: "/sign-in?verified=1" })
+        ? await authClient.signUp.email({
+            name,
+            email,
+            password,
+            callbackURL:
+              "/sign-in?verified=1" +
+              (company ? "&company=" + encodeURIComponent(company) : ""),
+          })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
         setError(
@@ -99,13 +159,22 @@ export function AuthForm({
             ? "Sign-in is not available yet. You can explore the sample workspace below."
             : result.error.status === 429
               ? "Too many attempts. Please wait a minute and try again."
-              : signingUp
-                ? "We could not create your account. Check your details or try signing in."
-                : "Unable to sign in. Check your email and password and try again.",
+              : signingUp &&
+                  /USER_ALREADY_EXISTS|EMAIL_ALREADY/i.test(
+                    result.error.code || "",
+                  )
+                ? "An account with this email already exists. Sign in with that account to join this company."
+                : signingUp
+                  ? "We could not create your account. Check your details or sign in with an existing account."
+                  : "Unable to sign in. Check your email and password and try again.",
         );
         return;
       }
-      router.replace(pendingInvitation()?"/invite":"/enter");
+      // A synthetic duplicate response is not authentication. Never use the
+      // returned user object as proof that this browser owns an existing account.
+      if (signingUp && !result.data?.token) {
+        router.replace("/sign-in" + companyQuery);
+      } else router.replace(destination);
       router.refresh();
     } catch {
       setError("Unable to connect. Please try again shortly.");
@@ -172,31 +241,66 @@ export function AuthForm({
             </h1>
             <p>
               {signingUp
-                ? "Create an account to join or manage a company."
+                ? "Use one account to join your companies."
                 : "Access your companies and tasks."}
             </p>
           </div>
           <Suspense fallback={null}>
             <CallbackMessage />
           </Suspense>
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            disabled={pending || !googleEnabled}
-            className="auth-google"
-          >
-            <GoogleMark />
-            Continue with Google
-          </button>
-          {!googleEnabled && (
-            <p className="auth-google-note">Google sign-in is being set up.</p>
+          {!signingUp && company && (
+            <p className="auth-field-help">
+              Sign in to continue joining company <strong>{company}</strong>.
+            </p>
           )}
-          <div className="auth-divider">
-            <span />
-            or continue with email
-            <span />
-          </div>
           <form onSubmit={submit} aria-busy={pending}>
+            {signingUp && !invited && (
+              <label htmlFor={`${formId}-company`}>
+                Company code
+                <div className="auth-input">
+                  <Building2 size={16} />
+                  <input
+                    id={`${formId}-company`}
+                    name="companyCode"
+                    required
+                    value={companyCode}
+                    onChange={(event) =>
+                      setCompanyCode(event.target.value.toLowerCase())
+                    }
+                    minLength={3}
+                    maxLength={63}
+                    pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    placeholder="e.g. coliconstruct"
+                    disabled={pending}
+                  />
+                </div>
+                <small className="auth-field-help">
+                  Ask your company administrator for the code. Joining requires
+                  approval.
+                </small>
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={signInWithGoogle}
+              disabled={pending || !googleEnabled}
+              className="auth-google"
+            >
+              <GoogleMark />
+              Continue with Google
+            </button>
+            {!googleEnabled && (
+              <p className="auth-google-note">
+                Google sign-in is being set up.
+              </p>
+            )}
+            <div className="auth-divider">
+              <span />
+              or continue with email
+              <span />
+            </div>
             <fieldset disabled={pending}>
               {signingUp && (
                 <label htmlFor={`${formId}-name`}>
@@ -280,6 +384,8 @@ export function AuthForm({
                     <input
                       id={`${formId}-confirmPassword`}
                       name="confirmPassword"
+                      data-match-field="password"
+                      data-match-message="Passwords do not match."
                       type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
                       placeholder="Re-enter your password"
@@ -289,7 +395,9 @@ export function AuthForm({
                     />
                     <button
                       type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      onClick={() =>
+                        setShowConfirmPassword(!showConfirmPassword)
+                      }
                       aria-label={
                         showConfirmPassword
                           ? "Hide confirm password"
@@ -297,7 +405,11 @@ export function AuthForm({
                       }
                       aria-pressed={showConfirmPassword}
                     >
-                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showConfirmPassword ? (
+                        <EyeOff size={16} />
+                      ) : (
+                        <Eye size={16} />
+                      )}
                     </button>
                   </div>
                 </label>
@@ -305,22 +417,30 @@ export function AuthForm({
             </fieldset>
             {error && (
               <p role="alert" className="auth-error">
-                {error}
+                {error}{" "}
+                {signingUp && (
+                  <Link href={"/sign-in" + companyQuery}>Sign in</Link>
+                )}
               </p>
             )}
-            <button type="submit" disabled={pending} className="auth-submit">
+            <button type="submit" disabled={pending} aria-busy={pending} aria-label={pending ? (signingUp ? "Creating account…" : "Signing in…") : undefined} className="auth-submit">
               {pending
-                ? "Please wait…"
+                ? <LoadingIndicator label={signingUp ? "Creating account…" : "Signing in…"} />
                 : signingUp
                   ? "Create account"
                   : "Sign In"}
-              <ArrowRight size={16} />
+              {!pending && <ArrowRight size={16} />}
             </button>
           </form>
-          {!signingUp && <p className="auth-switch"><Link href="/forgot-password">Forgot password?</Link> · <Link href="/verify-email">Verify email</Link></p>}
+          {!signingUp && (
+            <p className="auth-switch">
+              <Link href="/forgot-password">Forgot password?</Link> ·{" "}
+              <Link href="/verify-email">Verify email</Link>
+            </p>
+          )}
           <p className="auth-switch">
             {signingUp ? "Already have an account? " : "New to the workspace? "}
-            <Link href={signingUp ? "/sign-in" : "/sign-up"}>
+            <Link href={(signingUp ? "/sign-in" : "/sign-up") + companyQuery}>
               {signingUp ? "Sign In" : "Create an account"}
             </Link>
           </p>
@@ -334,6 +454,26 @@ export function AuthForm({
         <span>Your team. Your work. One shared view.</span>
       </footer>
     </div>
+  );
+}
+
+export function AuthForm(props: {
+  mode: "sign-in" | "sign-up";
+  googleEnabled: boolean;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="auth-page">
+          <AuthHeader />
+          <main className="recovery-main">
+            <ContentLoading label={props.mode === "sign-up" ? "Loading sign-up…" : "Loading sign-in…"} />
+          </main>
+        </div>
+      }
+    >
+      <AuthFormContent {...props} />
+    </Suspense>
   );
 }
 

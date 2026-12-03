@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Clock3, LoaderCircle, LockKeyhole, RefreshCw } from "lucide-react";
 import { SignOutButton } from "./sign-out-button";
+import { PageLoading } from "./loading-state";
 import "@/app/access-status.css";
 
 type AccessState = "pending" | "setup" | "unavailable" | "restricted" | "platform-restricted" | "unconfigured" | "loading";
@@ -17,20 +18,20 @@ const messages = {
   restricted: { label: "ADMINISTRATOR ACCESS", title: "This page is for administrators", description: "You can still view your tasks and projects. Contact a team administrator if you need access to this page." },
   "platform-restricted": { label: "PLATFORM ACCESS", title: "Platform access required", description: "Only platform administrators can manage customer companies. Open your companies to continue." },
   unconfigured: { label: "GETTING STARTED", title: "Sign-in is being set up", description: "Task Manager isn’t ready for sign-in yet. Contact your team administrator for help." },
-  loading: { label: "TASK MANAGER", title: "Checking your access…", description: "Please wait while we get things ready for you." },
 };
 
 export function AccessStatus({ state, email }: { state: AccessState; email?: string }) {
   const router = useRouter();
   const [checking, startTransition] = useTransition();
   const [checked, setChecked] = useState(false);
-  const message = messages[state];
-  const loading = state === "loading";
-  const Icon = loading ? LoaderCircle : state === "pending" ? Clock3 : LockKeyhole;
 
   function checkAccess() {
     startTransition(() => { setChecked(true); router.refresh(); });
   }
+
+  if (state === "loading") return <PageLoading />;
+  const message = messages[state];
+  const Icon = state === "pending" ? Clock3 : LockKeyhole;
 
   return (
     <main className="access-screen">
@@ -39,12 +40,11 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
           <BrandLogo priority />
           <span>Task Manager</span>
         </Link>
-        <section className="access-card" aria-labelledby="access-title" aria-busy={loading || checking}>
-          <span className={`access-icon${loading ? " access-icon-loading" : ""}`}><Icon size={26} aria-hidden="true" /></span>
+        <section className="access-card" aria-labelledby="access-title" aria-busy={checking}>
+          <span className="access-icon"><Icon size={26} aria-hidden="true" /></span>
           <h1 id="access-title">{message.title}</h1>
           <p className="access-description">{message.description}</p>
           {email && <div className="access-account"><span>Signed in as</span><strong>{email}</strong></div>}
-          {loading ? <p className="access-feedback" role="status">Loading your account…</p> : <>
             <div className="access-actions">
               {state === "platform-restricted" ? <Link className="access-primary" href="/enter?context=company">Company access</Link> : state === "restricted" ? <Link className="access-primary" href="/enter?context=company">Back to your work</Link>
                 : state === "unconfigured" ? <Link className="access-primary" href="/preview">Explore the demo</Link>
@@ -58,7 +58,6 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
             <p className="access-feedback" role="status" aria-live="polite">
               {checking ? "Checking your latest access permissions…" : checked ? state === "pending" ? "Your team access is still pending. Please contact an administrator." : "Still unable to continue. Please contact your administrator." : ""}
             </p>
-          </>}
         </section>
         <p className="access-footer">Coliconstruct Engineering Services</p>
       </div>

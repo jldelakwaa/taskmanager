@@ -1,4 +1,5 @@
 "use client";
+import { namedField, reportFieldError } from "@/lib/form-validation";
 import { CompanySettings } from "./company-settings";
 
 import Link from "next/link";
@@ -175,7 +176,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     const form = new FormData(event.currentTarget);
     const name = clean(String(form.get("name") ?? ""));
     if (!name) {
-      setError("Enter a workspace name.");
+      reportFieldError(namedField(event.currentTarget,"name"),"Enter a company name.");
       return;
     }
     if (
@@ -639,7 +640,7 @@ function MemberDialog({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = clean(String(form.get("name") ?? ""));
-    if (!name && !remote) return;
+    if (!name && !remote) { reportFieldError(namedField(event.currentTarget,"name"),"Enter a name."); return; }
     await onSave({
       ...member,
       id: member?.id ?? localId(),
@@ -765,7 +766,7 @@ function ProjectDialog({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = remote ? clean(String(form.get("name") ?? "")) : project?.name ?? clean(String(form.get("name") ?? ""));
-    if (!name) return;
+    if (!name) { reportFieldError(namedField(event.currentTarget,"name"),"Enter a project name."); return; }
     await onSave({
       ...project,
       id: project?.id ?? localId(),

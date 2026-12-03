@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-state";
 import Link from "next/link";
 import {
   useCallback,
@@ -11,11 +12,13 @@ import {
   Building2,
   MoreHorizontal,
   Pause,
+  Plus,
   Play,
   RefreshCw,
   Search,
 } from "lucide-react";
 import { companyRequest, CompanyRequestError } from "@/lib/company-client";
+import { CreateCompanyDialog } from "./create-company-dialog";
 import { AppDialog } from "./app-dialog";
 import { ManagementShell, type ManagementUser } from "./management-shell";
 
@@ -27,7 +30,13 @@ type Company = {
   version: number;
 };
 type Page = { items: Company[]; nextCursor: string | null };
-export function PlatformCompanies({ user, initialPage }: { user: ManagementUser; initialPage: Page }) {
+export function PlatformCompanies({
+  user,
+  initialPage,
+}: {
+  user: ManagementUser;
+  initialPage: Page;
+}) {
   const [page, setPage] = useState<Page>(initialPage);
   const [search, setSearch] = useState(""),
     [draft, setDraft] = useState(""),
@@ -36,6 +45,7 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
     [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<Company | null>(null);
   const generation = useRef(0);
   const skipInitialLoad = useRef(true);
@@ -72,7 +82,10 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
     [search, status],
   );
   useEffect(() => {
-    if (skipInitialLoad.current) { skipInitialLoad.current=false; return; }
+    if (skipInitialLoad.current) {
+      skipInitialLoad.current = false;
+      return;
+    }
     const tracker = generation,
       current = ++tracker.current;
     const params = new URLSearchParams({ search, status });
@@ -143,19 +156,33 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
     <ManagementShell mode="platform" platformAdmin user={user}>
       <div className="management-heading">
         <h1>Companies</h1>
-        <button
-          type="button"
-          className="management-icon-button"
-          aria-label="Refresh companies"
-          title="Refresh"
-          disabled={loading || busy}
-          onClick={() => {
-            setLoading(true);
-            void load();
-          }}
-        >
-          <RefreshCw size={17} />
-        </button>
+        <div className="management-heading-actions">
+          <button
+            type="button"
+            className="primary-button"
+            disabled={busy}
+            onClick={() => {
+              setError("");
+              setCreating(true);
+            }}
+          >
+            <Plus size={16} />
+            Create company
+          </button>
+          <button
+            type="button"
+            className="management-icon-button"
+            aria-label="Refresh companies"
+            title="Refresh"
+            disabled={loading || busy}
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+          >
+            <RefreshCw size={17} />
+          </button>
+        </div>
       </div>
       {error && !confirm && (
         <p role="alert" className="management-notice error">
@@ -204,9 +231,7 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
           </select>
         </div>
         {loading && (
-          <p role="status" className="management-list-loading">
-            Loading companies…
-          </p>
+          <div className="management-list-loading"><LoadingIndicator label="Loading companies…" /></div>
         )}
         {page.items.length > 0 && (
           <table
@@ -227,7 +252,12 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
               {page.items.map((company) => (
                 <tr key={company.id}>
                   <td>
-                    <Link href={"/platform/companies/" + encodeURIComponent(company.id)} className="platform-company-name">
+                    <Link
+                      href={
+                        "/platform/companies/" + encodeURIComponent(company.id)
+                      }
+                      className="platform-company-name"
+                    >
                       {company.name}
                     </Link>
                     <span className="platform-company-address">
@@ -324,6 +354,19 @@ export function PlatformCompanies({ user, initialPage }: { user: ManagementUser;
           </div>
         )}
       </section>
+      {creating && (
+        <CreateCompanyDialog
+          onClose={() => setCreating(false)}
+          onCreated={(company) => {
+            setCreating(false);
+            setNotice(
+              `${company.name} created. ${company.adminAccountCreated ? "The Company Admin account uses the configured default password." : "The existing account keeps its password."}`,
+            );
+            setLoading(true);
+            void load();
+          }}
+        />
+      )}
       {confirm && (
         <AppDialog
           title={confirm.suspended ? "Reactivate company" : "Pause company"}

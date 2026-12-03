@@ -542,3 +542,10 @@
 .auth-page .secondary-button { background: var(--auth-surface); color: var(--auth-ink); border-color: var(--auth-line); }
 .recovery-main .auth-card a, .auth-error a { color: var(--auth-blue); text-decoration: underline; text-underline-offset: 3px; }
 .recovery-main .auth-card > p { margin: 16px 0; font-size: 13px; line-height: 1.8; }
+
+.auth-card > form > label { margin-bottom: 20px; }
+.join-company-correction { margin: 24px 0; }
+.join-company-correction summary { cursor: pointer; color: var(--auth-muted); }
+.join-company-correction form { display: grid; gap: 12px; margin-top: 16px; }
+.join-company-correction input { width: 100%; border: 1px solid var(--auth-line); border-radius: 7px; background: var(--auth-bg); color: var(--auth-ink); padding: 12px; margin-top: 8px; }
+.join-company-refresh { color: var(--auth-blue, #287cc6); text-decoration: underline; }

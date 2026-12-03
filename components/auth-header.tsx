@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
 import { ThemeToggle } from "./theme-toggle";
 
-export function AuthHeader() {
+export function AuthHeader({ showTheme = true }: { showTheme?: boolean }) {
   return (
     <header className="auth-header">
       <Link href="/" className="auth-brand" aria-label="Coliconstruct home">
@@ -15,7 +15,7 @@ export function AuthHeader() {
           <ArrowLeft size={14} />
           Home
         </Link>
-        <ThemeToggle />
+        {showTheme && <ThemeToggle />}
       </div>
     </header>
   );

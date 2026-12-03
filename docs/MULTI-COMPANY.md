@@ -1,22 +1,22 @@
 # Multiple-company foundation
 
-Implemented and verified on 2026-12-02 (Asia/Manila).
+Foundation implemented on 2026-12-02; platform provisioning flow updated on 2026-12-03 (Asia/Manila).
 
 ## What is implemented
 
-- `/companies`: create a company, request access using its address, view pending requests, and select an existing membership.
+- `/companies`: request access using a company code, view pending requests, and select an existing membership. Company creation is not available here.
 - Each company has its own owner, Company Admin/Member roles, branding, settings, projects, tasks, history, and daily reports.
 - One login can belong to several companies with different roles. Fresh sessions with multiple memberships must choose a company.
 - `/admin/accounts`: shows only this company's memberships and explicit join requests. Unrelated registrations and other companies' users are not searchable here.
 - `/admin/settings`: name/logo settings, company address, seven-day invitation links, invitation revocation, and confirmed ownership transfer to another verified active administrator.
 - `/invite`: sign in/register using the invited email, verify email ownership, and explicitly accept. Acceptance never silently changes an existing active membership's role.
-- `/platform`: explicitly granted platform administrators can list customer companies and pause/reactivate service, with an audit trail. Platform privilege does not grant access to tenant tasks, reports, or member directories.
+- `/platform`: explicitly granted platform administrators create customer companies, assign their first Company Admin, and pause/reactivate service, with an audit trail. Platform privilege does not grant access to tenant tasks, reports, or member directories.
 
 The existing custom `tm_membership` table remains the single role/membership authority; there is no second organization membership system.
 
 ## Interface conventions
 
-Platform administration and company selection share the workspace's theme colors, sidebar/header proportions, buttons, dialogs, and account controls. Platform companies appear in a responsive table with server-side search/status filters and cursor pagination. Pause/reactivate actions live in each row's menu and require confirmation. Company creation and access requests open in dialogs, keeping memberships as the main content on My companies.
+Platform administration and company selection share the workspace's theme colors, sidebar/header proportions, buttons, dialogs, and account controls. Platform companies appear in a responsive table with server-side search/status filters and cursor pagination. Pause/reactivate actions live in each row's menu and require confirmation. Company creation opens in the platform directory; access requests open in the company chooser. Both use dialogs and field-validation popups.
 
 Public account screens share the sign-in logo/header. Verification and recovery state text reflects actual availability; unavailable services do not display instructions for missing input fields. Invalid verification-link errors take priority over success URL flags. Home-page wording describes multiple companies and differentiates recorded activity from planned work.
 
@@ -24,11 +24,11 @@ The workspace keeps keyboard search but omits its visible Ctrl K hint, repeated 
 
 ## Onboarding and verification
 
-Company creators, people requesting company access, and invitation recipients must have `user.emailVerified=true` in the database. This is checked afresh on the server. A new join request cannot be approved until email ownership is verified. Existing memberships retain access; the legacy administrator is not locked out by this change.
+Platform Admin is explicitly provisioned and can create companies without email delivery or email verification. Initial Company Admin accounts provisioned by Platform Admin can sign in immediately; their email is not falsely marked verified. Reusing an existing unverified account requires an existing active Admin membership (such as the seeded Company Admin) or the acting Platform Admin identity. Other existing accounts must verify email before being assigned. Invitation recipients must have `user.emailVerified=true` in the database. Sign-up can submit a pending company access request before verification, but that request grants no membership and cannot be approved until email ownership is verified. These conditions are checked afresh on the server. Existing memberships retain access; the legacy administrator is not locked out by this change.
 
 Email delivery remains deliberately pending. Invitation links can be copied and shared manually; no email is sent by invitation creation. Verified Google accounts can complete company onboarding once OAuth is configured correctly. Email/password users must complete the email verification flow once delivery is configured. Signing up alone never grants company membership.
 
-Companies may have up to five companies per owner during the pilot. Each company may create up to 50 invitations per hour. These are server-enforced pilot abuse limits, not paid subscription entitlements. Join requests are also bounded per identity.
+Only Platform Admin can create companies; the earlier self-service five-company pilot limit no longer applies. Each company may create up to 50 invitations per hour. This is a server-enforced abuse limit, not a paid subscription entitlement. Join requests are also bounded per identity.
 
 ## Company selection and request isolation
 
@@ -103,3 +103,28 @@ Preview the constraint upgrade with `pnpm companies:roles`; apply with `pnpm com
 Authenticated headers keep account controls on the right; appearance is under account preferences (`/settings`) or platform account settings (`/account`). Public preview controls remain available without an account.
 
 Navigation reads use a single SQL statement for company selection, membership validation, and role context. Directory and platform detail reads also use one statement. Initial company lists render on the server rather than waiting for a second browser request. React request memoization shares session and company context only within a render request; permissions are not cached across requests. Admin page guards use the lightweight role context rather than reloading the task snapshot. Business writes still validate membership inside their own locked transaction.
+
+## Company selection at sign-up
+
+Ordinary sign-up requires the company code (the existing company slug). The same code is retained when an existing email is redirected to sign-in, when Google authentication returns, and in verification callbacks. Invitations already identify the company and skip the code field. Sign-in has no company picker; it shows a continuation notice only when the person is joining another company.
+
+After authentication, `/join-company?company=...` shows the selected company and request status. An explicit registration/sign-in submission stores a one-use browser intent, allowing the continuation to submit the pending request. A plain page visit or prefetch creates no request. Invalid codes can be corrected without creating another account. Repeated requests are idempotent. Joining an existing membership opens it; inactive memberships require the administrator to reactivate access.
+
+Emails identify users globally, not separately per company. Migration 005 adds `tm_user_email_normalized`, a unique index on `lower(user.email)`, including protection against concurrent or case-only duplicates. It neither merges accounts nor rewrites emails. A single user ID can hold memberships in several companies, each with its own role, approval and data access.
+
+## Validation messages
+
+All forms share browser constraint-validation popups through the root `FormValidation` component. Required fields, whitespace-only required text, confirmation passwords and conditional schedule fields focus the first invalid control and show a native message without inserting an error card or changing layout. Editing the field clears the custom validity state; changes to a related password/time field also clear dependent errors. HTML type, length, pattern and range validation remains active, as does server-side validation. Non-submit actions such as Google sign-up validate the company field through the same `reportFieldError` helper. Connection, permission, conflict and save errors continue using the form's error area.
+
+## Platform company provisioning
+
+1. Sign in with `ADMINPLATFORM_SEED_EMAIL` and `ADMINPLATFORM_SEED_PASSWORD` and open `/platform`.
+2. Create company asks only for company name and company email. The company code is generated from the name, with a suffix when needed. The email identifies the first Company Admin and owner.
+3. A new email creates a Better Auth-compatible credential account using `COMPANY_ADMIN_DEFAULT_PASSWORD` (12–128 characters, server-only environment variable). Existing identities are reused with unchanged passwords and sign-in methods. The account, credential, company, membership and platform audit event commit atomically; an error rolls back all of them.
+4. The Platform Admin keeps the current company selection and receives no implicit customer-company membership. Company details show administrator contacts and a company code with Copy and Edit actions.
+5. The Company Admin signs in using the company email and default password for a new account, or their original sign-in method for an existing account. Password accounts can change the password in Account settings (`/account`) without email delivery; changing it revokes other sessions.
+6. Members sign up with the company code, verify their email, and wait for Company Admin approval.
+
+Only a Platform Admin can edit a company code. Codes are normalized to lowercase, must be unique, and contain 3–63 letters, numbers or internal hyphens. Saving checks the company version to reject stale edits and records a `company.code_changed` platform audit event. Share the new code for future sign-ups; the old code stops resolving. Company IDs, existing memberships, invitations, tasks and history remain unchanged. No database migration is needed for code editing.
+
+Set `COMPANY_ADMIN_DEFAULT_PASSWORD` in Vercel's production environment before deploying this flow. The default is never returned by the API or displayed in the company directory. No existing customer records, owners, roles or passwords are migrated by this UI/provisioning change.

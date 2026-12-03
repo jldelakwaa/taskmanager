@@ -1,4 +1,5 @@
 "use client";
+import { ContentLoading } from "./loading-state";
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -53,7 +54,7 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
       <p className="workspace-form-note">Status counts are unique tasks, including their initial status when created. A task may appear in several counts. Every completion and reopen remains in the log.</p>
     </>}
     {error && <div role="alert" className="workspace-notice">{error} <button type="button" className="secondary-button" onClick={reload} disabled={loading}>Retry activity</button></div>}
-    {loading && !data && <p role="status">Loading activity…</p>}
+    {loading && !data && <ContentLoading label="Loading activity…" />}
     {data && !data.items.length && <div className="workspace-empty"><h3>No recorded activity</h3><p>{kind === "report" ? "No changes match this date and these filters." : "There are no changes visible to your account yet."}</p></div>}
     <ol className="activity-timeline">
       {data?.items.map(event => <li key={event.id} className="activity-event" data-event-id={event.id}>

@@ -28,7 +28,7 @@ The workspace has real page routes and a shared sidebar:
 | --- | --- |
 | `/companies` | Company memberships, selection, company creation and access requests |
 | `/invite` | Accept a company-specific invitation using a verified account |
-| `/platform` | Separate platform administration for company service access |
+| `/platform` | Create companies and Company Admin accounts; manage company service access |
 | `/dashboard` | Task summary, board, daily agenda, and team progress |
 | `/tasks` | Task board and table, search, filters, creation, and editing |
 | `/calendar` | Monthly calendar and date links to reports |
@@ -118,6 +118,8 @@ pnpm auth:seed-admin
 The seed creates a real Better Auth email/password account using its password hashing and initializes database Admin membership for `WORKSPACE_ID` (default `coliconstruct`). Existing membership roles/active state are preserved on repeats. It does not verify the email, create a login session, or reset existing passwords. To initialize membership for an existing account, run `pnpm auth:seed-admin --existing-user`. Deliberate role changes for an existing membership belong in the administrator UI.
 
 For a separate Platform Admin account, set `ADMINPLATFORM_SEED_EMAIL`, `ADMINPLATFORM_SEED_NAME`, and `ADMINPLATFORM_SEED_PASSWORD` in `.env`, then run `pnpm auth:seed-platform-admin`. This grants platform administration without company membership. Use `--existing-user` to reuse an existing account without resetting its password. Company seeding does not grant platform access; neither command removes existing administrators.
+
+Platform Admin creates companies with company name and email. Set `COMPANY_ADMIN_DEFAULT_PASSWORD` (12–128 characters) in the server environment for new Company Admin accounts; existing accounts keep their password. Company codes are generated automatically. Company Admins can change the default password under Account settings without email delivery. Ordinary accounts cannot create companies. See [the provisioning flow](docs/MULTI-COMPANY.md#platform-company-provisioning).
 
 For an existing account without the password-seeding workflow, set `WORKSPACE_ADMIN_USER_ID` to its auth user ID and run `pnpm workspace:init`. This also preserves existing membership state. In Vercel, set the same `WORKSPACE_ID`, the database/auth configuration, and redeploy the reviewed code; do not add seed passwords to Vercel. Sign in and open `/admin`. Remove local seed password variables after setup and store generated credentials securely. Do not run seed/init commands automatically during builds or application startup.
 

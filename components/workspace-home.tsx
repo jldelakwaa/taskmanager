@@ -1,5 +1,6 @@
 "use client";
 
+import { namedField, reportFieldError } from "@/lib/form-validation";
 import { BrandLogo } from "./brand-logo";
 import { CompanyLogo } from "./company-logo";
 import { ThemeToggle } from "./theme-toggle";
@@ -306,7 +307,7 @@ function WorkspaceContent({
         </nav>
         <div className="sidebar-bottom">
           {remote && <details className="workspace-account-menu"><summary>{access?.name || "Account"}</summary><div>
-            <Link href="/settings">Account preferences</Link>
+            <Link href="/account">Account settings</Link>
             {(access?.companyCount || 0) > 1 && <Link href="/companies?switch=1">Switch company</Link>}
             {access?.platformAdmin && <Link href="/platform">Platform Admin</Link>}
           </div></details>}
@@ -1037,9 +1038,7 @@ function TaskDialog({
     }
     const title = String(form.get("title") ?? "").trim();
     if (!title) {
-      (
-        event.currentTarget.elements.namedItem("title") as HTMLInputElement
-      ).focus();
+      reportFieldError(namedField(event.currentTarget,"title"),"Enter a task title.");
       return;
     }
     const projectValue = String(form.get("project"));
@@ -1163,6 +1162,8 @@ function TaskDialog({
             Scheduled date
             <input
               name="date"
+              data-required-with={remote ? "time,endTime" : undefined}
+              data-required-message="Choose a scheduled date for the task times."
               disabled={progressOnly}
               type="date"
               required={!remote}
@@ -1173,6 +1174,8 @@ function TaskDialog({
             Time
             <input
               name="time"
+              data-required-with={remote ? "endTime" : undefined}
+              data-required-message="Choose a start time."
               disabled={progressOnly}
               type="time"
               defaultValue={task?.time ?? (remote ? "" : "09:00")}
@@ -1182,7 +1185,7 @@ function TaskDialog({
         {remote && <>
           <p className="workspace-form-note">Times use {directory.settings.timezone}. Leave the time blank for an all-day task.</p>
           <div className="form-row">
-            <label>End time<input name="endTime" type="time" disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></label>
+            <label>End time<input name="endTime" type="time" data-required-with="time" data-required-message="Choose an end time." disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></label>
             <label>End date (if different)<input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></label>
           </div>
           <label>Due date<input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></label>

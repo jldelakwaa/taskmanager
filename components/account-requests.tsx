@@ -1,4 +1,5 @@
 "use client";
+import { ContentLoading } from "./loading-state";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, Search, UserCheck } from "lucide-react";
@@ -105,7 +106,7 @@ export function AccountRequests() {
     </div>
     {message && <p className="workspace-success" role="status">{message}</p>}
     {error && <p className="workspace-notice" role="alert">{error}</p>}
-    {loading ? <p className="account-request-loading" role="status"><LoaderCircle size={18} className="animate-spin" />Loading registered accounts…</p>
+    {loading ? <ContentLoading label="Loading registered accounts…" />
       : !accounts.length && !error ? <div className="workspace-empty"><UserCheck size={26} /><h3>{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p>Only requests and memberships for your company appear here. Refresh to check for new requests.</p></div> : null}
     {!loading && accounts.length > 0 && <div className="account-request-list">{accounts.map(account => <article className="account-request-card" key={account.id}>
       <div className="account-request-person"><h3>{account.name}</h3><p>{account.email}</p><span>Registered {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(account.created_at))}</span></div>

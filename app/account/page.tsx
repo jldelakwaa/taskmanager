@@ -8,6 +8,7 @@ import {
   ManagementShell,
   ManagementLoading,
 } from "@/components/management-shell";
+import { PasswordSettings } from "@/components/password-settings";
 import { AppearanceSettings } from "@/components/appearance-settings";
 
 export const metadata = {
@@ -18,15 +19,17 @@ async function Content() {
   await connection();
   if (!authConfigured()) return <AccessStatus state="unconfigured" />;
   const { user } = await requireSession();
-  let platformAdmin;
+  let platformAdmin = false,
+    hasPassword = false;
   try {
-    platformAdmin = Boolean(
-      (
-        await pool.query("SELECT 1 FROM tm_platform_admin WHERE user_id=$1", [
-          user.id,
-        ])
-      ).rowCount,
-    );
+    const settings = (
+      await pool.query(
+        `SELECT EXISTS(SELECT 1 FROM tm_platform_admin WHERE user_id=$1) AS platform_admin, EXISTS(SELECT 1 FROM "account" WHERE "userId"=$1 AND "providerId"='credential' AND password IS NOT NULL) AS has_password`,
+        [user.id],
+      )
+    ).rows[0];
+    platformAdmin = settings.platform_admin;
+    hasPassword = settings.has_password;
   } catch {
     return <AccessStatus state="unavailable" />;
   }
@@ -40,7 +43,10 @@ async function Content() {
       <div className="management-heading">
         <h1>Account settings</h1>
       </div>
-      <AppearanceSettings />
+      <div className="workspace-page-stack">
+        <AppearanceSettings />
+        {hasPassword && <PasswordSettings />}
+      </div>
     </ManagementShell>
   );
 }

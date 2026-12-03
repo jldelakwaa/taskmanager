@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-state";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -82,7 +83,7 @@ export function CompanyInvitation() {
         </p>
         {error && <p role="alert">{error}</p>}
         {loading ? (
-          <p role="status">Checking your account…</p>
+          <LoadingIndicator label="Checking invitation…" />
         ) : !token ? (
           <p role="alert">
             This invitation link is incomplete. Ask your company administrator
@@ -90,8 +91,8 @@ export function CompanyInvitation() {
           </p>
         ) : !signedIn ? (
           <p>
-            <Link href="/sign-in">Sign in</Link> or{" "}
-            <Link href="/sign-up">create an account</Link> to continue.
+            <Link href="/sign-in?invited=1">Sign in</Link> or{" "}
+            <Link href="/sign-up?invited=1">create an account</Link> to continue.
           </p>
         ) : !verified ? (
           <p>
