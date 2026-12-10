@@ -139,6 +139,7 @@ try {
     await platform.goto(`${origin}/platform`);
     await platform.getByRole("button",{name:"Create company",exact:true}).click();
     const dialog=platform.getByRole("dialog",{name:"Create company",exact:true});
+    await dialog.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
     const height=await dialog.evaluate(el=>el.getBoundingClientRect().height);
     await dialog.getByRole("button",{name:"Create company",exact:true}).click();
     assert.equal(await dialog.locator('input[name="name"]').evaluate(el=>el===document.activeElement && el.validity.valueMissing),true);
@@ -197,6 +198,36 @@ try {
   await unverified.getByRole("heading",{name:"Choose company",exact:true}).waitFor();
   assert.equal(await unverified.getByRole("button",{name:"Create company",exact:true}).count(),0);
   await login(platform,"Platform");
+  const modalWrites = [];
+  const trackModalWrites = request => {
+    if (/^\/api\/(companies|workspace)/.test(new URL(request.url()).pathname) && !["GET", "HEAD"].includes(request.method())) modalWrites.push(request.url());
+  };
+  platform.on("request", trackModalWrites);
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(platform, theme);
+    for (const width of [1280, 390]) {
+      await platform.setViewportSize({ width, height: 844 });
+      await platform.getByRole("button", { name: "Create company", exact: true }).click();
+      const modal = platform.getByRole("dialog", { name: "Create company", exact: true });
+      await modal.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+      assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert.equal(await modal.getByRole("textbox", { name: "Company name", exact: true }).evaluate(el => el === document.activeElement), true);
+      await modal.getByRole("textbox", { name: "Company name", exact: true }).fill("Unsaved company draft");
+      await modal.getByRole("textbox", { name: "Company email", exact: true }).fill("unsaved@example.test");
+      const button = await modal.getByRole("button", { name: "Create company", exact: true }).boundingBox();
+      assert.ok(button.height >= 36 && button.height <= 40 && button.width < 180);
+      await platform.screenshot({ path: `.artifacts/company-modal-${theme}-${width}.png`, fullPage: true });
+      await platform.keyboard.press("Escape");
+      await modal.waitFor({ state: "hidden" });
+      await platform.waitForFunction(() => document.activeElement?.textContent?.includes("Create company"));
+    }
+  }
+  platform.off("request", trackModalWrites);
+  assert.deepEqual(modalWrites, [], "Company modal audit must not create records");
+  await changeTheme(platform, "light");
+  await platform.setViewportSize({ width: 1280, height: 900 });
+  console.log("Shared company modal fits desktop/mobile and both themes, focuses labelled fields, restores focus and sends no business writes: passed");
+
   assert.equal(
     (
       await unverified.request.post(`${origin}/api/companies`, {
@@ -213,6 +244,9 @@ try {
   const signup=await signupContext.newPage();
   signup.on("pageerror",error=>runtimeErrors.push(error.message));
   async function invalidCodePopup(page, field, button, container) {
+    await container.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+    });
     const height=await container.evaluate(el=>el.getBoundingClientRect().height);
     for(const value of ["bad code","-invalid","invalid-","bad_code"]){
       await field.fill(value);await button.click();
@@ -371,6 +405,7 @@ try {
   );
   await bob.goto(`${origin}/admin/users`);
   await ready(bob);
+  await bob.getByRole("tab", { name: "Invitations", exact: true }).click();
   await bob.locator('input[name="email"]').fill("invalid-email");
   await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
   assert.equal(await bob.locator('input[name="email"]').evaluate(el=>el===document.activeElement && el.validity.typeMismatch),true);
@@ -623,7 +658,7 @@ try {
   await codeDialog.locator('input[name="slug"]').fill("alpha-company");
   const beforeCodeHeight=await codeDialog.evaluate(el=>el.getBoundingClientRect().height);
   await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
-  await platform.waitForFunction(()=>document.querySelector('dialog[open] input[name="slug"]')?.validationMessage.includes("already in use"));
+  await platform.waitForFunction(()=>document.querySelector('[role="dialog"] input[name="slug"]')?.validationMessage.includes("already in use"));
   assert.equal(await codeDialog.getByRole("alert").count(),0);
   assert.equal(await codeDialog.evaluate(el=>el.getBoundingClientRect().height),beforeCodeHeight);
   await codeDialog.locator('input[name="slug"]').fill(newProvisionedCode);
@@ -730,6 +765,7 @@ try {
   assert.equal((await pool.query("SELECT workspace_id FROM tm_join_request WHERE user_id=$1",[codeIdentity.id])).rows[0].workspace_id,provisioned.id);
   await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[codeIdentity.id]);
   await companyAdmin.goto(`${origin}/admin/users`);await ready(companyAdmin);
+  await companyAdmin.getByRole("tab", { name: "Account access", exact: true }).click();
   const codeRequest=companyAdmin.locator(".account-request-card").filter({hasText:"code-member@example.test"});
   await codeRequest.getByRole("button",{name:"Activate account",exact:true}).click();await codeRequest.waitFor({state:"hidden"});
   await newCodeMember.getByRole("button",{name:"Check access",exact:true}).click();
@@ -740,6 +776,7 @@ try {
   console.log("Company code editing: duplicate popup, persistence, stale edit recovery, rejected old code and sign-up with the new code: passed");
   assert.equal((await worker.request.post(`${origin}/api/companies/join`,{headers:{Origin:origin},data:{slug:provisioned.slug}})).status(),200);
   await companyAdmin.goto(`${origin}/admin/users`);await ready(companyAdmin);
+  await companyAdmin.getByRole("tab", { name: "Account access", exact: true }).click();
   const provisionedRequest=companyAdmin.locator(".account-request-card").filter({hasText:users.Worker.email});
   await provisionedRequest.getByRole("button",{name:"Activate account",exact:true}).click();
   await provisionedRequest.waitFor({state:"hidden"});

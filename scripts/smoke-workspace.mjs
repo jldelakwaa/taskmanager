@@ -67,6 +67,9 @@ try {
     await settings.close();
   }
   async function fieldPopup(field, submit, container, message) {
+    await container.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+    });
     const height=await container.evaluate(el=>el.getBoundingClientRect().height);
     await submit();
     await field.page().waitForFunction(el=>document.activeElement===el,await field.elementHandle());
@@ -192,13 +195,20 @@ try {
   console.log("Admin adds registered user; Member access and admin restriction: passed");
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
-  await adminPage.route("**/api/workspace/projects", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage." }) }), { times: 1 });
+  await adminPage.route("**/api/workspace/projects", async route => {
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage." }) });
+  }, { times: 1 });
   await adminPage.getByRole("button", { name: "New project", exact: true }).click();
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("   ");
   await fieldPopup(adminPage.getByRole("dialog").locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save project",exact:true}).click(),adminPage.getByRole("dialog"),/required/);
   assert.equal(await adminPage.getByRole("dialog").getByRole("alert").count(),0);
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Live project");
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
+  assert.equal(await adminPage.getByRole("button", { name: "Save project", exact: true }).isDisabled(), true);
+  assert.equal(await adminPage.getByRole("button", { name: "Close project editor", exact: true }).isDisabled(), true);
+  await adminPage.keyboard.press("Escape");
+  assert.equal(await adminPage.getByRole("dialog").isVisible(), true, "Saving drafts cannot be dismissed");
   await adminPage.getByRole("dialog").getByRole("alert").waitFor();
   assert.equal(await adminPage.getByRole("dialog").locator('input[name="name"]').inputValue(), "Live project");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 0);
@@ -242,6 +252,102 @@ try {
   await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   assert.match(await adminPage.locator("body").innerText(), /Unscheduled/);
   console.log("Unscheduled/unassigned tasks render without sample fallback or date errors: passed");
+
+  // Read-only layout and interaction audit, using the isolated records above.
+  const uiWrites = [];
+  const trackUiWrites = request => {
+    if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD"].includes(request.method())) uiWrites.push(request.url());
+  };
+  adminPage.on("request", trackUiWrites);
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(adminPage, theme);
+    for (const width of [1280, 390]) {
+      await adminPage.setViewportSize({ width, height: 900 });
+      const suffix = `${theme}-${width}`;
+      await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
+      const projectTable = adminPage.getByRole("region", { name: "Projects table", exact: true });
+      await projectTable.getByRole("row").filter({ hasText: "Live project" }).waitFor();
+      assert.match(await projectTable.innerText(), /1 of 2 completed/);
+      assert.equal(await projectTable.getByRole("progressbar").getAttribute("aria-valuenow"), "50");
+      const editBox = await projectTable.getByRole("button", { name: "Edit Live project", exact: true }).boundingBox();
+      assert.ok(editBox.x >= 0 && editBox.x + editBox.width <= width, "Project actions remain visible on mobile");
+      await adminPage.getByRole("textbox", { name: "Search projects", exact: true }).fill("no project matches");
+      await adminPage.getByRole("heading", { name: "No matching projects", exact: true }).waitFor();
+      await adminPage.getByRole("textbox", { name: "Search projects", exact: true }).fill("");
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/projects-table-${suffix}.png`, fullPage: true });
+      await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+      const projectDialog = adminPage.getByRole("dialog");
+      await projectDialog.evaluate(async el => {
+        await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+      });
+      const saveBox = await projectDialog.getByRole("button", { name: "Save project", exact: true }).boundingBox();
+      assert.ok(saveBox.height >= 36 && saveBox.height <= 40 && saveBox.width < 180, JSON.stringify(saveBox));
+      assert.ok(await projectDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await adminPage.screenshot({ path: `.artifacts/project-modal-${suffix}.png`, fullPage: true });
+      if (width === 390) await adminPage.keyboard.press("Escape");
+      else await projectDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await projectDialog.waitFor({ state: "hidden" });
+      await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("New project"));
+
+      await adminPage.goto(`${origin}/admin/users`); await ready(adminPage);
+      const membersTab = adminPage.getByRole("tab", { name: "Members", exact: true });
+      await membersTab.click();
+      assert.equal(await membersTab.getAttribute("aria-selected"), "true");
+      assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
+      await membersTab.press("ArrowRight");
+      await adminPage.getByRole("region", { name: "Company invitations", exact: true }).waitFor();
+      await adminPage.locator('input[name="email"]').fill("draft@example.test");
+      await adminPage.getByRole("tab", { name: "Account access", exact: true }).click();
+      await adminPage.getByRole("combobox", { name: "Account access status", exact: true }).waitFor();
+      assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
+      await adminPage.getByRole("tab", { name: "Invitations", exact: true }).click();
+      assert.equal(await adminPage.locator('input[name="email"]').inputValue(), "draft@example.test");
+      await adminPage.getByRole("tab", { name: "Invitations", exact: true }).press("Home");
+      assert.equal(await membersTab.getAttribute("aria-selected"), "true");
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/team-tabs-${suffix}.png`, fullPage: true });
+      await adminPage.getByRole("button", { name: "Add member", exact: true }).click();
+      const memberDialog = adminPage.getByRole("dialog", { name: "Add registered member", exact: true });
+      await fieldPopup(memberDialog.getByRole("textbox", { name: "Registered email", exact: true }), () => memberDialog.getByRole("button", { name: "Save member", exact: true }).click(), memberDialog);
+      await memberDialog.getByRole("textbox", { name: "Registered email", exact: true }).fill("draft@example.test");
+      assert.ok(await memberDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await adminPage.screenshot({ path: `.artifacts/member-modal-${suffix}.png`, fullPage: true });
+      await memberDialog.getByRole("button", { name: "Close member editor", exact: true }).click();
+      await memberDialog.waitFor({ state: "hidden" });
+      await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("Add member"));
+
+
+      await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+      await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
+      assert.equal(await adminPage.locator(".task-card").count(), 2);
+      await adminPage.getByRole("button", { name: /Clear filters/ }).click();
+      assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).inputValue(), "all");
+      await adminPage.screenshot({ path: `.artifacts/tasks-board-${suffix}.png`, fullPage: true });
+      await adminPage.getByRole("button", { name: "Table", exact: true }).click();
+      const taskTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
+      assert.match(await taskTable.getByRole("row").filter({ hasText: "Unscheduled review" }).innerText(), /Unassigned/);
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/tasks-table-${suffix}.png`, fullPage: true });
+      await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+      const taskDialog = adminPage.getByRole("dialog");
+      await taskDialog.evaluate(async el => {
+        await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+      });
+      assert.ok(await taskDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await adminPage.screenshot({ path: `.artifacts/task-modal-${suffix}.png`, fullPage: true });
+      const createBox = await taskDialog.getByRole("button", { name: "Create task", exact: true }).boundingBox();
+      assert.ok(createBox.height >= 36 && createBox.height <= 40 && createBox.width < 180);
+      await taskDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Board", exact: true }).click();
+    }
+  }
+  adminPage.off("request", trackUiWrites);
+  assert.deepEqual(uiWrites, [], "UI audit must not submit business writes");
+  await changeTheme(adminPage, "light");
+  await adminPage.setViewportSize({ width: 1280, height: 900 });
+  console.log("Projects table, compact modals, team tabs and keyboard navigation, task filters and unassigned labels: passed at desktop/mobile in both themes without business writes");
+
 
   await adminPage.reload(); await ready(adminPage); await adminPage.getByText("Shared inspection", { exact: true }).first().click();
   dialog = adminPage.getByRole("dialog"); await dialog.locator('input[name="title"]').fill("Unsaved draft");
@@ -332,7 +438,8 @@ try {
   const mobileHistory = adminPage.getByRole("dialog", { name: "Task history", exact: true });
   await mobileHistory.locator(".activity-event").first().waitFor();
   assert.ok(await mobileHistory.evaluate(element => element.scrollWidth <= element.clientWidth));
-  await adminPage.screenshot({ path: ".artifacts/task-history-mobile-dark.png" });
+  await mobileHistory.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+  await adminPage.screenshot({ path: ".artifacts/task-history-mobile-dark.png", animations: "disabled" });
   await mobileHistory.getByRole("button", { name: "Close task history", exact: true }).click();
   await changeTheme(adminPage,"light");
   await adminPage.setViewportSize({ width: 1280, height: 900 });
@@ -357,7 +464,7 @@ try {
   await adminPage.getByRole("button", { name: /Edit/, exact: false }).first().click();
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Renamed project");
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click(); await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
-  await memberPage.goto(`${origin}/tasks`); await ready(memberPage); await memberPage.getByText("Renamed project", { exact: true }).first().waitFor();
+  await memberPage.goto(`${origin}/tasks`); await ready(memberPage); await memberPage.locator(".task-card .project-tag").filter({ hasText: "Renamed project" }).first().waitFor();
   await adminPage.goto(`${origin}/team`); await ready(adminPage);
   await adminPage.route("**/api/workspace/snapshot", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Temporary read failure." }) }), { times: 1 });
   await adminPage.getByRole("button", { name: "Refresh data", exact: true }).click();

@@ -1,13 +1,8 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #163250;
-}
+@import "tw-animate-css";
+@import "./ui-theme.css";
 
 html[data-theme="dark"] {
-  --background: #0f1d2d;
-  --foreground: #e1edf8;
   color-scheme: dark;
 }
 
@@ -35,28 +30,31 @@ button,
 select {
   cursor: pointer;
 }
-button,
-input,
-select,
-textarea {
-  font: inherit;
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 }
 button:disabled {
   cursor: default;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid #60adf4;
-  outline-offset: 3px;
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
 }
 .workspace-app {
   --blue: #1976d2;
   --navy: #173956;
-  --muted: #8391a1;
-  --border: #e8edf3;
+  --border: var(--ws-line, #d1dfed);
   display: flex;
   min-height: 100vh;
   color: #203a54;
@@ -1370,80 +1368,13 @@ textarea:focus-visible {
   background: none;
   border: none;
 }
-.task-dialog {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(550px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
-  overflow: auto;
-  padding: 27px;
-  border: 1px solid #dfebf4;
-  border-radius: 15px;
-  box-shadow: 0 25px 100px #0d33513b;
-  color: #355775;
-  background: #fff;
-}
-.task-dialog::backdrop {
-  background: #17324e55;
-  backdrop-filter: blur(4px);
-}
-.task-dialog header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 25px;
-}
-.task-dialog h2 {
-  font-size: 23px;
-  letter-spacing: -0.5px;
-  font-weight: 550;
-  margin-top: 7px;
-}
-.task-dialog label {
-  display: block;
-  font-size: 12px;
-  margin-bottom: 17px;
-  color: #7f94a8;
-}
-.task-dialog input,
-.task-dialog select,
-.task-dialog textarea {
-  display: block;
-  width: 100%;
-  border: 1px solid #dce6ef;
-  border-radius: 6px;
-  padding: 10px;
-  margin-top: 7px;
-  color: #42617d;
-  font-size: 13px;
-  background: #fff;
-}
-.task-dialog textarea {
-  resize: vertical;
-}
-.task-dialog input::placeholder,
-.task-dialog textarea::placeholder {
-  color: #acbac8;
-}
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 15px;
 }
-.task-dialog footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 9px;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding-top: 19px;
-  margin-top: 9px;
-}
-.task-dialog footer > span {
-  margin-right: auto;
-  font-size: 10px;
-  color: #a0b1c1;
+@media (max-width: 380px) {
+  .form-row { grid-template-columns: 1fr; gap: 0; }
 }
 .workspace-loading {
   display: grid;
@@ -1817,16 +1748,6 @@ textarea:focus-visible {
   .team-progress {
     padding: 18px;
   }
-  .task-dialog {
-    padding: 21px;
-  }
-  .task-dialog footer {
-    flex-wrap: wrap;
-  }
-  .task-dialog footer > span {
-    flex: 0 0 100%;
-    margin-bottom: 5px;
-  }
 }
 @media (max-width: 380px) {
   .breadcrumb {
@@ -1858,10 +1779,6 @@ textarea:focus-visible {
   }
   .sample-label {
     display: none;
-  }
-  .form-row {
-    grid-template-columns: 1fr;
-    gap: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

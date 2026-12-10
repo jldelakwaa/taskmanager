@@ -6,6 +6,10 @@ import { companyRequest, CompanyRequestError } from "@/lib/company-client";
 import { reportFieldError } from "@/lib/form-validation";
 import { CopyCompanyCode } from "./copy-company-code";
 import { AppDialog } from "./app-dialog";
+import { FormDialogFooter } from "./form-dialog";
+import { FormField } from "./form-field";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { Pencil } from "lucide-react";
 
 type Code = { id: string; slug: string; version: number };
@@ -91,10 +95,8 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
             their access.
           </p>
           <form onSubmit={submit}>
-            <fieldset disabled={busy}>
-              <label>
-                Company code
-                <input
+            <fieldset disabled={busy} className="grid min-w-0 gap-5">
+              <FormField label="Company code" description="3–63 lowercase letters, numbers or hyphens."><Input
                   ref={codeField}
                   name="slug"
                   required
@@ -113,37 +115,36 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
                   }}
                   autoFocus
                 />
-                <small>3–63 lowercase letters, numbers or hyphens.</small>
-              </label>
+              </FormField>
               {error && (
-                <p role="alert" className="management-notice error">
+                <p role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               )}
               {conflict && (
-                <button
+                <Button
                   type="button"
-                  className="secondary-button"
+                  variant="outline"
                   onClick={() => {
                     setDraft(null);
                     router.refresh();
                   }}
                 >
                   Reload current code
-                </button>
+                </Button>
               )}
-              <footer>
-                <button
+              <FormDialogFooter>
+                <Button
                   type="button"
-                  className="secondary-button"
+                  variant="outline"
                   onClick={() => setDraft(null)}
                 >
                   Cancel
-                </button>
-                <button type="submit" className="primary-button">
+                </Button>
+                <Button type="submit" aria-busy={busy}>
                   {busy ? "Saving…" : "Save code"}
-                </button>
-              </footer>
+                </Button>
+              </FormDialogFooter>
             </fieldset>
           </form>
         </AppDialog>

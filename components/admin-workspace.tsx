@@ -1,12 +1,19 @@
 "use client";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { CompanySettings } from "./company-settings";
+import { ProjectsPanel } from "./projects-panel";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { Label } from "./ui/label";
+import { FormField } from "./form-field";
+import { NativeSelect } from "./ui/native-select";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useId, useRef, useState, type FormEvent } from "react";
 import {
-  Archive,
-  ArchiveRestore,
   UserRoundMinus,
   UserRoundCheck,
   ArrowUpRight,
@@ -36,6 +43,7 @@ const tabs = [
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
 export function AdminWorkspace({ section }: { section: AdminSection }) {
+  const searchParams = useSearchParams();
   const { directory, saveDirectory, remote, saving, conflict, role: viewerRole, error: dataError } = useWorkspaceData();
   const tasks = useWorkspaceTasks();
   const [query, setQuery] = useState("");
@@ -48,7 +56,9 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
   const [editingProject, setEditingProject] = useState<
     Project | null | undefined
   >(undefined);
-  const [archived, setArchived] = useState(false);
+  const [teamTab, setTeamTab] = useState(
+    searchParams.get("tab") === "access" ? "access" : "members",
+  );
   const settingsVersion = useRef<number | undefined>(undefined);
   const activeAdmins = directory.members.filter(
     (member) => member.active && member.accessRole === "Admin",
@@ -60,13 +70,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const projects = directory.projects.filter(
-    (project) =>
-      (archived || !project.archived) &&
-      `${project.name} ${project.description}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+
 
   async function saveMember(member: Member) {
     setError("");
@@ -148,6 +152,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     setMessage(remote ? "Project saved." : "Sample project saved. It is available when creating a task.");
   }
   async function toggleProject(project: Project) {
+    if (!project.archived && !window.confirm(`Archive ${project.name}? Existing tasks will be preserved.`)) return;
     setError("");
     if (
       !remote && !project.archived &&
@@ -308,7 +313,37 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           </section>
         </>
       )}
+      {section === "users" && remote && (
+        <div className="team-tabs" role="tablist" aria-label="Team management">
+          {[
+            { id: "members", label: "Members" },
+            { id: "invitations", label: "Invitations" },
+            { id: "access", label: "Account access" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              id={`team-tab-${tab.id}`}
+              role="tab"
+              aria-selected={teamTab === tab.id}
+              aria-controls={`team-panel-${tab.id}`}
+              tabIndex={teamTab === tab.id ? 0 : -1}
+              onClick={() => setTeamTab(tab.id)}
+              onKeyDown={(event) => {
+                const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                const index = buttons.indexOf(event.currentTarget);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+                buttons[next].focus();
+                buttons[next].click();
+              }}
+            >{tab.label}</button>
+          ))}
+        </div>
+      )}
       {section === "users" && (
+        <div id="team-panel-members" role={remote ? "tabpanel" : undefined} aria-labelledby={remote ? "team-tab-members" : undefined} hidden={remote && teamTab !== "members"} tabIndex={remote ? 0 : undefined}>
         <section className="workspace-panel admin-table-panel">
           <div className="workspace-section-toolbar">
             <div>
@@ -427,118 +462,15 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
             </div>
           )}
         </section>
+        </div>
       )}
       {section === "projects" && (
-        <>
-          <div className="workspace-section-toolbar">
-            <div>
-              <h2>A space for every kind of work.</h2>
-            </div>
-            <button
-              className="primary-button"
-              onClick={() => {
-                setError("");
-                setEditingProject(null);
-              }}
-            >
-              <Plus size={16} />
-              New project
-            </button>
-          </div>
-          <div className="workspace-section-toolbar">
-            <label className="workspace-search">
-              <Search size={15} />
-              <input
-                aria-label="Search projects"
-                placeholder="Find a project…"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <label className="workspace-checkbox">
-              <input
-                type="checkbox"
-                checked={archived}
-                onChange={(event) => setArchived(event.target.checked)}
-              />
-              Include archived
-            </label>
-          </div>
-          <div className="directory-grid">
-            {projects.map((project) => {
-              const assigned = tasks.filter(
-                (task) => task.project === project.name,
-              );
-              const done = assigned.filter(
-                (task) => task.status === "Done",
-              ).length;
-              return (
-                <article
-                  className="directory-card project-card"
-                  key={project.id}
-                >
-                  <div className="directory-card-top">
-                    <span className="workspace-panel-symbol">
-                      <FolderClosed size={22} />
-                    </span>
-                    <span
-                      className={`member-state ${project.archived ? "inactive" : "active"}`}
-                    >
-                      <i />
-                      {project.archived ? "Archived" : "Active"}
-                    </span>
-                  </div>
-                  <h3>{project.name}</h3>
-                  <p>
-                    {project.description ||
-                      "A shared space for your team's tasks."}
-                  </p>
-                  <div className="directory-card-stats">
-                    <span>{assigned.length} tasks</span>
-                    <span>{done} completed</span>
-                  </div>
-                  <div className="directory-progress">
-                    <span
-                      style={{
-                        width: `${assigned.length ? (done / assigned.length) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
-                  <footer>
-                    <button
-                      className="secondary-button record-icon-action"
-                      aria-label={`Edit ${project.name}`}
-                      title={`Edit ${project.name}`}
-                      onClick={() => {
-                        setError("");
-                        setEditingProject(project);
-                      }}
-                    >
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      className="secondary-button record-icon-action"
-                      aria-label={`${project.archived ? "Restore" : "Archive"} ${project.name}`}
-                      title={`${project.archived ? "Restore" : "Archive"} ${project.name}`}
-                      onClick={() => toggleProject(project)}
-                    >
-                      {project.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-                    </button>
-                  </footer>
-                </article>
-              );
-            })}
-          </div>
-          {!projects.length && (
-            <div className="workspace-empty">
-              <FolderClosed size={26} />
-              <h3>No matching projects</h3>
-              <p>Try another search or include archived projects.</p>
-            </div>
-          )}
-        </>
+        <ProjectsPanel onEdit={(project) => { setError(""); setEditingProject(project); }} onToggle={toggleProject} />
       )}
-      {section === "users" && remote && <><CompanySettings/><AccountRequests/></>}
+      {section === "users" && remote && <>
+        <div id="team-panel-invitations" role="tabpanel" aria-labelledby="team-tab-invitations" hidden={teamTab !== "invitations"} tabIndex={0}><CompanySettings /></div>
+        <div id="team-panel-access" role="tabpanel" aria-labelledby="team-tab-access" hidden={teamTab !== "access"} tabIndex={0}><AccountRequests /></div>
+      </>}
       {section === "settings" && (
         <section className="workspace-panel workspace-settings-panel">
           <header>
@@ -637,12 +569,6 @@ function MemberDialog({
   onSave: (member: Member) => Promise<void>;
 }) {
   const { remote, saving, conflict, refresh } = useWorkspaceData();
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -666,32 +592,9 @@ function MemberDialog({
     });
   }
   return (
-    <dialog
-      ref={ref}
-      className="task-dialog directory-dialog"
-      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
-      aria-labelledby="member-dialog-title"
-    >
-      <form onSubmit={submit}>
-        <header>
-          <div>
-            <h2 id="member-dialog-title">
-              {remote ? member ? "Edit member access" : "Add registered member" : member ? "Edit sample member" : "Add sample member"}
-            </h2>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Close member editor"
-            disabled={saving}
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
-        </header>
-        {(!remote || member) && <label>
-          Full name
-          <input
+    <FormDialog title={remote ? member ? "Edit member access" : "Add registered member" : member ? "Edit sample member" : "Add sample member"} closeLabel="Close member editor" busy={saving} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-5">
+        {(!remote || member) && <FormField label="Full name"><Input
             name="name"
             readOnly={remote}
             required
@@ -699,10 +602,9 @@ function MemberDialog({
             defaultValue={member?.name}
             autoFocus
           />
-        </label>}
-        <label>
-          {remote ? "Registered email" : "Email (demo)"}
-          <input
+        </FormField>}
+        <FormField label={remote ? "Registered email" : "Email (demo)"}>
+          <Input
             name="email"
             readOnly={remote && Boolean(member)}
             required
@@ -710,43 +612,39 @@ function MemberDialog({
             maxLength={254}
             defaultValue={member?.email}
           />
-        </label>
-        <div className="form-row">
-          {!remote && <label>
-            Job title
-            <input name="job" maxLength={80} defaultValue={member?.role} />
-          </label>}
-          {remote ? <input type="hidden" name="accessRole" value="Member" /> : <label>
-            Demo role
-            <select
+        </FormField>
+        <div className={remote ? "hidden" : "grid gap-4 sm:grid-cols-2"}>
+          {!remote && <FormField label="Job title"><Input name="job" maxLength={80} defaultValue={member?.role} />
+          </FormField>}
+          {remote ? <input type="hidden" name="accessRole" value="Member" /> : <FormField label="Demo role"><NativeSelect
               name="accessRole"
               defaultValue={member?.accessRole ?? "Member"}
             >
               {member?.accessRole === "Admin" ? <option value="Admin">Company Admin</option> : <option>Member</option>}
-            </select>
-          </label>}
+            </NativeSelect>
+          </FormField>}
         </div>
         {error && (
-          <p className="dialog-error" role="alert">
+          <p className="text-sm text-destructive" role="alert">
             {error}
           </p>
         )}
-        <p className="workspace-form-note">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           {remote ? "Use an existing account. No invitation is sent."
             : "Demo entry only."}
         </p>
-        {conflict && <button className="secondary-button" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
-        <footer>
-          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
+        {conflict && <Button variant="outline" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
+        <FormDialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button className="primary-button" type="submit" disabled={saving}>
+          </Button>
+          <Button type="submit" disabled={saving} aria-busy={saving}>
             <UserCheck size={16} />
             Save member
-          </button>
-        </footer>
+          </Button>
+        </FormDialogFooter>
       </form>
-    </dialog>
+    </FormDialog>
   );
 }
 
@@ -762,12 +660,7 @@ function ProjectDialog({
   onSave: (project: Project) => Promise<void>;
 }) {
   const { remote, saving, conflict, refresh } = useWorkspaceData();
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const id = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -782,65 +675,23 @@ function ProjectDialog({
     });
   }
   return (
-    <dialog
-      ref={ref}
-      className="task-dialog directory-dialog"
-      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
-      aria-labelledby="project-dialog-title"
-    >
-      <form onSubmit={submit}>
-        <header>
-          <div>
-            <h2 id="project-dialog-title">
-              {project ? "Edit project details" : "Create a project"}
-            </h2>
-          </div>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Close project editor"
-            disabled={saving}
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
-        </header>
-        <label>
-          Project name
-          <input
-            name="name"
-            required
-            maxLength={80}
-            defaultValue={project?.name}
-            readOnly={!remote && Boolean(project)}
-            autoFocus
-          />
-        </label>
-        <label>
-          Description
-          <textarea
-            name="description"
-            rows={4}
-            maxLength={300}
-            defaultValue={project?.description}
-          />
-        </label>
-        {error && (
-          <p className="dialog-error" role="alert">
-            {error}
-          </p>
-        )}
-        {conflict && <button className="secondary-button" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
-        <footer>
-          <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>
-            Cancel
-          </button>
-          <button className="primary-button" type="submit" disabled={saving}>
-            <Check size={16} />
-            Save project
-          </button>
-        </footer>
+    <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-name`}>Project name</Label>
+          <Input id={`${id}-name`} name="name" required maxLength={80} defaultValue={project?.name} readOnly={!remote && Boolean(project)} autoFocus />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-description`}>Description</Label>
+          <Textarea id={`${id}-description`} name="description" rows={4} maxLength={300} defaultValue={project?.description} className="min-h-24 resize-y" />
+        </div>
+        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+        {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
+        <FormDialogFooter>
+          <Button variant="outline" type="button" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" disabled={saving} aria-busy={saving}><Check aria-hidden="true" />Save project</Button>
+        </FormDialogFooter>
       </form>
-    </dialog>
+    </FormDialog>
   );
 }

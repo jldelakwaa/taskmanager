@@ -1,0 +1,75 @@
+/* Shared shadcn/ui tokens. See docs/UI_THEME.md before changing these. */
+@custom-variant dark (&:where(html[data-theme="dark"], html[data-theme="dark"] *));
+
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #173b5b;
+  --card: #ffffff;
+  --card-foreground: #173b5b;
+  --popover: #ffffff;
+  --popover-foreground: #173b5b;
+  --primary: #247fd6;
+  --primary-foreground: #ffffff;
+  --secondary: #e8f0f8;
+  --secondary-foreground: #173b5b;
+  --muted: #f0f5fa;
+  --muted-foreground: #5e7891;
+  --accent: #e8f0f8;
+  --accent-foreground: #173b5b;
+  --destructive: #bd303b;
+  --destructive-foreground: #ffffff;
+  --border: #d1dfed;
+  --input: #b8cce0;
+  --ring: #287cc6;
+  --radius: 0.5rem;
+}
+
+html[data-theme="dark"] {
+  --background: #0f1d2d;
+  --foreground: #e1edf8;
+  --card: #162a3f;
+  --card-foreground: #e1edf8;
+  --popover: #162a3f;
+  --popover-foreground: #e1edf8;
+  --primary: #86bef1;
+  --primary-foreground: #0f1d2d;
+  --secondary: #1d354e;
+  --secondary-foreground: #e1edf8;
+  --muted: #1d354e;
+  --muted-foreground: #a1b7cc;
+  --accent: #1d354e;
+  --accent-foreground: #e1edf8;
+  --destructive: #ef8790;
+  --destructive-foreground: #0f1d2d;
+  --border: #354f68;
+  --input: #4b6680;
+  --ring: #86bef1;
+}
+
+@theme inline {
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}

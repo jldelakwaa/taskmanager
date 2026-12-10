@@ -4,6 +4,10 @@ import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import { companyRequest, openCompany } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
+import { FormDialogFooter } from "./form-dialog";
+import { FormField } from "./form-field";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { ManagementShell, type ManagementUser } from "./management-shell";
 import { ContentLoading } from "./loading-state";
 
@@ -183,10 +187,8 @@ export function Companies({
         >
           <p>Enter the company code provided by its administrator.</p>
           <form onSubmit={submit}>
-            <fieldset disabled={busy}>
-              <label>
-                Company code
-                <input
+            <fieldset disabled={busy} className="grid min-w-0 gap-5">
+              <FormField label="Company code" description="For example, coliconstruct."><Input
                   name="slug"
                   required
                   minLength={3}
@@ -196,25 +198,24 @@ export function Companies({
                   autoCapitalize="none"
                   autoFocus
                 />
-                <small>For example, coliconstruct.</small>
-              </label>
+              </FormField>
               {error && (
-                <p role="alert" className="management-notice error">
+                <p role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               )}
-              <footer>
-                <button
-                  className="secondary-button"
+              <FormDialogFooter>
+                <Button
+                  variant="outline"
                   type="button"
                   onClick={() => setForm(null)}
                 >
                   Cancel
-                </button>
-                <button className="primary-button" type="submit">
+                </Button>
+                <Button type="submit" aria-busy={busy}>
                   {busy ? "Sending…" : "Request access"}
-                </button>
-              </footer>
+                </Button>
+              </FormDialogFooter>
             </fieldset>
           </form>
         </AppDialog>

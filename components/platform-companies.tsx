@@ -20,6 +20,8 @@ import {
 import { companyRequest, CompanyRequestError } from "@/lib/company-client";
 import { CreateCompanyDialog } from "./create-company-dialog";
 import { AppDialog } from "./app-dialog";
+import { FormDialogFooter } from "./form-dialog";
+import { Button } from "./ui/button";
 import { ManagementShell, type ManagementUser } from "./management-shell";
 
 type Company = {
@@ -381,23 +383,24 @@ export function PlatformCompanies({
             {!confirm.suspended && " Company records will be preserved."}
           </p>
           {error && (
-            <p role="alert" className="management-notice error">
+            <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
-          <footer>
-            <button
-              className="secondary-button"
+          <FormDialogFooter>
+            <Button
+              variant="outline"
               type="button"
               disabled={busy}
               onClick={() => setConfirm(null)}
             >
               Cancel
-            </button>
-            <button
-              className="primary-button"
+            </Button>
+            <Button
               type="button"
+              variant={confirm.suspended ? "default" : "destructive"}
               disabled={busy}
+              aria-busy={busy}
               onClick={() => void update()}
             >
               {busy
@@ -405,8 +408,8 @@ export function PlatformCompanies({
                 : confirm.suspended
                   ? "Confirm reactivation"
                   : "Confirm pause"}
-            </button>
-          </footer>
+            </Button>
+          </FormDialogFooter>
         </AppDialog>
       )}
     </ManagementShell>

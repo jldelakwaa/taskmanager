@@ -1,8 +1,10 @@
 "use client";
 import { ContentLoading } from "./loading-state";
+import { FormDialog } from "./form-dialog";
+import { Button } from "./ui/button";
 
-import { useEffect, useRef, useState } from "react";
-import { X, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/workspace-client";
 import type { ActivityPage, TaskActivity } from "@/lib/activity-types";
 import { useWorkspaceData } from "./workspace-data";
@@ -43,55 +45,56 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
       if (cause instanceof WorkspaceRequestError && [401, 403].includes(cause.status)) setData(null);
     } finally { setLoading(false); }
   }
-  return <section className="activity-feed" aria-label={kind === "report" ? "Daily activity" : "Task history events"} aria-busy={loading}>
-    <div className="activity-feed-toolbar"><span>Times shown in {displayTimezone}. Newest changes first.</span>
-      <button type="button" className="secondary-button record-icon-action" aria-label="Refresh activity" title="Refresh activity" disabled={loading} onClick={reload}><RefreshCw size={16} /></button></div>
+  return <section className="mt-4 min-w-0 space-y-4 text-sm text-foreground" aria-label={kind === "report" ? "Daily activity" : "Task history events"} aria-busy={loading}>
+    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+      <span>Times shown in {displayTimezone}. Newest changes first.</span>
+      <Button type="button" variant="ghost" size="icon" aria-label="Refresh activity" title="Refresh activity" disabled={loading} onClick={reload}><RefreshCw aria-hidden="true" /></Button>
+    </div>
     {data?.summary && <>
-      <div className="activity-summary" aria-label="Activity summary">
+      <div className="activity-summary grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Activity summary">
         {([ ["Tasks touched", data.summary.tasks], ["Completed", data.summary.completed], ["Started", data.summary.started], ["On hold", data.summary.on_hold], ["Reopened", data.summary.reopened], ["Recorded changes", data.summary.events] ] as const).map(([label, value]) =>
-          <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
+          <div className="grid gap-2 rounded-lg border border-border bg-muted p-4" key={label}><span className="text-xs text-muted-foreground">{label}</span><strong className="text-2xl tabular-nums">{value}</strong></div>)}
       </div>
-      <p className="workspace-form-note">Status counts are unique tasks, including their initial status when created. A task may appear in several counts. Every completion and reopen remains in the log.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">Status counts are unique tasks, including their initial status when created. A task may appear in several counts. Every completion and reopen remains in the log.</p>
     </>}
-    {error && <div role="alert" className="workspace-notice">{error} <button type="button" className="secondary-button" onClick={reload} disabled={loading}>Retry activity</button></div>}
+    {error && <div role="alert" className="space-y-3 rounded-lg border border-destructive/30 p-4 text-destructive">{error} <Button type="button" variant="outline" onClick={reload} disabled={loading}>Retry activity</Button></div>}
     {loading && !data && <ContentLoading label="Loading activity…" />}
-    {data && !data.items.length && <div className="workspace-empty"><h3>No recorded activity</h3><p>{kind === "report" ? "No changes match this date and these filters." : "There are no changes visible to your account yet."}</p></div>}
-    <ol className="activity-timeline">
-      {data?.items.map(event => <li key={event.id} className="activity-event" data-event-id={event.id}>
-        <div className="activity-event-heading"><strong>{event.action}</strong><time dateTime={event.at}>{localTimestamp(event.at, displayTimezone)}</time></div>
-        <h3>{event.title}</h3>
-        <p><strong>{event.actorName}</strong> · {event.projectName} · <span>{event.status}</span></p>
-        {event.changes.length ? <details className="activity-changes"><summary>View changes ({event.changes.length})</summary>
-          <dl>{event.changes.map(change => <div key={change.field}><dt>{change.label}</dt><dd>
-            <span>{change.before === null ? "Not set" : change.kind === "timestamp" ? localTimestamp(change.before, displayTimezone) : change.before}</span>
-            <span aria-hidden="true"> → </span>
-            <span>{change.after === null ? "Not set" : change.kind === "timestamp" ? localTimestamp(change.after, displayTimezone) : change.after}</span>
-          </dd></div>)}</dl>
-        </details> : <p className="workspace-form-note">Saved without field changes.</p>}
-        {onHistory && <button type="button" className="workspace-open-link" onClick={() => onHistory(event)}>View task history</button>}
+    {data && !data.items.length && <div className="py-8 text-center"><h3 className="font-medium">No recorded activity</h3><p className="mt-2 text-sm text-muted-foreground">{kind === "report" ? "No changes match this date and these filters." : "There are no changes visible to your account yet."}</p></div>}
+    <ol className="grid list-none gap-3">
+      {data?.items.map(event => <li key={event.id} className="activity-event min-w-0 space-y-2 rounded-lg border border-border bg-card p-4 wrap-anywhere" data-event-id={event.id}>
+        <div className="flex flex-col justify-between gap-2 text-xs sm:flex-row"><strong className="text-primary">{event.action}</strong><time className="text-muted-foreground" dateTime={event.at}>{localTimestamp(event.at, displayTimezone)}</time></div>
+        <h3 className="font-medium">{event.title}</h3>
+        <p className="text-xs leading-relaxed text-muted-foreground"><strong>{event.actorName}</strong> · {event.projectName} · <span>{event.status}</span></p>
+        {event.changes.length ? <details>
+          <summary className="cursor-pointer py-2 text-sm font-medium text-primary">View changes ({event.changes.length})</summary>
+          <dl className="mt-2 grid gap-3">{event.changes.map(change => <div className="min-w-0 border-t border-border pt-3" key={change.field}>
+            <dt className="mb-1 text-xs font-medium">{change.label}</dt><dd className="max-h-50 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed wrap-anywhere">
+              <span>{change.before === null ? "Not set" : change.kind === "timestamp" ? localTimestamp(change.before, displayTimezone) : change.before}</span>
+              <span aria-hidden="true"> → </span>
+              <span>{change.after === null ? "Not set" : change.kind === "timestamp" ? localTimestamp(change.after, displayTimezone) : change.after}</span>
+            </dd>
+          </div>)}</dl>
+        </details> : <p className="text-xs text-muted-foreground">Saved without field changes.</p>}
+        {onHistory && <Button type="button" variant="link" className="h-auto px-0 py-2" onClick={() => onHistory(event)}>View task history</Button>}
       </li>)}
     </ol>
-    {data?.nextCursor && <button type="button" className="secondary-button" disabled={loading} onClick={() => void more()}>{loading ? "Loading…" : "Load more activity"}</button>}
+    {data?.nextCursor && <Button type="button" variant="outline" disabled={loading} onClick={() => void more()}>{loading ? "Loading…" : "Load more activity"}</Button>}
   </section>;
 }
 
 export function TaskHistory({ taskId, version }: { taskId: string; version?: number }) {
   const { directory } = useWorkspaceData();
   const [open, setOpen] = useState(false);
-  return <details className="task-history-panel" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Task history</summary>
+  return <details className="task-history-panel border-t border-border pt-4" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer py-2 text-sm font-medium text-primary">Task history</summary>
     {open && <ActivityFeed key={`${taskId}-${version}`} kind="history" query={{ taskId }} timezone={directory.settings.timezone || "Asia/Manila"} />}
   </details>;
 }
 
 export function TaskHistoryDialog({ taskId, title, onClose }: { taskId: string; title: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const { directory } = useWorkspaceData();
-  useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close(); }, []);
-  return <dialog ref={ref} className="task-dialog history-dialog" aria-labelledby="history-dialog-title" onCancel={onClose}>
-    <div className="history-dialog-content"><header><div><h2 id="history-dialog-title">Task history</h2><p>{title}</p></div>
-      <button type="button" className="icon-button" aria-label="Close task history" onClick={onClose}><X size={20} /></button></header>
-      <ActivityFeed kind="history" query={{ taskId }} timezone={directory.settings.timezone || "Asia/Manila"} />
-    </div>
-  </dialog>;
+  return <FormDialog title="Task history" closeLabel="Close task history" onClose={onClose} className="sm:max-w-3xl">
+    <p className="text-sm text-muted-foreground wrap-anywhere">{title}</p>
+    <ActivityFeed kind="history" query={{ taskId }} timezone={directory.settings.timezone || "Asia/Manila"} />
+  </FormDialog>;
 }

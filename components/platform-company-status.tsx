@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { companyRequest } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
+import { FormDialogFooter } from "./form-dialog";
+import { Button } from "./ui/button";
 export function PlatformCompanyStatus({
   company,
 }: {
@@ -32,18 +34,19 @@ export function PlatformCompanyStatus({
               : "Pause access for every member of "}
             <strong>{company.name}</strong>? Company records will be preserved.
           </p>
-          {error && <p role="alert">{error}</p>}
-          <footer>
-            <button
-              className="secondary-button"
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+          <FormDialogFooter>
+            <Button
+              variant="outline"
               disabled={busy}
               onClick={() => setConfirm(false)}
             >
               Cancel
-            </button>
-            <button
-              className="primary-button"
+            </Button>
+            <Button
+              variant={company.suspended ? "default" : "destructive"}
               disabled={busy}
+              aria-busy={busy}
               onClick={async () => {
                 setBusy(true);
                 setError("");
@@ -68,8 +71,8 @@ export function PlatformCompanyStatus({
               }}
             >
               {busy ? "Saving…" : label}
-            </button>
-          </footer>
+            </Button>
+          </FormDialogFooter>
         </AppDialog>
       )}
     </>

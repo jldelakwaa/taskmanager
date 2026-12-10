@@ -3,6 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { companyRequest } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
+import { FormDialogFooter } from "./form-dialog";
+import { FormField } from "./form-field";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 export type CreatedCompany = {
   id: string;
@@ -43,49 +47,44 @@ export function CreateCompanyDialog({
   return (
     <AppDialog title="Create company" busy={busy} onClose={onClose}>
       <form onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <label>
-            Company name
-            <input
+        <fieldset disabled={busy} className="grid min-w-0 gap-5">
+          <FormField label="Company name"><Input
               name="name"
               required
               maxLength={120}
               autoFocus
               autoComplete="off"
             />
-          </label>
-          <label>
-            Company email
-            <input
+          </FormField>
+          <FormField label="Company email" description="Used to sign in as Company Admin."><Input
               name="email"
               type="email"
               required
               maxLength={254}
               autoComplete="off"
             />
-            <small>Used to sign in as Company Admin.</small>
-          </label>
+          </FormField>
           <p>
             A company code is generated automatically. New accounts use the
             configured default password; existing accounts keep their password.
           </p>
           {error && (
-            <p role="alert" className="management-notice error">
+            <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
-          <footer>
-            <button
-              className="secondary-button"
+          <FormDialogFooter>
+            <Button
+              variant="outline"
               type="button"
               onClick={onClose}
             >
               Cancel
-            </button>
-            <button className="primary-button" type="submit">
+            </Button>
+            <Button type="submit" aria-busy={busy}>
               {busy ? "Creating…" : "Create company"}
-            </button>
-          </footer>
+            </Button>
+          </FormDialogFooter>
         </fieldset>
       </form>
     </AppDialog>

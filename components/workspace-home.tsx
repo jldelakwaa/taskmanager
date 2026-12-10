@@ -12,6 +12,12 @@ import { useMarketingTheme } from "./marketing-theme";
 import { SignOutButton } from "./sign-out-button";
 import { DailyReports } from "./daily-reports";
 import { TaskHistory } from "./task-history";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { FormField } from "./form-field";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { NativeSelect } from "./ui/native-select";
 import { AccessStatus } from "./access-status";
 import {
   WORKSPACE_ROUTES,
@@ -32,7 +38,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ArrowDown,
   ArrowUpRight,
   CalendarDays,
   Check,
@@ -160,6 +165,7 @@ function WorkspaceContent({
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
   const [deadline, setDeadline] = useState("all");
+  const [projectFilter, setProjectFilter] = useState("all");
   const selectedDate = params.get("date");
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
@@ -184,6 +190,7 @@ function WorkspaceContent({
     (task) =>
       (assignee === "all" || task.assignee === assignee) &&
       (status === "all" || task.status === status) &&
+      (projectFilter === "all" || task.project === projectFilter) &&
       (deadline === "all" || taskDeadline(task, today) === deadline) &&
       `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
@@ -536,6 +543,13 @@ function WorkspaceContent({
               </div>
               {page !== "reports" && <div className="task-toolbar">
                 <div className="filter-group">
+                  <label className="filter-select">
+                    <FolderClosed size={15} />
+                    <select aria-label="Filter by project" value={projectFilter} onChange={event => setProjectFilter(event.target.value)}>
+                      <option value="all">All projects</option>
+                      {Array.from(new Set([...directory.projects.map(project => project.name), ...tasks.map(task => task.project)])).sort().map(name => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                  </label>
                   {canManage && <label className="filter-select">
                     <Users size={15} />
                     <select
@@ -569,7 +583,7 @@ function WorkspaceContent({
                       <option value="all">All deadlines</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option>
                     </select>
                   </label>}
-                  {(query || assignee !== "all" || status !== "all" || deadline !== "all") && (
+                  {(query || assignee !== "all" || status !== "all" || deadline !== "all" || projectFilter !== "all") && (
                     <button
                       className="clear-filters"
                       onClick={() => {
@@ -577,6 +591,7 @@ function WorkspaceContent({
                         setAssignee("all");
                         setStatus("all");
                         setDeadline("all");
+                        setProjectFilter("all");
                       }}
                     >
                       Clear filters <X size={12} />
@@ -667,7 +682,7 @@ function WorkspaceContent({
                   </div>
                 </div>
               ) : view === "table" ? (
-                <div className="task-table-scroll">
+                <div className="task-table-scroll" role="region" aria-label="Tasks table" tabIndex={0}>
                   <table className="task-table">
                     <thead>
                       <tr>
@@ -676,7 +691,7 @@ function WorkspaceContent({
                         <th>Status</th>
                         <th>Priority</th>
                         <th>
-                          Scheduled date <ArrowDown size={12} />
+                          Scheduled date
                         </th>
                       </tr>
                     </thead>
@@ -702,7 +717,7 @@ function WorkspaceContent({
                               {
                                 members.find(
                                   (person) => person.id === task.assignee,
-                                )?.name
+                                )?.name || "Unassigned"
                               }
                             </div>
                           </td>
@@ -768,6 +783,7 @@ function WorkspaceContent({
                           {canManage && <button
                             className="icon-button"
                             aria-label={`Add task to ${column}`}
+                            title={`Add task to ${column}`}
                             disabled={saving || !directory.projects.some(project => !project.archived)}
                             onClick={() => openNew(column)}
                           >
@@ -798,6 +814,7 @@ function WorkspaceContent({
                                 <button
                                   className="card-menu"
                                   aria-label={`Edit ${task.title}`}
+                                  title={`Edit ${task.title}`}
                                   onClick={() => setEditing(task)}
                                 >
                                   <MoreHorizontal size={18} />
@@ -1022,12 +1039,6 @@ function TaskDialog({
   const projects = directory.projects.filter(
     (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -1057,35 +1068,9 @@ function TaskDialog({
     });
   }
   return (
-    <dialog
-      ref={dialog}
-      onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}
-      onClick={(event) => {
-        if (!saving && event.target === event.currentTarget) onClose();
-      }}
-      className="task-dialog"
-      aria-labelledby="task-dialog-title"
-    >
-      <form onSubmit={submit}>
-        <header>
-          <div>
-            <h2 id="task-dialog-title">
-              {task ? "Task details" : "Create a task"}
-            </h2>
-          </div>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Close task editor"
-            disabled={saving}
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
-        </header>
-        <label>
-          Task name
-          <input
+    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-xl">
+      <form onSubmit={submit} className="space-y-5">
+        <FormField label="Task name"><Input
             name="title"
             readOnly={progressOnly}
             required
@@ -1094,22 +1079,19 @@ function TaskDialog({
             placeholder="What needs to get done?"
             autoFocus
           />
-        </label>
-        <label>
-          Description
-          <textarea
+        </FormField>
+        <FormField label="Description"><Textarea
             name="description"
             readOnly={progressOnly}
+            className="min-h-24 resize-y"
             rows={3}
             maxLength={2000}
             defaultValue={task?.description ?? ""}
             placeholder="Add a little context for your team…"
           />
-        </label>
-        <div className="form-row">
-          <label>
-            Assignee
-            <select
+        </FormField>
+        <div className="grid gap-4 min-[380px]:grid-cols-2">
+          <FormField label="Assignee"><NativeSelect
               name="assignee"
               disabled={progressOnly}
               defaultValue={task?.assignee ?? members[0]?.id ?? ""}
@@ -1120,11 +1102,9 @@ function TaskDialog({
                   {person.name}
                 </option>
               ))}
-            </select>
-          </label>
-          <label>
-            Project
-            <select
+            </NativeSelect>
+          </FormField>
+          <FormField label="Project"><NativeSelect
               name="project"
               disabled={progressOnly}
               required
@@ -1135,31 +1115,25 @@ function TaskDialog({
                   {project.name}
                 </option>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </FormField>
         </div>
-        <div className="form-row">
-          <label>
-            Status
-            <select name="status" defaultValue={task?.status ?? initialStatus}>
+        <div className="grid gap-4 min-[380px]:grid-cols-2">
+          <FormField label="Status"><NativeSelect name="status" defaultValue={task?.status ?? initialStatus}>
               {STATUSES.map((item) => (
                 <option key={item}>{item}</option>
               ))}
-            </select>
-          </label>
-          <label>
-            Priority
-            <select name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
+            </NativeSelect>
+          </FormField>
+          <FormField label="Priority"><NativeSelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
               {["High", "Medium", "Low"].map((item) => (
                 <option key={item}>{item}</option>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </FormField>
         </div>
-        <div className="form-row">
-          <label>
-            Scheduled date
-            <input
+        <div className="grid gap-4 min-[380px]:grid-cols-2">
+          <FormField label="Scheduled date"><Input
               name="date"
               data-required-with={remote ? "time,endTime" : undefined}
               data-required-message="Choose a scheduled date for the task times."
@@ -1168,10 +1142,8 @@ function TaskDialog({
               required={!remote}
               defaultValue={task?.date ?? initialDate}
             />
-          </label>
-          <label>
-            Time
-            <input
+          </FormField>
+          <FormField label="Time"><Input
               name="time"
               data-required-with={remote ? "endTime" : undefined}
               data-required-message="Choose a start time."
@@ -1179,36 +1151,38 @@ function TaskDialog({
               type="time"
               defaultValue={task?.time ?? (remote ? "" : "09:00")}
             />
-          </label>
+          </FormField>
         </div>
         {remote && <>
-          <p className="workspace-form-note">Times use {directory.settings.timezone}. Leave the time blank for an all-day task.</p>
-          <div className="form-row">
-            <label>End time<input name="endTime" type="time" data-required-with="time" data-required-message="Choose an end time." disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></label>
-            <label>End date (if different)<input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></label>
+          <p className="text-xs leading-relaxed text-muted-foreground">Times use {directory.settings.timezone}. Leave the time blank for an all-day task.</p>
+          <div className="grid gap-4 min-[380px]:grid-cols-2">
+            <FormField label="End time"><Input name="endTime" type="time" data-required-with="time" data-required-message="Choose an end time." disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></FormField>
+            <FormField label="End date (if different)"><Input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></FormField>
           </div>
-          <label>Due date<input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></label>
+          <FormField label="Due date"><Input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></FormField>
         </>}
         {remote && task && <TaskHistory taskId={task.id} version={task.version} />}
-        {remote && task && !progressOnly && <div className="task-archive-action">
+        {remote && task && !progressOnly && <div className="space-y-3 rounded-lg border border-border p-4 text-sm">
           {confirmArchive ? <>
             <p>Archive this task? It will leave active views. Its history stays available, and you can restore it from Archived tasks.</p>
-            <button type="button" className="secondary-button" disabled={saving} onClick={async () => { if (await setTaskArchived(task.id, task.version!, true)) onClose(); }}>Confirm archive</button>
-            <button type="button" className="secondary-button" disabled={saving} onClick={() => setConfirmArchive(false)}>Keep task</button>
-          </> : <button type="button" className="secondary-button" disabled={saving} onClick={() => setConfirmArchive(true)}>Archive task</button>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="destructive" disabled={saving} onClick={async () => { if (await setTaskArchived(task.id, task.version!, true)) onClose(); }}>Confirm archive</Button>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmArchive(false)}>Keep task</Button>
+            </div>
+          </> : <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmArchive(true)}>Archive task</Button>}
         </div>}
-        {error && <p role="alert" className="dialog-error">{error}</p>}
-        {conflict && <button type="button" className="secondary-button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</button>}
-        <footer>
-          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
+        <FormDialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button className="primary-button" type="submit" disabled={saving}>
+          </Button>
+          <Button type="submit" disabled={saving} aria-busy={saving}>
             <Check size={16} />
             {task ? "Save changes" : "Create task"}
-          </button>
-        </footer>
+          </Button>
+        </FormDialogFooter>
       </form>
-    </dialog>
+    </FormDialog>
   );
 }

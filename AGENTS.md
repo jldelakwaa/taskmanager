@@ -10,6 +10,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Interface conventions
 
+- All new or edited UI must follow [docs/UI_THEME.md](docs/UI_THEME.md).
+  Use the shared shadcn/ui components in `components/ui`, Tailwind utilities,
+  and semantic tokens in `app/ui-theme.css`. Projects and its create/edit
+  dialog are the reference implementation. This applies to future sessions.
+- Extend shared component variants when needed. Do not add another button,
+  modal, field, table, or light/dark theme implementation with page-specific CSS.
+- Migrate existing screens incrementally; preserve pending, disabled, validation,
+  keyboard, permissions, and data behavior. Track completed areas in the theme guide.
+
 - Record actions in tables and cards (edit, activate/deactivate, archive/restore,
   copy and revoke) use icon-only buttons without visible action labels.
 - Give every icon-only action a descriptive `aria-label` and matching `title`
