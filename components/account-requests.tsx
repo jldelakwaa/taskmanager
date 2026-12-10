@@ -1,5 +1,9 @@
 "use client";
 import { ContentLoading } from "./loading-state";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { NativeSelect } from "./ui/native-select";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, Search, UserCheck } from "lucide-react";
@@ -88,41 +92,40 @@ export function AccountRequests() {
     if (search !== draftSearch.trim()) { setLoading(true); setSearch(draftSearch.trim()); }
   }
 
-  if (!remote) return <section className="workspace-panel workspace-empty"><h2>Account requests</h2><p>Registered accounts appear here when you’re signed in as an administrator.</p></section>;
-  return <section className="workspace-panel account-requests" aria-labelledby="account-requests-title">
-    <div className="workspace-section-toolbar">
-      <div><h2 id="account-requests-title">Account requests</h2><p>Review requests to join this company.</p></div>
-      <button type="button" className="secondary-button record-icon-action" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw size={15} /></button>
+  if (!remote) return <section className="rounded-xl border border-border bg-card p-6 text-sm"><h2 className="text-lg font-semibold">Account requests</h2><p className="mt-2 text-muted-foreground">Registered accounts appear here when you’re signed in as an administrator.</p></section>;
+  return <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-6" aria-labelledby="account-requests-title">
+    <div className="flex items-start justify-between gap-3">
+      <div><h2 id="account-requests-title" className="text-lg font-semibold">Account requests</h2><p className="mt-2 text-muted-foreground">Review requests to join this company.</p></div>
+      <Button type="button" variant="ghost" size="icon" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button>
     </div>
-    <div className="account-request-filters">
-      <form onSubmit={searchAccounts} role="search" aria-label="Search registered accounts">
-        <input aria-label="Search accounts" placeholder="Search name or email…" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event => setDraftSearch(event.target.value)} />
-        <button type="submit" className="secondary-button" disabled={!!activating}><Search size={15} />Search</button>
+    <div className="flex flex-wrap gap-3">
+      <form onSubmit={searchAccounts} role="search" aria-label="Search registered accounts" className="flex min-w-0 flex-1 basis-64 gap-2">
+        <Input aria-label="Search accounts" placeholder="Search name or email…" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event => setDraftSearch(event.target.value)} />
+        <Button type="submit" variant="outline" className="h-10" disabled={!!activating}><Search aria-hidden="true" />Search</Button>
       </form>
-      <select aria-label="Account access status" value={status} disabled={!!activating} onChange={event => { setLoading(true); setStatus(event.target.value); }}>
+      <div className="w-full sm:w-48"><NativeSelect aria-label="Account access status" value={status} disabled={!!activating} onChange={event => { setLoading(true); setStatus(event.target.value); }}>
         <option value="pending">Awaiting access</option><option value="inactive">Inactive</option><option value="active">Active</option><option value="all">All accounts</option>
-      </select>
+      </NativeSelect></div>
     </div>
-    {message && <p className="workspace-success" role="status">{message}</p>}
-    {error && <p className="workspace-notice" role="alert">{error}</p>}
+    {message && <p className="rounded-lg bg-secondary p-3 text-secondary-foreground" role="status">{message}</p>}
+    {error && <p className="text-destructive" role="alert">{error}</p>}
     {loading ? <ContentLoading label="Loading registered accounts…" />
-      : !accounts.length && !error ? <div className="workspace-empty"><UserCheck size={26} /><h3>{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p>Only requests and memberships for your company appear here. Refresh to check for new requests.</p></div> : null}
-    {!loading && accounts.length > 0 && <div className="account-request-list">{accounts.map(account => <article className="account-request-card" key={account.id}>
-      <div className="account-request-person"><h3>{account.name}</h3><p>{account.email}</p><span>Registered {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(account.created_at))}</span></div>
-      <div className="account-request-details">
-        <span className={`member-state ${account.status === "active" ? "active" : "inactive"}`}>{account.status === "pending" ? "Awaiting access" : account.status === "active" ? "Active" : "Inactive"}</span>
+      : !accounts.length && !error ? <div className="py-8 text-center"><UserCheck aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p className="mt-2 leading-relaxed text-muted-foreground">Only requests and memberships for your company appear here. Refresh to check for new requests.</p></div> : null}
+    {!loading && accounts.length > 0 && <div className="grid gap-3">{accounts.map(account => <article className="account-request-card grid min-w-0 gap-4 rounded-lg border border-border p-4 sm:grid-cols-[minmax(0,1fr)_auto]" key={account.id}>
+      <div className="min-w-0 space-y-2 wrap-anywhere"><h3 className="font-medium">{account.name}</h3><p>{account.email}</p><p className="text-xs leading-relaxed text-muted-foreground">Registered {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(account.created_at))}</p></div>
+      <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">
+        <Badge variant="outline">{account.status === "pending" ? "Awaiting access" : account.status === "active" ? "Active" : "Inactive"}</Badge>
         <span>{account.email_verified ? "Email verified" : "Email not verified"}</span>
         <span>{account.providers.map(provider => provider === "credential" ? "Email and password" : provider === "google" ? "Google" : "Other sign-in").join(" · ") || "No sign-in method"}</span>
+        {account.status === "pending" && !account.email_verified && <span>Email verification is required before approval.</span>}
       </div>
-      <div className="account-request-actions">
-        {account.status === "active" ? null : <>
-          <button className="primary-button record-icon-action" type="button" aria-label={activating === account.id ? "Activating…" : "Activate account"} aria-busy={activating === account.id} disabled={!!activating || loading || (account.status==="pending"&&!account.email_verified)} title={account.status==="pending"&&!account.email_verified?"Email verification is required before approval.":"Activate account"} onClick={() => void activate(account)}>
-            {activating === account.id ? <LoaderCircle className="animate-spin" size={16} /> : <UserCheck size={16} />}
-          </button>
-        </>}
-      </div>
+      {account.status !== "active" && <div className="flex justify-end border-t border-border pt-3 sm:col-span-2">
+        <Button variant="default" size="icon" type="button" aria-label={activating === account.id ? "Activating…" : "Activate account"} title={activating === account.id ? "Activating…" : "Activate account"} aria-busy={activating === account.id} disabled={!!activating || loading || (account.status === "pending" && !account.email_verified)} onClick={() => void activate(account)}>
+          {activating === account.id ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <UserCheck aria-hidden="true" />}
+        </Button>
+      </div>}
     </article>)}</div>}
-    {!loading && cursor && !error && <button className="secondary-button" type="button" disabled={!!activating} onClick={() => void load(cursor)}>Load more accounts</button>}
-    {!loading && error && <button className="secondary-button" type="button" onClick={() => void load()}>Try again</button>}
+    {!loading && cursor && !error && <Button variant="outline" type="button" disabled={!!activating} onClick={() => void load(cursor)}>Load more accounts</Button>}
+    {!loading && error && <Button variant="outline" type="button" onClick={() => void load()}>Try again</Button>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -46,20 +47,20 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       platformAdmin
       user={{ name: user.name, email: user.email }}
     >
-      <Link href="/platform" className="secondary-button">
+      <Link prefetch={false} href="/platform" className={buttonVariants({ variant: "outline" })}>
         Back to companies
       </Link>
-      <div className="management-heading">
+      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
         <h1>{company.name}</h1>
         <span
           className={
-            "management-status " + (company.suspended ? "paused" : "active")
+            "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground"
           }
         >
           {company.suspended ? "Paused" : "Active"}
         </span>
       </div>
-      <section className="management-panel company-detail-panel">
+      <section className="space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground [&>h2]:text-lg [&>h2]:font-semibold [&_dl]:grid [&_dl]:gap-3 sm:[&_dl]:grid-cols-[150px_minmax(0,1fr)] [&_dt]:text-muted-foreground [&_dd]:min-w-0 [&_dd]:wrap-anywhere [&_li]:wrap-anywhere [&_li>span]:block [&_dd>span]:block [&_ul]:space-y-3">
         <h2>Company details</h2>
         <dl>
           <dt>Company code</dt>
@@ -86,7 +87,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         {!company.administrators.length && (
           <p>No active company administrators.</p>
         )}
-        <div className="company-detail-actions">
+        <div className="flex flex-wrap items-center gap-3">
           {company.can_administer && !company.suspended && (
             <OpenCompanyButton id={company.id} />
           )}

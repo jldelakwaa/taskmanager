@@ -1,15 +1,16 @@
 "use client";
+import { Button } from "./ui/button";
 import { useState } from "react";
 import { Copy } from "lucide-react";
 export function CopyCompanyCode({ code }: { code: string }) {
   const [message, setMessage] = useState("");
   return (
-    <span className="company-code-copy">
+    <span className="company-code-copy flex flex-wrap items-center gap-2 [&_[role=status]]:basis-full">
       <code>{code}</code>
-      <button
-        className="secondary-button record-icon-action"
+      <Button
+        variant="ghost" size="icon"
         aria-label="Copy code"
-        title="Copy company code"
+        title="Copy code"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(code);
@@ -20,7 +21,7 @@ export function CopyCompanyCode({ code }: { code: string }) {
         }}
       >
         <Copy size={16} />
-      </button>
+      </Button>
       {message && <span role="status">{message}</span>}
     </span>
   );

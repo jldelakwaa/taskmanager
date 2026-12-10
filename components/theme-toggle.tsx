@@ -1,5 +1,6 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
+import { Button } from "./ui/button";
 import { useMarketingTheme } from "./marketing-theme";
 
 export function ThemeToggle({
@@ -11,7 +12,7 @@ export function ThemeToggle({
   const label =
     theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <button
+    <Button variant="ghost" size="icon"
       type="button"
       className={className + " theme-toggle"}
       aria-label={label}
@@ -19,6 +20,6 @@ export function ThemeToggle({
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
     >
       {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-    </button>
+    </Button>
   );
 }

@@ -1,13 +1,14 @@
 "use client";
 
-import { BrandLogo } from "./brand-logo";
+import { Button } from "./ui/button";
+import { StatusScreen } from "./status-screen";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Clock3, LoaderCircle, LockKeyhole, RefreshCw } from "lucide-react";
 import { SignOutButton } from "./sign-out-button";
 import { PageLoading } from "./loading-state";
-import "@/app/access-status.css";
+
 
 type AccessState = "pending" | "setup" | "unavailable" | "restricted" | "platform-restricted" | "unconfigured" | "loading";
 
@@ -34,33 +35,21 @@ export function AccessStatus({ state, email }: { state: AccessState; email?: str
   const Icon = state === "pending" ? Clock3 : LockKeyhole;
 
   return (
-    <main className="access-screen">
-      <div className="access-shell">
-        <Link href="/" className="access-brand" aria-label="Coliconstruct home">
-          <BrandLogo priority />
-          <span>Task Manager</span>
-        </Link>
-        <section className="access-card" aria-labelledby="access-title" aria-busy={checking}>
-          <span className="access-icon"><Icon size={26} aria-hidden="true" /></span>
-          <h1 id="access-title">{message.title}</h1>
-          <p className="access-description">{message.description}</p>
-          {email && <div className="access-account"><span>Signed in as</span><strong>{email}</strong></div>}
-            <div className="access-actions">
-              {state === "platform-restricted" ? <Link className="access-primary" href="/enter?context=company">Company access</Link> : state === "restricted" ? <Link className="access-primary" href="/enter?context=company">Back to your work</Link>
-                : state === "unconfigured" ? <Link className="access-primary" href="/preview">Explore the demo</Link>
-                : <button className="access-primary" type="button" disabled={checking} onClick={checkAccess}>
-                  {checking ? <LoaderCircle className="access-spin" size={17} aria-hidden="true" /> : <RefreshCw size={17} aria-hidden="true" />}
+    <StatusScreen className="access-screen" title={message.title} description={message.description} headingId="access-title" icon={<Icon size={24} />} busy={checking}>
+      {email && <div className="space-y-1 rounded-lg bg-muted p-3"><span className="block text-xs text-muted-foreground">Signed in as</span><strong className="block font-medium wrap-anywhere">{email}</strong></div>}
+            <div className="flex flex-wrap items-center gap-3">
+              {state === "platform-restricted" ? <Button asChild><Link href="/enter?context=company">Company access</Link></Button> : state === "restricted" ? <Button asChild><Link href="/enter?context=company">Back to your work</Link></Button>
+                : state === "unconfigured" ? <Button asChild><Link href="/preview">Explore the demo</Link></Button>
+                : <Button type="button" disabled={checking} onClick={checkAccess}>
+                  {checking ? <LoaderCircle className="motion-safe:animate-spin" size={17} aria-hidden="true" /> : <RefreshCw size={17} aria-hidden="true" />}
                   {checking ? "Checking access…" : state === "pending" ? "Check access" : "Try again"}
-                </button>}
-              {state !== "unconfigured" && <SignOutButton disabled={checking} className="access-secondary" />}
-              {state==="pending"&&<Link href="/companies" className="access-secondary">Choose or join a company</Link>}
+                </Button>}
+              {state !== "unconfigured" && <SignOutButton disabled={checking} />}
+              {state==="pending"&&<Button variant="outline" className="h-auto min-h-9 whitespace-normal" asChild><Link href="/companies">Choose or join a company</Link></Button>}
             </div>
-            <p className="access-feedback" role="status" aria-live="polite">
+            <p className="min-h-5 text-sm leading-relaxed text-muted-foreground" role="status" aria-live="polite">
               {checking ? "Checking your latest access permissions…" : checked ? state === "pending" ? "Your team access is still pending. Please contact an administrator." : "Still unable to continue. Please contact your administrator." : ""}
             </p>
-        </section>
-        <p className="access-footer">Coliconstruct Engineering Services</p>
-      </div>
-    </main>
+    </StatusScreen>
   );
 }

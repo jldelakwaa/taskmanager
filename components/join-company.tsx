@@ -1,4 +1,7 @@
 "use client";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Button } from "./ui/button";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,7 +10,7 @@ import { consumeCompanyRequest } from "@/lib/signup-company";
 import { AuthHeader } from "./auth-header";
 import { SignOutButton } from "./sign-out-button";
 import { useMarketingTheme } from "./marketing-theme";
-import "@/app/auth.css";
+
 
 type Company = {
   id: string;
@@ -57,16 +60,16 @@ export function JoinCompany({
   }, [code, company, requested, request]);
   const verificationPath = "/verify-email?company=" + encodeURIComponent(code);
   return (
-    <div className="auth-page recovery-page" data-theme={theme}>
+    <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm" data-theme={theme}>
       <AuthHeader showTheme={false} />
-      <main className="recovery-main">
-        <section className="auth-card" aria-labelledby="join-title">
-          <div className="auth-card-intro">
+      <main className="mx-auto w-full max-w-lg px-4 py-8">
+        <section className="mx-auto w-full min-w-0 max-w-md space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8 [&_a]:text-primary [&_a:hover]:underline [&>p]:leading-relaxed" aria-labelledby="join-title">
+          <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground">
             <h1 id="join-title">{company?.name || "Join your company"}</h1>
           </div>
           {company && <p>Signed in as {company.email}</p>}
           {error && (
-            <p role="alert" className="auth-error">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
               {error}
             </p>
           )}
@@ -74,8 +77,8 @@ export function JoinCompany({
             company.active ? (
               <>
                 <p>You already belong to this company.</p>
-                <button
-                  className="auth-submit"
+                <Button
+                  className="mt-5 w-full"
                   disabled={busy}
                   onClick={async () => {
                     setBusy(true);
@@ -96,7 +99,7 @@ export function JoinCompany({
                   }}
                 >
                   Open company
-                </button>
+                </Button>
               </>
             ) : (
               <p>
@@ -107,17 +110,17 @@ export function JoinCompany({
             company && (
               <>
                 {requested ? (
-                  <p role="status" className="auth-success">
+                  <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm leading-relaxed text-secondary-foreground">
                     Access requested. Your Company Admin will review it.
                   </p>
                 ) : (
-                  <button
-                    className="auth-submit"
+                  <Button
+                    className="mt-5 w-full"
                     disabled={busy}
                     onClick={() => void request()}
                   >
                     {busy ? "Requesting access…" : "Request access"}
-                  </button>
+                  </Button>
                 )}
                 {!company.verified && (
                   <p>
@@ -128,12 +131,12 @@ export function JoinCompany({
               </>
             )
           )}
-          <details className="join-company-correction">
+          <details className="space-y-4 [&>summary]:cursor-pointer [&>summary]:text-muted-foreground [&_form]:grid [&_form]:gap-3">
             <summary>Use another company code</summary>
             <form action="/join-company">
-              <label>
+              <Label className="grid gap-2">
                 Company code
-                <input
+                <Input
                   name="company"
                   required
                   defaultValue={code}
@@ -142,21 +145,21 @@ export function JoinCompany({
                   pattern="[a-z0-9](?:[a-z0-9]|-){1,61}[a-z0-9]"
                   autoCapitalize="none"
                 />
-              </label>
-              <button className="secondary-button">Continue</button>
+              </Label>
+              <Button variant="outline">Continue</Button>
             </form>
           </details>
           <p>
             <Link href="/companies?switch=1">Your companies</Link>
             {" · "}
-            <button
+            <Button
               type="button"
-              className="join-company-refresh"
+              variant="link" className="h-auto px-0 text-primary"
               disabled={busy}
               onClick={() => router.refresh()}
             >
               Check access
-            </button>
+            </Button>
           </p>
           <SignOutButton />
         </section>

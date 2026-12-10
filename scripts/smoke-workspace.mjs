@@ -59,7 +59,8 @@ try {
     await page.locator('button[type="submit"]').click(); await page.waitForURL(url => ["/admin", "/tasks", "/companies"].includes(url.pathname));
     if (email === member.email) await page.goto(`${origin}/dashboard`);
   }
-  async function changeTheme(page, value) {
+  async function changeTheme(page, value, waitForIdle = true) {
+    if (waitForIdle) await page.waitForLoadState("networkidle");
     const settings=await page.context().newPage();
     await settings.goto(`${origin}/account`);
     await settings.getByRole("button",{name:value==="dark"?/^Dark/:/^Light/}).click();
@@ -93,9 +94,20 @@ try {
   assert.equal(await memberPage.getByRole("button", { name: "Sign out", exact: true }).isDisabled(), true);
   await memberPage.getByText("Your team access is still pending. Please contact an administrator.", { exact: true }).waitFor();
   await memberPage.unroute("**/dashboard");
-  await memberPage.screenshot({ path: ".artifacts/team-access-desktop.png", fullPage: true });
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(memberPage, theme);
+    for (const width of [1280, 390]) {
+      await memberPage.setViewportSize({ width, height: 844 });
+      assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.equal(await memberPage.getByRole("button", { name: "Check access", exact: true }).evaluate(el => el.offsetHeight), 36);
+      await memberPage.screenshot({ path: `.artifacts/access-pending-${theme}-${width}.png`, animations: "disabled", fullPage: true });
+    }
+  }
+  await changeTheme(memberPage, "light");
+  await memberPage.setViewportSize({ width: 1280, height: 900 });
+  await memberPage.screenshot({ animations: "disabled", path: ".artifacts/team-access-desktop.png", fullPage: true });
   await memberPage.setViewportSize({ width: 390, height: 844 });
-  await memberPage.screenshot({ path: ".artifacts/team-access-mobile.png", fullPage: true });
+  await memberPage.screenshot({ animations: "disabled", path: ".artifacts/team-access-mobile.png", fullPage: true });
   assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await memberPage.setViewportSize({ width: 1280, height: 900 });
   await login(adminPage, admin.email); await ready(adminPage);
@@ -122,7 +134,7 @@ try {
     await screen.waitFor();
     const expectedColors = theme === "dark" ? ["rgb(15, 29, 45)", "rgb(17, 30, 44)"] : ["rgb(239, 245, 251)", "rgb(240, 245, 250)", "rgb(245, 248, 252)"];
     assert.ok(expectedColors.includes(await screen.evaluate(element => getComputedStyle(element).backgroundColor)));
-    await themePage.screenshot({ path: `.artifacts/before-hydration-${theme}.png`, fullPage: true });
+    await themePage.screenshot({ animations: "disabled", path: `.artifacts/before-hydration-${theme}.png`, fullPage: true });
     await themeContext.close();
   }
   console.log("Full reload uses server data with no hydration refetch; light/dark colors apply before React: passed");
@@ -131,7 +143,7 @@ try {
   assert.equal(await adminPage.locator(".stat-card > strong").first().evaluate(element => getComputedStyle(element).color), "rgb(225, 237, 248)");
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await adminPage.screenshot({ path: ".artifacts/reload-dark-mobile-final.png", fullPage: true });
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/reload-dark-mobile-final.png", fullPage: true });
   await changeTheme(adminPage,"light");
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   await ready(adminPage);
@@ -163,17 +175,52 @@ try {
   assert.equal((await (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json()).items.length, 0);
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).isDisabled(), true);
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(adminPage, theme);
+    for (const width of [1280, 390, 320]) {
+      await adminPage.setViewportSize({ width, height: 844 });
+      await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+      await adminPage.getByRole("heading", { name: "Start with an active project", exact: true }).waitFor();
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/flow-admin-project-setup-${theme}-${width}.png`, animations: "disabled", fullPage: true });
+      await adminPage.getByRole("link", { name: "Open Projects", exact: true }).click();
+      await adminPage.waitForURL(`${origin}/admin/projects`); await ready(adminPage);
+      await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+      await adminPage.getByRole("dialog", { name: "Create a project", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+    }
+  }
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 0, "Onboarding guidance must not create records");
+  await changeTheme(adminPage, "light"); await adminPage.setViewportSize({ width: 1280, height: 900 });
   console.log("Real login, pending membership, empty workspace without sample fallback: passed");
 
+  let releaseAccounts;
+  const accountsHeld = new Promise(resolve => { releaseAccounts = resolve; });
+  await adminPage.route("**/api/workspace/accounts?*", async route => { await accountsHeld; await route.continue(); }, { times: 1 });
   await adminPage.goto(`${origin}/admin/accounts`); await ready(adminPage);
+  const accountsLoading = adminPage.getByRole("status").filter({ hasText: "Loading registered accounts…" });
+  await accountsLoading.waitFor();
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(adminPage, theme, false);
+    for (const width of [1280, 390]) {
+      await adminPage.setViewportSize({ width, height: 844 });
+      assert.equal(await adminPage.locator('.content-loading [data-slot="skeleton"]').count(), 6);
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/accounts-loading-${theme}-${width}.png`, animations: "disabled", fullPage: true });
+    }
+  }
+  releaseAccounts();
+  await accountsLoading.waitFor({ state: "hidden" });
+  await changeTheme(adminPage, "light");
+  await adminPage.setViewportSize({ width: 1280, height: 900 });
+
   const requestCard = adminPage.locator(".account-request-card").filter({ hasText: member.email });
   await requestCard.waitFor();
   assert.match(await requestCard.innerText(), /Email verified/);
   await adminPage.setViewportSize({ width: 390, height: 844 });
-  await adminPage.screenshot({ path: ".artifacts/account-requests-mobile.png", fullPage: true });
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/account-requests-mobile.png", fullPage: true });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await adminPage.setViewportSize({ width: 1280, height: 900 });
-  await adminPage.screenshot({ path: ".artifacts/account-requests-desktop.png", fullPage: true });
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/account-requests-desktop.png", fullPage: true });
   assert.equal(await requestCard.getByRole("combobox").count(),0,"New accounts are Members; administrator replacement uses handover.");
   await adminPage.route("**/api/workspace/members/**", async route => {
     await new Promise(resolve => setTimeout(resolve, 600)); await route.continue();
@@ -192,6 +239,17 @@ try {
   await memberPage.reload(); await ready(memberPage);
   assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
   await memberPage.goto(`${origin}/admin`); await memberPage.waitForURL("**/tasks");
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(memberPage, theme);
+    for (const width of [390, 320]) {
+      await memberPage.setViewportSize({ width, height: 844 });
+      await memberPage.getByRole("heading", { name: "No tasks assigned yet", exact: true }).waitFor();
+      assert.equal(await memberPage.getByRole("link", { name: "Open Projects", exact: true }).count(), 0);
+      assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await memberPage.screenshot({ path: `.artifacts/flow-member-no-assignments-${theme}-${width}.png`, animations: "disabled", fullPage: true });
+    }
+  }
+  await changeTheme(memberPage, "light"); await memberPage.setViewportSize({ width: 1280, height: 900 });
   console.log("Admin adds registered user; Member access and admin restriction: passed");
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
@@ -202,7 +260,7 @@ try {
   await adminPage.getByRole("button", { name: "New project", exact: true }).click();
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("   ");
   await fieldPopup(adminPage.getByRole("dialog").locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save project",exact:true}).click(),adminPage.getByRole("dialog"),/required/);
-  assert.equal(await adminPage.getByRole("dialog").getByRole("alert").count(),0);
+  assert.equal(await adminPage.getByRole("dialog").locator('p[role="alert"]').count(),0);
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Live project");
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
   assert.equal(await adminPage.getByRole("button", { name: "Save project", exact: true }).isDisabled(), true);
@@ -237,10 +295,69 @@ try {
   assert.equal(new Date(persisted.scheduled_start).toISOString(), "2026-11-02T01:00:00.000Z");
   await adminPage.reload(); await ready(adminPage); await adminPage.getByText("Shared inspection", { exact: true }).first().waitFor();
   await memberPage.goto(`${origin}/tasks`); await ready(memberPage);
+  const memberUiWrites = [];
+  const trackMemberWrites = request => { if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD"].includes(request.method())) memberUiWrites.push(request.url()); };
+  memberPage.on("request", trackMemberWrites);
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(memberPage, theme);
+    for (const width of [1280, 390, 320]) {
+      await memberPage.setViewportSize({ width, height: 844 });
+      await memberPage.getByText("Shared inspection", { exact: true }).first().click();
+      const progressDialog = memberPage.getByRole("dialog", { name: "Task details", exact: true });
+      await progressDialog.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+      assert.equal(await progressDialog.getByRole("combobox", { name: "Status", exact: true }).evaluate(el => el === document.activeElement), true);
+      assert.equal(await progressDialog.getByRole("button", { name: "View task details and schedule", exact: true }).getAttribute("aria-expanded"), "false");
+      const submit = await progressDialog.getByRole("button", { name: "Save status", exact: true }).boundingBox();
+      assert.ok(submit.y >= 0 && submit.y + submit.height <= 844, "Member can reach Save status without scrolling through task details");
+      assert.ok(await progressDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await memberPage.screenshot({ path: `.artifacts/flow-member-status-${theme}-${width}.png`, animations: "disabled" });
+      await progressDialog.getByRole("button", { name: "View task details and schedule", exact: true }).click();
+      assert.equal(await progressDialog.locator('input[name="title"]').getAttribute("readonly"), "");
+      assert.equal(await progressDialog.locator('select[name="assignee"]').isDisabled(), true);
+      assert.equal(await progressDialog.locator('input[name="date"]').isDisabled(), true);
+      assert.equal(await progressDialog.getByRole("button", { name: "Archive task", exact: true }).count(), 0);
+      await progressDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await progressDialog.waitFor({ state: "hidden" });
+    }
+  }
+  memberPage.off("request", trackMemberWrites); assert.deepEqual(memberUiWrites, []);
+  await changeTheme(memberPage, "light"); await memberPage.setViewportSize({ width: 390, height: 844 });
   await memberPage.getByText("Shared inspection", { exact: true }).first().click();
-  dialog = memberPage.getByRole("dialog"); assert.equal(await dialog.locator('input[name="title"]').getAttribute("readonly"), "");
-  await dialog.locator('select[name="status"]').selectOption("Done"); await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  dialog = memberPage.getByRole("dialog");
+  let releaseStatusFailure;
+  const statusHeld = new Promise(resolve => { releaseStatusFailure = resolve; });
+  await memberPage.route(`**/api/workspace/tasks/${persisted.id}`, async route => {
+    await statusHeld;
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary status save failure." }) });
+  }, { times: 1 });
+  await dialog.locator('select[name="status"]').selectOption("Done");
+  await dialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await memberPage.waitForFunction(() => document.querySelector('[role="dialog"] select[name="status"]')?.disabled);
+  assert.equal(await dialog.getByRole("button", { name: "Cancel", exact: true }).isDisabled(), true);
+  await memberPage.keyboard.press("Escape"); assert.equal(await dialog.isVisible(), true);
+  releaseStatusFailure();
+  await dialog.getByRole("alert").filter({ hasText: "Temporary status save failure." }).waitFor();
+  assert.equal(await dialog.locator('select[name="status"]').inputValue(), "Done");
+  const staleSnapshot = await (await memberPage.request.get(`${origin}/api/workspace/snapshot`)).json();
+  let releaseSnapshot;
+  const snapshotHeld = new Promise(resolve => { releaseSnapshot = resolve; });
+  let refreshReads = 0;
+  const trackRefreshReads = request => { if (new URL(request.url()).pathname === "/api/workspace/snapshot") refreshReads++; };
+  memberPage.on("request", trackRefreshReads);
+  await memberPage.route("**/api/workspace/snapshot", async route => { await snapshotHeld; await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(staleSnapshot) }); }, { times: 1 });
+  const focusRead = memberPage.waitForRequest(request => new URL(request.url()).pathname === "/api/workspace/snapshot");
+  await memberPage.evaluate(() => { for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("focus")); });
+  await focusRead;
+  const statusSaved = memberPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/workspace/tasks/${persisted.id}`);
+  await dialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await statusSaved;
+  assert.equal(refreshReads, 1, "Repeated focus events share one in-flight refresh");
+  releaseSnapshot();
   await dialog.waitFor({ state: "hidden" });
+  await ready(memberPage);
+  assert.equal(refreshReads, 2, "A committed mutation gets a fresh read after the older refresh completes");
+  assert.equal(await memberPage.getByRole("combobox", { name: "Status for Shared inspection", exact: true }).inputValue(), "Done");
+  memberPage.off("request", trackRefreshReads);
   assert.equal((await pool.query("SELECT status FROM tm_task WHERE id=$1", [persisted.id])).rows[0].status, "Done");
   console.log("Project/task CRUD, timezone, database persistence, second-browser progress: passed");
 
@@ -264,6 +381,33 @@ try {
     for (const width of [1280, 390]) {
       await adminPage.setViewportSize({ width, height: 900 });
       const suffix = `${theme}-${width}`;
+      await adminPage.goto(`${origin}/admin`); await ready(adminPage);
+      assert.equal(await adminPage.locator(".stat-card").count(), 4);
+      if (width === 390) {
+        const firstStat = await adminPage.locator(".stat-card").nth(0).boundingBox();
+        const secondStat = await adminPage.locator(".stat-card").nth(1).boundingBox();
+        assert.ok(Math.abs(firstStat.y - secondStat.y) < 1, "Dashboard summaries use two columns on phones");
+      }
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/dashboard-${suffix}.png`, fullPage: true, animations: "disabled" });
+      if (width === 390) {
+        const openNavigation = adminPage.getByRole("button", { name: "Open navigation", exact: true });
+        await openNavigation.click();
+        const navigation = adminPage.getByRole("dialog", { name: "Workspace navigation", exact: true });
+        await navigation.waitFor();
+        await navigation.getByRole("button", { name: "Close navigation", exact: true }).focus();
+        await adminPage.keyboard.press("Shift+Tab");
+        assert.ok(await navigation.evaluate(el => el.contains(document.activeElement)), "Mobile navigation traps keyboard focus");
+        await adminPage.screenshot({ path: `.artifacts/workspace-navigation-${suffix}.png`, animations: "disabled" });
+        await adminPage.keyboard.press("Escape");
+        await navigation.waitFor({ state: "hidden" });
+        await adminPage.waitForFunction(el => document.activeElement === el, await openNavigation.elementHandle());
+        await openNavigation.click();
+        await navigation.getByRole("button", { name: "Tasks", exact: true }).click();
+        await adminPage.waitForURL(`${origin}/tasks`); await ready(adminPage);
+        await navigation.waitFor({ state: "hidden" });
+      }
+
       await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
       const projectTable = adminPage.getByRole("region", { name: "Projects table", exact: true });
       await projectTable.getByRole("row").filter({ hasText: "Live project" }).waitFor();
@@ -275,7 +419,7 @@ try {
       await adminPage.getByRole("heading", { name: "No matching projects", exact: true }).waitFor();
       await adminPage.getByRole("textbox", { name: "Search projects", exact: true }).fill("");
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await adminPage.screenshot({ path: `.artifacts/projects-table-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/projects-table-${suffix}.png`, fullPage: true });
       await adminPage.getByRole("button", { name: "New project", exact: true }).click();
       const projectDialog = adminPage.getByRole("dialog");
       await projectDialog.evaluate(async el => {
@@ -284,35 +428,58 @@ try {
       const saveBox = await projectDialog.getByRole("button", { name: "Save project", exact: true }).boundingBox();
       assert.ok(saveBox.height >= 36 && saveBox.height <= 40 && saveBox.width < 180, JSON.stringify(saveBox));
       assert.ok(await projectDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-      await adminPage.screenshot({ path: `.artifacts/project-modal-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/project-modal-${suffix}.png`, fullPage: true });
       if (width === 390) await adminPage.keyboard.press("Escape");
       else await projectDialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await projectDialog.waitFor({ state: "hidden" });
       await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("New project"));
 
+      const hiddenReads = [];
+      const trackHiddenReads = request => { if (/^\/api\/(companies\/invitations|workspace\/accounts)/.test(new URL(request.url()).pathname)) hiddenReads.push(request.url()); };
+      adminPage.on("request", trackHiddenReads);
       await adminPage.goto(`${origin}/admin/users`); await ready(adminPage);
+      await adminPage.waitForLoadState("networkidle");
+      adminPage.off("request", trackHiddenReads);
+      assert.deepEqual(hiddenReads, [], "Unopened Team tabs must not fetch invitations or accounts");
       const membersTab = adminPage.getByRole("tab", { name: "Members", exact: true });
       await membersTab.click();
       assert.equal(await membersTab.getAttribute("aria-selected"), "true");
       assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
+      const membersTable = adminPage.getByRole("region", { name: "Members table", exact: true });
+      assert.equal(await membersTable.getByRole("button", { name: "Deactivate Seed Admin", exact: true }).isDisabled(), true);
+      const deactivateBox = await membersTable.getByRole("button", { name: "Deactivate Seed Member", exact: true }).boundingBox();
+      assert.ok(deactivateBox.x >= 0 && deactivateBox.x + deactivateBox.width <= width, "Member actions stay visible on mobile");
+      await adminPage.getByRole("textbox", { name: "Search members", exact: true }).fill("no matching member");
+      await membersTable.getByRole("heading", { name: "No matching members", exact: true }).waitFor();
+      await adminPage.getByRole("textbox", { name: "Search members", exact: true }).fill("");
+      await adminPage.getByRole("combobox", { name: "Filter by role", exact: true }).selectOption("Admin");
+      assert.equal(await membersTable.getByRole("row").filter({ hasText: "Seed Member" }).count(), 0);
+      await adminPage.getByRole("combobox", { name: "Filter by role", exact: true }).selectOption("all");
       await membersTab.press("ArrowRight");
       await adminPage.getByRole("region", { name: "Company invitations", exact: true }).waitFor();
       await adminPage.locator('input[name="email"]').fill("draft@example.test");
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/team-invitations-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByRole("tab", { name: "Account access", exact: true }).click();
       await adminPage.getByRole("combobox", { name: "Account access status", exact: true }).waitFor();
+      await adminPage.getByRole("combobox", { name: "Account access status", exact: true }).selectOption("active");
+      await adminPage.locator(".account-request-card").filter({ hasText: "Seed Member" }).waitFor();
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/team-access-${suffix}.png`, fullPage: true, animations: "disabled" });
       assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).click();
       assert.equal(await adminPage.locator('input[name="email"]').inputValue(), "draft@example.test");
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).press("Home");
+      await adminPage.waitForFunction(el => el.getAttribute("aria-selected") === "true", await membersTab.elementHandle());
       assert.equal(await membersTab.getAttribute("aria-selected"), "true");
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await adminPage.screenshot({ path: `.artifacts/team-tabs-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ path: `.artifacts/team-tabs-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByRole("button", { name: "Add member", exact: true }).click();
       const memberDialog = adminPage.getByRole("dialog", { name: "Add registered member", exact: true });
       await fieldPopup(memberDialog.getByRole("textbox", { name: "Registered email", exact: true }), () => memberDialog.getByRole("button", { name: "Save member", exact: true }).click(), memberDialog);
       await memberDialog.getByRole("textbox", { name: "Registered email", exact: true }).fill("draft@example.test");
       assert.ok(await memberDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-      await adminPage.screenshot({ path: `.artifacts/member-modal-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/member-modal-${suffix}.png`, fullPage: true });
       await memberDialog.getByRole("button", { name: "Close member editor", exact: true }).click();
       await memberDialog.waitFor({ state: "hidden" });
       await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("Add member"));
@@ -323,29 +490,77 @@ try {
       assert.equal(await adminPage.locator(".task-card").count(), 2);
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).inputValue(), "all");
-      await adminPage.screenshot({ path: `.artifacts/tasks-board-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-board-${suffix}.png`, fullPage: true });
       await adminPage.getByRole("button", { name: "Table", exact: true }).click();
       const taskTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
       assert.match(await taskTable.getByRole("row").filter({ hasText: "Unscheduled review" }).innerText(), /Unassigned/);
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await adminPage.screenshot({ path: `.artifacts/tasks-table-${suffix}.png`, fullPage: true });
+      const editTaskBox = await taskTable.getByRole("button", { name: "Edit Unscheduled review", exact: true }).boundingBox();
+      assert.ok(editTaskBox.x >= 0 && editTaskBox.x + editTaskBox.width <= width, "Task table actions stay visible on mobile");
+      await adminPage.getByRole("textbox", { name: "Search task list", exact: true }).fill("no matching task");
+      await taskTable.getByRole("heading", { name: "No matching tasks", exact: true }).waitFor();
+      await adminPage.getByRole("button", { name: /Clear filters/ }).click();
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-table-${suffix}.png`, fullPage: true });
       await adminPage.getByRole("button", { name: "New task", exact: true }).click();
       const taskDialog = adminPage.getByRole("dialog");
       await taskDialog.evaluate(async el => {
         await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
       });
       assert.ok(await taskDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-      await adminPage.screenshot({ path: `.artifacts/task-modal-${suffix}.png`, fullPage: true });
+      await adminPage.screenshot({ animations: "disabled", path: `.artifacts/task-modal-${suffix}.png`, fullPage: true });
       const createBox = await taskDialog.getByRole("button", { name: "Create task", exact: true }).boundingBox();
       assert.ok(createBox.height >= 36 && createBox.height <= 40 && createBox.width < 180);
       await taskDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
+      const calendar = adminPage.getByRole("region", { name: "Task calendar", exact: true });
+      await calendar.waitFor();
+      const calendarTitle = adminPage.getByRole("heading", { level: 3 }).filter({ hasText: /20\d{2}/ });
+      const initialMonth = await calendarTitle.innerText();
+      await adminPage.getByRole("button", { name: "Next month", exact: true }).click();
+      assert.notEqual(await calendarTitle.innerText(), initialMonth);
+      await adminPage.getByRole("button", { name: "Previous month", exact: true }).click();
+      assert.equal(await calendarTitle.innerText(), initialMonth);
+      await adminPage.getByRole("button", { name: "Today", exact: true }).click();
+      await adminPage.waitForFunction(() => {
+        const today = document.querySelector('[aria-label="Task calendar"] [aria-current="date"]')?.getBoundingClientRect();
+        return today && today.x >= 0 && today.right <= innerWidth;
+      });
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/tasks-calendar-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByRole("button", { name: "Board", exact: true }).click();
+      await adminPage.goto(`${origin}/reports?date=2026-11-02&view=planned`); await ready(adminPage);
+      await adminPage.getByRole("button", { name: /Shared inspection/ }).waitFor();
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/report-planned-${suffix}.png`, fullPage: true, animations: "disabled" });
+      const reportAuditDate = (await pool.query("SELECT (min(created_at) AT TIME ZONE 'Asia/Manila')::date::text AS date FROM tm_activity")).rows[0].date;
+      await adminPage.locator("#report-date").fill(reportAuditDate);
+      await adminPage.waitForURL(`**date=${reportAuditDate}*`);
+      await adminPage.getByRole("tab", { name: "Activity", exact: true }).click();
+      await adminPage.waitForURL("**view=activity*");
+      await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/report-activity-${suffix}.png`, fullPage: true, animations: "disabled" });
+      await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
     }
   }
-  adminPage.off("request", trackUiWrites);
-  assert.deepEqual(uiWrites, [], "UI audit must not submit business writes");
   await changeTheme(adminPage, "light");
   await adminPage.setViewportSize({ width: 1280, height: 900 });
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(adminPage, theme);
+    for (const width of [1280, 390]) {
+      await adminPage.setViewportSize({ width, height: 844 });
+      for (const path of ["/admin/settings", "/settings", "/team"]) {
+        await adminPage.goto(`${origin}${path}`); await ready(adminPage);
+        assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${theme} ${width} fits`);
+        await adminPage.screenshot({ path: `.artifacts/ui-settings-${path.slice(1).replaceAll("/", "-")}-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
+      }
+    }
+  }
+  await changeTheme(adminPage, "light");
+  await adminPage.setViewportSize({ width: 1280, height: 900 });
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+  adminPage.off("request", trackUiWrites);
+  assert.deepEqual(uiWrites, [], "UI audit must not submit business writes");
   console.log("Projects table, compact modals, team tabs and keyboard navigation, task filters and unassigned labels: passed at desktop/mobile in both themes without business writes");
 
 
@@ -404,7 +619,7 @@ try {
   await adminPage.reload(); await ready(adminPage);
   assert.equal(await adminPage.getByRole("combobox", { name: "Report user", exact: true }).inputValue(), member.id);
   assert.equal(await adminPage.getByRole("combobox", { name: "Report project", exact: true }).inputValue(), persisted.project_id);
-  await adminPage.getByRole("button", { name: "Planned tasks", exact: true }).click();
+  await adminPage.getByRole("tab", { name: "Planned tasks", exact: true }).click();
   await adminPage.waitForURL("**view=planned*");
   await adminPage.locator("#report-date").fill("2026-11-02");
   await adminPage.waitForURL("**date=2026-11-02*");
@@ -423,17 +638,17 @@ try {
   await taskTimeline.locator(".activity-event").first().waitFor();
   assert.equal((await pool.query("SELECT version FROM tm_task WHERE id=$1", [persisted.id])).rows[0].version, originalVersion);
   await taskEditor.getByRole("button", { name: "Close task editor", exact: true }).click();
-  await adminPage.getByRole("button", { name: "Activity", exact: true }).click();
+  await adminPage.getByRole("tab", { name: "Activity", exact: true }).click();
   await adminPage.waitForURL("**view=activity*");
   await adminPage.locator("#report-date").fill(activityDate);
   await adminPage.waitForURL(`**date=${activityDate}*`);
   await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
   mkdirSync(".artifacts", { recursive: true });
-  await adminPage.screenshot({ path: ".artifacts/daily-activity-desktop.png" });
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/daily-activity-desktop.png" });
   await changeTheme(adminPage,"dark");
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await adminPage.screenshot({ path: ".artifacts/daily-activity-mobile-dark.png" });
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/daily-activity-mobile-dark.png" });
   await adminPage.getByRole("button", { name: "View task history", exact: true }).first().click();
   const mobileHistory = adminPage.getByRole("dialog", { name: "Task history", exact: true });
   await mobileHistory.locator(".activity-event").first().waitFor();
@@ -447,7 +662,7 @@ try {
 
   await adminPage.goto(`${origin}/admin/settings`); await ready(adminPage);
   await adminPage.locator('input[name="name"]').fill("   ");
-  await fieldPopup(adminPage.locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save settings",exact:true}).click(),adminPage.locator(".workspace-settings-form"),/required/);
+  await fieldPopup(adminPage.locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save settings",exact:true}).click(),adminPage.locator("form"),/required/);
   await adminPage.locator('input[name="name"]').fill("Shared company");
   await adminPage.locator('select[name="weekStartsOn"]').selectOption("Monday");
   await adminPage.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -479,7 +694,26 @@ try {
   await dialog.locator('input[name="dueDate"]').fill(localToday);
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+  const reviewCard = adminPage.locator(".task-card").filter({ hasText: "Unscheduled review" });
+  const progressResponse = adminPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname.startsWith("/api/workspace/tasks/"));
+  await reviewCard.getByRole("combobox", { name: "Status for Unscheduled review", exact: true }).selectOption("In progress");
+  assert.equal((await progressResponse).status(), 200);
+  await ready(adminPage);
+  assert.equal((await pool.query("SELECT status FROM tm_task WHERE title='Unscheduled review'")).rows[0].status, "In progress");
+  const dropResponse = adminPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname.startsWith("/api/workspace/tasks/"));
+  await reviewCard.dragTo(adminPage.getByRole("region", { name: "Done tasks", exact: true }));
+  assert.equal((await dropResponse).status(), 200);
+  await ready(adminPage);
+  await adminPage.waitForFunction(() => document.querySelector('select[aria-label="Status for Unscheduled review"]')?.value === "Done");
+  assert.equal((await pool.query("SELECT status FROM tm_task WHERE title='Unscheduled review'")).rows[0].status, "Done");
+  const todoResponse = adminPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname.startsWith("/api/workspace/tasks/"));
+  await reviewCard.getByRole("combobox", { name: "Status for Unscheduled review", exact: true }).selectOption("To do");
+  assert.equal((await todoResponse).status(), 200);
+  await ready(adminPage);
+  assert.equal((await pool.query("SELECT status FROM tm_task WHERE title='Unscheduled review'")).rows[0].status, "To do");
+  await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Renamed project");
   await adminPage.getByRole("button", { name: "Due today: 1", exact: true }).click();
+  assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).inputValue(), "all");
   assert.equal(await adminPage.locator(".task-card").count(), 1);
   assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
   await adminPage.getByRole("button", { name: /Clear filters/ }).click();
@@ -501,10 +735,16 @@ try {
   await adminPage.locator(".archived-tasks li").filter({ hasText: "Unscheduled review" }).waitFor();
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await adminPage.screenshot({ path: ".artifacts/archived-tasks-mobile.png", fullPage: true });
-  await adminPage.getByRole("button", { name: "Restore", exact: true }).click();
+  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/archived-tasks-mobile.png", fullPage: true });
+  await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
+  const restoreDialog = adminPage.getByRole("dialog", { name: "Restore task", exact: true });
+  await restoreDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.ok((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at);
+  await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
+  await adminPage.screenshot({ path: ".artifacts/task-restore-mobile.png", animations: "disabled" });
   await adminPage.getByRole("button", { name: "Confirm restore", exact: true }).click();
   await adminPage.getByText("No archived tasks.", { exact: true }).waitFor();
+  await adminPage.waitForFunction(() => document.activeElement?.tagName === "SUMMARY");
   await adminPage.reload(); await ready(adminPage);
   await adminPage.getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
   assert.equal((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at, null);
@@ -519,7 +759,7 @@ try {
   await recoveryPage.getByRole("status").filter({hasText:"currently unavailable"}).waitFor();
   assert.equal(await recoveryPage.locator('input[name="email"]').count(), 0);
   assert.ok(await recoveryPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await recoveryPage.screenshot({ path: ".artifacts/recovery-mobile.png", fullPage: true });
+  await recoveryPage.screenshot({ animations: "disabled", path: ".artifacts/recovery-mobile.png", fullPage: true });
   await recoveryPage.goto(`${origin}/reset-password`);
   await recoveryPage.getByRole("alert").getByText("This link is invalid or expired.", { exact: false }).waitFor();
   const browserToken = randomBytes(24).toString("hex");
@@ -529,7 +769,7 @@ try {
   await recoveryPage.locator('input[name="password"]').fill(replacementPassword);
   await recoveryPage.locator('input[name="confirmPassword"]').fill("different-password-value");
   await fieldPopup(recoveryPage.locator('input[name="confirmPassword"]'),()=>recoveryPage.getByRole("button",{name:"Save new password",exact:true}).click(),recoveryPage.locator("form"),/Passwords do not match/);
-  assert.equal(await recoveryPage.locator(".auth-error").count(),0);
+  assert.equal(await recoveryPage.locator('p[role="alert"]').count(),0);
   await recoveryPage.locator('input[name="confirmPassword"]').fill(replacementPassword);
   await recoveryPage.getByRole("button", { name: "Show password", exact: true }).click();
   assert.equal(await recoveryPage.locator('input[name="password"]').getAttribute("type"), "text");
@@ -556,6 +796,12 @@ try {
   await adminPage.goto(`${origin}/admin/users`); await ready(adminPage);
   const memberRow = adminPage.getByRole("row").filter({ hasText: "Seed Member" });
   await memberRow.getByRole("button", { name: "Deactivate Seed Member", exact: true }).click();
+  const deactivateDialog = adminPage.getByRole("dialog", { name: "Deactivate member", exact: true });
+  await deactivateDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.equal((await pool.query("SELECT active FROM tm_membership WHERE user_id=$1", [member.id])).rows[0].active, true);
+  await memberRow.getByRole("button", { name: "Deactivate Seed Member", exact: true }).click();
+  await deactivateDialog.getByRole("button", { name: "Confirm deactivation", exact: true }).click();
+  await deactivateDialog.waitFor({ state: "hidden" });
   await adminPage.getByText("Member deactivated; sessions revoked.", { exact: true }).waitFor();
   await memberPage.goto(`${origin}/tasks`); await memberPage.waitForURL("**/sign-in");
   assert.equal((await pool.query("SELECT assignee_id FROM tm_task WHERE id=$1", [persisted.id])).rows[0].assignee_id, member.id);
@@ -566,6 +812,12 @@ try {
   await adminPage.reload({ waitUntil: "networkidle" }); await adminPage.getByText("Public demonstration", { exact: true }).first().waitFor();
   assert.match(await adminPage.locator("body").innerText(), /Public demonstration/);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_task WHERE title='Public demonstration'")).rows[0].count, 0);
+  await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Calendar", exact: true }).click();
+  await adminPage.getByRole("region", { name: "Task calendar", exact: true }).getByRole("button", { name: /Public demonstration/ }).click();
+  const previewEventDialog = adminPage.getByRole("dialog", { name: "Task details", exact: true });
+  assert.equal(await previewEventDialog.locator('input[name="title"]').inputValue(), "Public demonstration");
+  await previewEventDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  console.log("Calendar events open the correct task without changing records: passed");
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Public demonstration"));
   assert.deepEqual(errors, []);
@@ -574,6 +826,9 @@ try {
   const publicContext=await browser.newContext({viewport:{width:1440,height:900}});
   const publicPage=await publicContext.newPage();
   publicPage.on("pageerror",cause=>errors.push(cause.message));
+  const publicUiWrites = [];
+  const trackPublicWrites = request => { if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD"].includes(request.method())) publicUiWrites.push(request.url()); };
+  publicPage.on("request", trackPublicWrites);
   for(const path of ["/","/sign-in","/sign-up","/verify-email","/forgot-password","/reset-password","/invite","/preview"]){
     await publicPage.goto(`${origin}${path}`,{waitUntil:"networkidle"});
     for(const theme of ["light","dark"]){
@@ -584,8 +839,33 @@ try {
       for(const width of [1440,390]){
         await publicPage.setViewportSize({width,height:900});
         assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${path} ${theme} ${width} must fit`);
-        if(path==="/preview")assert.equal(await publicPage.locator(".demo-badge").isVisible(),true);
-        if(["/","/sign-up","/verify-email"].includes(path))await publicPage.screenshot({path:`.artifacts/ui-public-${path==="/"?"home":path.slice(1)}-${theme}-${width}.png`,fullPage:false});
+        if (path === "/") {
+          assert.equal(await publicPage.evaluate(() => getComputedStyle(document.querySelector(".marketing-page")).getPropertyValue("--muted").trim() === getComputedStyle(document.documentElement).getPropertyValue("--muted").trim()), true, "Marketing must inherit shared semantic tokens");
+          const controls = publicPage.getByRole("group", { name: "Explore product views", exact: true });
+          for (const [label, selector] of [["Board", ".product-demo-board"], ["Table", ".product-demo-table"], ["Calendar", ".product-demo-calendar"], ["Daily report", ".product-demo-report"]]) {
+            const control = controls.getByRole("button", { name: label, exact: true });
+            await control.click();
+            await publicPage.locator(selector).waitFor();
+            assert.equal(await control.getAttribute("aria-pressed"), "true");
+            assert.equal(await control.evaluate(el => el.offsetHeight), 36);
+            await publicPage.locator("#product-preview").screenshot({ path: `.artifacts/public-preview-${label.replaceAll(" ", "-")}-${theme}-${width}.png`, animations: "disabled" });
+          }
+          await controls.getByRole("button", { name: "Board", exact: true }).click();
+          const question = publicPage.getByRole("button", { name: "Who is Task Manager for?", exact: true });
+          const nextQuestion = publicPage.getByRole("button", { name: "Can I switch between different task views?", exact: true });
+          await question.click();
+          assert.equal(await question.getAttribute("aria-expanded"), "true");
+          await publicPage.keyboard.press("ArrowDown");
+          assert.equal(await nextQuestion.evaluate(el => el === document.activeElement), true);
+          await publicPage.keyboard.press("Enter");
+          assert.equal(await nextQuestion.getAttribute("aria-expanded"), "true");
+          assert.equal(await question.getAttribute("aria-expanded"), "true");
+          await publicPage.locator("#questions").screenshot({ path: `.artifacts/public-faq-${theme}-${width}.png`, animations: "disabled" });
+          await question.click(); await nextQuestion.click();
+          await publicPage.evaluate(() => window.scrollTo(0, 0));
+        }
+        if(path==="/preview")assert.equal(await publicPage.getByText("Demo", {exact:true}).isVisible(),true);
+        if(["/","/preview","/sign-up","/verify-email"].includes(path))await publicPage.screenshot({ animations: "disabled",path:`.artifacts/ui-public-${path==="/"?"home":path.slice(1)}-${theme}-${width}.png`,fullPage:false});
       }
     }
     if(["/verify-email","/forgot-password"].includes(path)){
@@ -596,16 +876,19 @@ try {
     if(path==="/preview"){
       assert.equal(await publicPage.locator(".global-search kbd").count(),0);
       await publicPage.keyboard.press("Control+k");
-      assert.equal(await publicPage.getByRole("textbox",{name:"Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);
+      assert.equal(await publicPage.getByRole("textbox",{name:publicPage.viewportSize().width < 480 ? "Search task list" : "Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);
     }
   }
+  publicPage.off("request", trackPublicWrites);
+  assert.deepEqual(publicUiWrites, [], "Public UI audit must not submit API writes");
+  console.log("Public preview controls, FAQ keyboard navigation, shared tokens, and both themes/sizes: passed without API writes");
   await publicPage.goto(`${origin}/sign-in?verified=1&error=TOKEN_EXPIRED`);
   await publicPage.getByRole("alert").getByText("This verification link is invalid or expired.",{exact:false}).waitFor();
-  assert.equal(await publicPage.locator(".auth-success").count(),0);
+  assert.equal(await publicPage.getByRole("status").count(),0);
   await publicPage.goto(`${origin}/sign-up`);
   await publicPage.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
   await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>publicPage.getByRole("button",{name:"Create account",exact:true}).click(),publicPage.locator("form:visible"));
-  assert.equal(await publicPage.locator(".auth-error:visible").count(),0);
+  assert.equal(await publicPage.locator('p[role="alert"]').count(),0);
   const google=publicPage.getByRole("button",{name:"Continue with Google",exact:true});
   if(await google.isEnabled()) await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>google.click(),publicPage.locator("form:visible"),/company code/);
   await publicPage.locator('input[name="companyCode"]').fill("smoke-company");
@@ -614,7 +897,7 @@ try {
   await publicPage.locator('input[name="password"]').fill(password);
   await publicPage.locator('input[name="confirmPassword"]').fill("different-password-value");
   await fieldPopup(publicPage.locator('input[name="confirmPassword"]'),()=>publicPage.getByRole("button",{name:"Create account",exact:true}).click(),publicPage.locator("form:visible"),/Passwords do not match/);
-  assert.equal(await publicPage.locator(".auth-error:visible").count(),0);
+  assert.equal(await publicPage.locator('p[role="alert"]').count(),0);
   await publicPage.locator('input[name="confirmPassword"]').fill(password);
   await publicPage.getByRole("button",{name:"Create account",exact:true}).click();
   await publicPage.waitForURL(url => url.pathname === "/join-company");

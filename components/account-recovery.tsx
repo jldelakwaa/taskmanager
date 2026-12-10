@@ -1,4 +1,7 @@
 "use client";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 import { ContentLoading } from "./loading-state";
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
@@ -9,7 +12,7 @@ import { authClient } from "@/lib/auth-client";
 import { useMarketingTheme } from "./marketing-theme";
 import { normalizeCompanyCode } from "@/lib/signup-company";
 import { AuthHeader } from "./auth-header";
-import "@/app/auth.css";
+
 
 export function AccountRecovery({
   mode,
@@ -21,9 +24,9 @@ export function AccountRecovery({
   return (
     <Suspense
       fallback={
-        <div className="auth-page">
+        <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm">
           <AuthHeader />
-          <main className="recovery-main">
+          <main className="mx-auto w-full max-w-lg px-4 py-8">
             <ContentLoading />
           </main>
         </div>
@@ -108,12 +111,12 @@ function RecoveryForm({
     }
   }
   return (
-    <div className="auth-page recovery-page" data-theme={theme}>
+    <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm" data-theme={theme}>
       <AuthHeader />
-      <main className="recovery-main">
-        <section className="auth-card" aria-labelledby="recovery-title">
-          <div className="auth-card-intro">
-            {done && <CheckCircle2 className="recovery-state-icon" size={30} />}
+      <main className="mx-auto w-full max-w-lg px-4 py-8">
+        <section className="w-full min-w-0 max-w-md space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8 mx-auto" aria-labelledby="recovery-title">
+          <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground">
+            {done && <CheckCircle2 className="text-primary" size={30} />}
             <h1 id="recovery-title">{title}</h1>
             {ready && !done && (
               <p>
@@ -127,7 +130,7 @@ function RecoveryForm({
           </div>
           {done ? (
             <div>
-              <p role="status" className="auth-success">
+              <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm leading-relaxed text-secondary-foreground">
                 {mode === "reset"
                   ? "Your password has been reset. Sign in with your new password."
                   : mode === "verify"
@@ -135,39 +138,39 @@ function RecoveryForm({
                     : "If an account exists for this address, a reset link is on its way. Check your inbox and spam folder."}
               </p>
               {mode !== "reset" && (
-                <button
+                <Button variant="link"
                   type="button"
-                  className="auth-text-button"
+                  className="mt-3 h-auto px-0"
                   onClick={() => {
                     setDone(false);
                     setError("");
                   }}
                 >
                   Request another link
-                </button>
+                </Button>
               )}
             </div>
           ) : invalid ? (
-            <p role="alert" className="auth-error">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
               This link is invalid or expired.{" "}
               <Link href="/forgot-password">Request a new reset link</Link>.
             </p>
           ) : !ready ? (
-            <p role="status" className="auth-unavailable">
+            <p role="status" className="text-sm leading-relaxed text-muted-foreground">
               {mode === "verify"
                 ? "Email verification is currently unavailable."
                 : "Password recovery is currently unavailable."}{" "}
               Please try again later.
             </p>
           ) : (
-            <form onSubmit={submit} aria-busy={pending}>
-              <fieldset disabled={pending}>
+            <form className="space-y-5" onSubmit={submit} aria-busy={pending}>
+              <fieldset className="grid min-w-0 gap-4" disabled={pending}>
                 {mode === "reset" ? (
                   <>
-                    <label htmlFor="recovery-password">
+                    <Label className="grid min-w-0 gap-2" htmlFor="recovery-password">
                       New password
-                      <div className="auth-input">
-                        <input
+                      <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
+                        <Input
                           id="recovery-password"
                           name="password"
                           type={showPassword ? "text" : "password"}
@@ -176,12 +179,15 @@ function RecoveryForm({
                           maxLength={128}
                           required
                         />
-                        <button
+                        <Button variant="ghost" size="icon"
                           type="button"
-                          aria-label={
+                          title={
                             showPassword ? "Hide password" : "Show password"
                           }
-                          aria-pressed={showPassword}
+ aria-label={
+                            showPassword ? "Hide password" : "Show password"
+                          }
+ aria-pressed={showPassword}
                           onClick={() => setShowPassword(!showPassword)}
                         >
                           {showPassword ? (
@@ -189,13 +195,13 @@ function RecoveryForm({
                           ) : (
                             <Eye size={16} />
                           )}
-                        </button>
+                        </Button>
                       </div>
-                    </label>
-                    <label htmlFor="recovery-confirm">
+                    </Label>
+                    <Label className="grid min-w-0 gap-2" htmlFor="recovery-confirm">
                       Confirm password
-                      <div className="auth-input">
-                        <input
+                      <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
+                        <Input
                           id="recovery-confirm"
                           name="confirmPassword"
                           data-match-field="password"
@@ -206,14 +212,19 @@ function RecoveryForm({
                           maxLength={128}
                           required
                         />
-                        <button
+                        <Button variant="ghost" size="icon"
                           type="button"
-                          aria-label={
+                          title={
                             showConfirm
                               ? "Hide confirm password"
                               : "Show confirm password"
                           }
-                          aria-pressed={showConfirm}
+ aria-label={
+                            showConfirm
+                              ? "Hide confirm password"
+                              : "Show confirm password"
+                          }
+ aria-pressed={showConfirm}
                           onClick={() => setShowConfirm(!showConfirm)}
                         >
                           {showConfirm ? (
@@ -221,16 +232,16 @@ function RecoveryForm({
                           ) : (
                             <Eye size={16} />
                           )}
-                        </button>
+                        </Button>
                       </div>
-                    </label>
+                    </Label>
                   </>
                 ) : (
-                  <label htmlFor="recovery-email">
+                  <Label className="grid min-w-0 gap-2" htmlFor="recovery-email">
                     Email address
-                    <div className="auth-input">
+                    <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                       <Mail size={16} />
-                      <input
+                      <Input
                         id="recovery-email"
                         name="email"
                         type="email"
@@ -240,9 +251,9 @@ function RecoveryForm({
                         required
                       />
                     </div>
-                  </label>
+                  </Label>
                 )}
-                <button className="auth-submit" type="submit">
+                <Button className="mt-5 w-full" type="submit">
                   {pending
                     ? mode === "reset"
                       ? "Saving…"
@@ -252,16 +263,16 @@ function RecoveryForm({
                       : mode === "verify"
                         ? "Send verification email"
                         : "Send reset link"}
-                </button>
+                </Button>
               </fieldset>
             </form>
           )}
           {error && (
-            <p role="alert" className="auth-error">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
               {error}
             </p>
           )}
-          <p className="auth-switch">
+          <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
             <Link href="/sign-in">Back to sign in</Link>
           </p>
         </section>

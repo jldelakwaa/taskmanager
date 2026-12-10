@@ -7,7 +7,6 @@ import { authConfigured } from "@/lib/auth";
 import { AccessStatus } from "./access-status";
 import { WorkspaceLoading } from "./workspace-loading";
 import type { ReactNode } from "react";
-import "@/app/workspace.css";
 
 async function Content({
   children,

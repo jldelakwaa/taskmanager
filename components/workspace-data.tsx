@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { StatusScreen } from "./status-screen";
+import { Button } from "./ui/button";
 import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
@@ -55,17 +57,25 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
   const busy = useRef(false);
   const generation = useRef(0);
   const initialRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
-  const refresh = useCallback(async () => {
+  const refreshRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
+  const refresh = useCallback(async (afterMutation = false) => {
+    // A committed write must be followed by a read started after that write,
+    // even if a focus-triggered read was already in flight.
+    if (afterMutation && refreshRequest.current) await refreshRequest.current.catch(() => {});
     const current = ++generation.current;
+    const request = refreshRequest.current ??= loadWorkspace();
     try {
-      const next = await loadWorkspace();
+      const next = await request;
       if (generation.current !== current) return;
       setSnapshot(next); setError(""); setConflict(false);
     } catch (cause) {
       if (generation.current !== current) return;
       setError(cause instanceof Error ? cause.message : "Unable to load the workspace.");
       if (cause instanceof WorkspaceRequestError && [401, 403].includes(cause.status)) setSnapshot(null);
-    } finally { if (generation.current === current) setRefreshing(false); }
+    } finally {
+      if (refreshRequest.current === request) refreshRequest.current = null;
+      if (generation.current === current) setRefreshing(false);
+    }
   }, []);
   useEffect(() => {
     const requestGeneration = generation;
@@ -91,7 +101,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       await action();
       // Update only after the server confirms success. A refresh failure is reported
       // separately: the committed mutation must not be retried as a new creation.
-      setRefreshing(true); await refresh();
+      setRefreshing(true); await refresh(true);
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save. Please try again.");
@@ -101,12 +111,11 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     } finally { busy.current = false; setSaving(false); }
   }
   if (!snapshot && refreshing) return <WorkspaceLoading />;
-  if (!snapshot) return <main className="workspace-loading workspace-data-state">
-    <h1>Unable to load your team’s data</h1>
-    {error && <p role="alert">{error}</p>}
-    {!refreshing && <button className="primary-button" onClick={() => { setRefreshing(true); void refresh(); }}>Try again</button>}
-    <Link href="/sign-in">Sign In</Link><SignOutButton />
-  </main>;
+  if (!snapshot) return <StatusScreen className="workspace-data-state" title="Unable to load your team’s data" description="We couldn’t load your company records. Try again to reconnect.">
+    {error && <p role="alert" className="text-destructive wrap-anywhere">{error}</p>}
+    {!refreshing && <Button onClick={() => { setRefreshing(true); void refresh(); }}>Try again</Button>}
+    <div className="flex flex-wrap items-center gap-3"><Button variant="outline" asChild><Link href="/sign-in">Sign In</Link></Button><SignOutButton /></div>
+  </StatusScreen>;
 
   async function saveTasks(next: Task[]) {
     if (!snapshot) return false;

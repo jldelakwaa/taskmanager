@@ -1,5 +1,11 @@
 "use client";
 
+import { Input } from "./ui/input";
+import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
+import { Progress } from "./ui/progress";
+import { Avatar, AvatarFallback } from "./ui/avatar";
+import { Label } from "./ui/label";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -25,47 +31,41 @@ export function TeamPageContent() {
         .includes(query.trim().toLowerCase()),
   );
   return (
-    <div className="workspace-page-stack">
-      <div className="workspace-section-toolbar">
-        <label className="workspace-search">
-          <Search size={16} />
-          <input
+    <div className="space-y-5">
+      <div className="relative max-w-md">
+        <Label>
+          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true" />
+          <Input className="pl-10"
             aria-label="Search team"
             placeholder="Find a team member…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-        </label>
+        </Label>
       </div>
-      <label className="workspace-checkbox">
+      <label className="flex items-center gap-2 text-sm">
         <input
-          type="checkbox"
+          className="size-4 accent-primary" type="checkbox"
           checked={includeInactive}
           onChange={(event) => setIncludeInactive(event.target.checked)}
         />
         Include inactive members
       </label>
-      <div className="directory-grid">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {members.map((person) => {
           const assigned = tasks.filter((task) => task.assignee === person.id);
           const complete = assigned.filter(
             (task) => task.status === "Done",
           ).length;
           return (
-            <article className="directory-card" key={person.id}>
-              <div className="directory-card-top">
-                <span className={`avatar avatar-${person.color}`}>
-                  {person.initials}
-                </span>
-                <span
-                  className={`access-role role-${person.accessRole.toLowerCase()}`}
-                >
-                  {person.accessRole}
-                </span>
+            <article className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground [&>h3]:font-semibold [&>h3]:wrap-anywhere" key={person.id}>
+              <div className="flex items-center justify-between gap-3">
+                <Avatar><AvatarFallback className="bg-secondary text-primary">{person.initials}</AvatarFallback></Avatar>
+                <Badge variant="outline">{person.accessRole === "Admin" ? "Company Admin" : person.accessRole}</Badge>
               </div>
               <h3>{person.name}</h3>
-              <span className="directory-email">{person.email}</span>
-              <div className="directory-card-stats">
+              <span className="block text-sm text-muted-foreground wrap-anywhere">{person.email}</span>
+              <div className="flex flex-wrap gap-4 text-xs text-muted-foreground [&>span]:flex [&>span]:items-center [&>span]:gap-2">
                 <span>
                   <FolderClosed size={14} />
                   {assigned.length} tasks
@@ -75,31 +75,20 @@ export function TeamPageContent() {
                   {complete} completed
                 </span>
               </div>
-              <div className="directory-progress">
-                <span
-                  style={{
-                    width: `${assigned.length ? (complete / assigned.length) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-              <span
-                className={`member-state ${person.active ? "active" : "inactive"}`}
-              >
-                <i />
-                {person.active ? "Active member" : "Inactive member"}
-              </span>
+              <Progress value={assigned.length ? (complete / assigned.length) * 100 : 0} aria-label={`Completed tasks for ${person.name}`} className="h-2" />
+              <Badge variant="outline">{person.active ? "Active member" : "Inactive member"}</Badge>
             </article>
           );
         })}
       </div>
       {!members.length && (
-        <div className="workspace-empty">
+        <div className="space-y-2 rounded-xl border border-border bg-card p-6 text-center text-muted-foreground [&>svg]:mx-auto [&>h3]:font-semibold [&>h3]:text-foreground">
           <Users size={28} />
           <h3>No team members found</h3>
           <p>Try another name or include inactive members.</p>
         </div>
       )}
-      {!remote && <div className="workspace-inline-note">Sample members do not change real account access.</div>}
+      {!remote && <div className="text-sm text-muted-foreground">Sample members do not change real account access.</div>}
     </div>
   );
 }
@@ -107,18 +96,18 @@ export function TeamPageContent() {
 export function PreferencesContent() {
   const { directory, remote } = useWorkspaceData();
   return (
-    <div className="workspace-page-stack">
+    <div className="space-y-5">
       <AppearanceSettings/>
-      <section className="workspace-panel">
-        <header>
-          <span className="workspace-panel-symbol">
+      <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+        <header className="flex items-center gap-3 text-lg font-semibold">
+          <span className="text-primary">
             <FolderClosed size={21} />
           </span>
           <div>
             <h2>Team settings</h2>
           </div>
         </header>
-        <dl className="workspace-detail-list">
+        <dl className="space-y-4 text-sm [&>div]:grid [&>div]:gap-1 sm:[&>div]:grid-cols-[140px_minmax(0,1fr)] [&_dt]:text-muted-foreground">
           <div>
             <dt>Time zone</dt>
             <dd>{directory.settings.timezone || "Asia/Manila"}</dd>
@@ -132,9 +121,9 @@ export function PreferencesContent() {
             <dd>To do · In progress · Done · On Hold</dd>
           </div>
         </dl>
-        <Link href="/" className="workspace-open-link">
+        <Button variant="link" className="h-auto whitespace-normal px-0" asChild><Link href="/">
           Back to the public page <ArrowUpRight size={15} />
-        </Link>
+        </Link></Button>
       </section>
     </div>
   );

@@ -1,5 +1,7 @@
 "use client";
 import { ContentLoading } from "./loading-state";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { Button } from "./ui/button";
 
 import { useRef, useState } from "react";
 import { workspaceRequest } from "@/lib/workspace-client";
@@ -16,6 +18,7 @@ export function ArchivedTasks() {
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const generation = useRef(0);
+  const summary = useRef<HTMLElement>(null);
   async function load(cursor?: string) {
     const current = ++generation.current;
     setLoading(true); setError(""); setConfirm(null);
@@ -25,21 +28,24 @@ export function ArchivedTasks() {
     } catch { if (generation.current === current) setError("Unable to load archived tasks. Try refreshing the list."); }
     finally { if (generation.current === current) setLoading(false); }
   }
-  return <details className="archived-tasks" onToggle={event => { if (event.currentTarget.open) void load(); }}>
-    <summary>Archived tasks</summary>
-    <p className="workspace-form-note">Archived tasks keep their history. Restore a task to show it in active views again.</p>
-    <button type="button" className="secondary-button record-icon-action" aria-label="Refresh archived tasks" title="Refresh archived tasks" disabled={loading || saving} onClick={() => void load()}><RefreshCw size={16} /></button>
-    {(error || saveError) && <p role="alert">{error || saveError}</p>}
-    {loading && <ContentLoading label="Loading archived tasks…" />}
-    {!loading && !error && !page.items.length && <p>No archived tasks.</p>}
-    <ul>{page.items.map(task => <li key={task.id}>
-      <span>{task.title}</span>
-      {confirm === task.id ? <span className="archive-confirm">
-        Restore this task?
-        <button type="button" className="secondary-button" disabled={saving || loading} onClick={async () => { if (await setTaskArchived(task.id, task.version, false)) await load(); }}>Confirm restore</button>
-        <button type="button" className="secondary-button" disabled={saving} onClick={() => setConfirm(null)}>Cancel</button>
-      </span> : <button type="button" className="secondary-button record-icon-action" aria-label="Restore" title="Restore task" disabled={saving || loading} onClick={() => setConfirm(task.id)}><RotateCcw size={16} /></button>}
-    </li>)}</ul>
-    {page.nextCursor && <button type="button" className="secondary-button" disabled={loading || saving} onClick={() => void load(page.nextCursor!)}>Load more archived tasks</button>}
-  </details>;
+  const selected = page.items.find(task => task.id === confirm);
+  return <>
+    <details className="archived-tasks space-y-4 border-t border-border p-4 text-sm sm:p-5" onToggle={event => { if (event.currentTarget.open) void load(); }}>
+      <summary ref={summary} className="cursor-pointer py-1 font-medium">Archived tasks</summary>
+      <div className="flex items-start justify-between gap-3"><p className="text-xs leading-relaxed text-muted-foreground">Archived tasks keep their history. Restore a task to show it in active views again.</p><Button type="button" variant="ghost" size="icon" aria-label="Refresh archived tasks" title="Refresh archived tasks" disabled={loading || saving} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button></div>
+      {(error || saveError) && !selected && <p role="alert" className="text-destructive">{error || saveError}</p>}
+      {loading && <ContentLoading label="Loading archived tasks…" />}
+      {!loading && !error && !page.items.length && <p className="py-5 text-center text-muted-foreground">No archived tasks.</p>}
+      <ul className="grid list-none gap-2">{page.items.map(task => <li key={task.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3">
+        <span className="min-w-0 wrap-anywhere">{task.title}</span>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Restore ${task.title}`} title={`Restore ${task.title}`} disabled={saving || loading} onClick={() => setConfirm(task.id)}><RotateCcw aria-hidden="true" /></Button>
+      </li>)}</ul>
+      {page.nextCursor && <Button type="button" variant="outline" disabled={loading || saving} onClick={() => void load(page.nextCursor!)}>Load more archived tasks</Button>}
+    </details>
+    {selected && <FormDialog title="Restore task" closeLabel="Close task restoration" busy={saving || loading} onClose={() => setConfirm(null)}>
+      <p className="text-sm leading-relaxed wrap-anywhere">Restore <strong>{selected.title}</strong>? It will appear in active task views again.</p>
+      {(error || saveError) && <p role="alert" className="text-sm text-destructive">{error || saveError}</p>}
+      <FormDialogFooter><Button type="button" variant="outline" disabled={saving || loading} onClick={() => setConfirm(null)}>Cancel</Button><Button type="button" disabled={saving || loading} aria-busy={saving || loading} onClick={async () => { if (await setTaskArchived(selected.id, selected.version, false)) { await load(); summary.current?.focus(); } }}>Confirm restore</Button></FormDialogFooter>
+    </FormDialog>}
+  </>;
 }

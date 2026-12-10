@@ -10,17 +10,19 @@ import {
 } from "react";
 import {
   Building2,
-  MoreHorizontal,
   Pause,
   Plus,
   Play,
   RefreshCw,
-  Search,
 } from "lucide-react";
 import { companyRequest, CompanyRequestError } from "@/lib/company-client";
 import { CreateCompanyDialog } from "./create-company-dialog";
 import { AppDialog } from "./app-dialog";
 import { FormDialogFooter } from "./form-dialog";
+import { Input } from "./ui/input";
+import { NativeSelect } from "./ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ManagementShell, type ManagementUser } from "./management-shell";
 
@@ -50,7 +52,7 @@ export function PlatformCompanies({
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<Company | null>(null);
   const generation = useRef(0);
-  const skipInitialLoad = useRef(true);
+  const usingInitialFilters = useRef(true);
   const load = useCallback(
     async (cursor?: string) => {
       const current = ++generation.current;
@@ -84,10 +86,10 @@ export function PlatformCompanies({
     [search, status],
   );
   useEffect(() => {
-    if (skipInitialLoad.current) {
-      skipInitialLoad.current = false;
-      return;
-    }
+    // Reuse the server-provided list, including development effect replays.
+    // Once filters change, every subsequent filter change reads fresh data.
+    if (usingInitialFilters.current && search === "" && status === "all") return;
+    usingInitialFilters.current = false;
     const tracker = generation,
       current = ++tracker.current;
     const params = new URLSearchParams({ search, status });
@@ -156,12 +158,12 @@ export function PlatformCompanies({
   }
   return (
     <ManagementShell mode="platform" platformAdmin user={user}>
-      <div className="management-heading">
+      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
         <h1>Companies</h1>
-        <div className="management-heading-actions">
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            className="primary-button"
+
             disabled={busy}
             onClick={() => {
               setError("");
@@ -170,12 +172,12 @@ export function PlatformCompanies({
           >
             <Plus size={16} />
             Create company
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="management-icon-button"
+            variant="ghost" size="icon"
             aria-label="Refresh companies"
-            title="Refresh"
+            title="Refresh companies"
             disabled={loading || busy}
             onClick={() => {
               setLoading(true);
@@ -183,29 +185,28 @@ export function PlatformCompanies({
             }}
           >
             <RefreshCw size={17} />
-          </button>
+          </Button>
         </div>
       </div>
       {error && !confirm && (
-        <p role="alert" className="management-notice error">
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="management-notice">
+        <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm leading-relaxed [&_a]:text-primary [&_a]:underline">
           {notice}
         </p>
       )}
-      <section className="management-panel" aria-label="Company directory">
-        <div className="management-toolbar">
+      <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Company directory">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <form
-            className="management-search"
+            className="flex min-w-0 flex-1 basis-64 items-center gap-2 [&>label]:min-w-0 [&>label]:flex-1"
             role="search"
             onSubmit={submitSearch}
           >
             <label>
-              <Search size={17} />
-              <input
+              <Input
                 type="search"
                 aria-label="Search companies"
                 placeholder="Search companies…"
@@ -214,11 +215,11 @@ export function PlatformCompanies({
                 onChange={(event) => setDraft(event.target.value)}
               />
             </label>
-            <button type="submit" className="secondary-button" disabled={busy}>
+            <Button type="submit" variant="outline" disabled={busy}>
               Search
-            </button>
+            </Button>
           </form>
-          <select
+          <div className="w-full sm:w-40"><NativeSelect
             aria-label="Company status"
             value={status}
             disabled={busy}
@@ -230,99 +231,59 @@ export function PlatformCompanies({
             <option value="all">All statuses</option>
             <option value="active">Active</option>
             <option value="paused">Paused</option>
-          </select>
+          </NativeSelect></div>
         </div>
         {loading && (
-          <div className="management-list-loading"><LoadingIndicator label="Loading companies…" /></div>
+          <div className="p-4 text-muted-foreground"><LoadingIndicator label="Loading companies…" /></div>
         )}
         {page.items.length > 0 && (
-          <table
-            className="platform-table"
+          <Table
+            className="table-fixed" containerProps={{ role: "region", "aria-label": "Companies table", tabIndex: 0 }}
             aria-label="Companies"
             aria-busy={loading || busy}
           >
-            <thead>
-              <tr>
-                <th scope="col">Company</th>
-                <th scope="col">Status</th>
-                <th scope="col">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className="px-4">Company</TableHead>
+                <TableHead scope="col" className="w-24 px-4">Status</TableHead>
+                <TableHead scope="col" className="w-16 px-4">
                   <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {page.items.map((company) => (
-                <tr key={company.id}>
-                  <td>
-                    <Link
+                <TableRow key={company.id}>
+                  <TableCell className="whitespace-normal p-4">
+                    <Link prefetch={false}
                       href={
                         "/platform/companies/" + encodeURIComponent(company.id)
                       }
-                      className="platform-company-name"
+                      className="block font-semibold text-primary wrap-anywhere hover:underline"
                     >
                       {company.name}
                     </Link>
-                    <span className="platform-company-address">
+                    <span className="mt-1 block text-xs text-muted-foreground wrap-anywhere">
                       {company.slug}
                     </span>
-                  </td>
-                  <td>
-                    <span
-                      className={
-                        "management-status " +
-                        (company.suspended ? "paused" : "active")
-                      }
-                    >
+                  </TableCell>
+                  <TableCell className="whitespace-normal p-4">
+                    <Badge variant="outline">
                       {company.suspended ? "Paused" : "Active"}
-                    </span>
-                  </td>
-                  <td>
-                    <details
-                      className="management-row-menu"
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") {
-                          event.currentTarget.removeAttribute("open");
-                          event.currentTarget.querySelector("summary")?.focus();
-                        }
-                      }}
-                    >
-                      <summary
-                        className="management-icon-button"
-                        aria-label={"Actions for " + company.name}
-                      >
-                        <MoreHorizontal size={18} />
-                      </summary>
-                      <div>
-                        <button
-                          type="button"
-                          disabled={busy || loading}
-                          onClick={(event) => {
-                            const menu = event.currentTarget.closest("details");
-                            menu?.removeAttribute("open");
-                            menu?.querySelector("summary")?.focus();
-                            setError("");
-                            setConfirm(company);
-                          }}
-                        >
-                          {company.suspended ? (
-                            <Play size={15} />
-                          ) : (
-                            <Pause size={15} />
-                          )}
-                          {company.suspended
-                            ? "Reactivate company"
-                            : "Pause company"}
-                        </button>
-                      </div>
-                    </details>
-                  </td>
-                </tr>
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="sticky right-0 w-16 bg-card p-3">
+                    <Button variant="ghost" size="icon" type="button" disabled={busy || loading} aria-label={company.suspended ? "Reactivate company" : "Pause company"} title={company.suspended ? "Reactivate company" : "Pause company"} onClick={() => { setError(""); setConfirm(company); }}>
+                      {company.suspended ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                    </Button>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
         {!loading && !page.items.length && (
-          <div className="management-empty">
+          <div className="space-y-2 p-6 text-center text-muted-foreground [&>svg]:mx-auto [&>h2]:text-lg [&>h2]:font-semibold [&>h2]:text-foreground">
             <Building2 size={28} />
             <h2>
               {search || status !== "all"
@@ -341,9 +302,9 @@ export function PlatformCompanies({
           </div>
         )}
         {page.nextCursor && (
-          <div className="management-pagination">
-            <button
-              className="secondary-button"
+          <div className="flex justify-center border-t border-border p-4">
+            <Button
+              variant="outline"
               type="button"
               disabled={loading || busy}
               onClick={() => {
@@ -352,7 +313,7 @@ export function PlatformCompanies({
               }}
             >
               Load more companies
-            </button>
+            </Button>
           </div>
         )}
       </section>

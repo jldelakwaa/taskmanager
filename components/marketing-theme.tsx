@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 type Theme = "light" | "dark";
 const THEME_KEY = "coliconstruct-theme";
@@ -59,4 +59,11 @@ export function MarketingTheme({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+// Keep standalone status/loading screens and cross-tab changes on the same theme.
+export function ThemeSync() {
+  const { theme } = useMarketingTheme();
+  useEffect(() => { applyDocumentTheme(readTheme()); }, [theme]);
+  return null;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui/button";
 import { useState } from "react";
 import { companyRequest, openCompany } from "@/lib/company-client";
 export function OpenCompanyButton({ id }: { id: string }) {
@@ -6,8 +7,8 @@ export function OpenCompanyButton({ id }: { id: string }) {
     [error, setError] = useState("");
   return (
     <div>
-      <button
-        className="primary-button"
+      <Button
+
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -26,7 +27,7 @@ export function OpenCompanyButton({ id }: { id: string }) {
         }}
       >
         {busy ? "Opening…" : "Open company administration"}
-      </button>
+      </Button>
       {error && <p role="alert">{error}</p>}
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "./ui/button";
 import { BrandLogo } from "./brand-logo";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
@@ -31,15 +32,15 @@ export function MarketingHeader() {
         <span className="marketing-brand-divider" />
         <span className="marketing-product-name">Task Manager</span>
         <nav aria-label="Main navigation">
-          <a href="#features">Features</a>
-          <a href="#workflow">How it works</a>
-          <a href="#questions">FAQs</a>
+          <Button variant="ghost" asChild><a href="#features">Features</a></Button>
+          <Button variant="ghost" asChild><a href="#workflow">How it works</a></Button>
+          <Button variant="ghost" asChild><a href="#questions">FAQs</a></Button>
         </nav>
         <div className="marketing-header-actions">
-          <ThemeToggle className="marketing-theme-toggle" />
-          <Link href="/sign-in" className="marketing-login">
+          <ThemeToggle className="" />
+          <Button variant="outline" asChild><Link href="/sign-in">
             Sign In <ArrowUpRight size={15} />
-          </Link>
+          </Link></Button>
         </div>
       </div>
     </header>

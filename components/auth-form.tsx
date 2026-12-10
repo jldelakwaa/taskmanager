@@ -1,4 +1,7 @@
 "use client";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 import { ContentLoading, LoadingIndicator } from "./loading-state";
 
 import Link from "next/link";
@@ -15,7 +18,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useMarketingTheme } from "./marketing-theme";
-import "@/app/auth.css";
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState, type FormEvent } from "react";
 import {
@@ -39,20 +42,20 @@ function CallbackMessage() {
   const error = params.get("error");
   if (error && /token|expired|signature/i.test(error))
     return (
-      <p role="alert" className="auth-error">
+      <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
         This verification link is invalid or expired.{" "}
         <Link href="/verify-email">Request another link</Link>.
       </p>
     );
   if (!error && params.get("verified") === "1")
     return (
-      <p role="status" className="auth-success">
+      <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm leading-relaxed text-secondary-foreground">
         Email verification complete. Sign in to continue.
       </p>
     );
   if (!params.has("error")) return null;
   return (
-    <p role="alert" className="auth-error">
+    <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
       Google sign-in could not be completed. Please try again, or use your
       original sign-in method if you already have an account.
     </p>
@@ -184,21 +187,21 @@ function AuthFormContent({
   }
 
   return (
-    <div className="auth-page" data-theme={theme}>
+    <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm" data-theme={theme}>
       <AuthHeader />
-      <main className="auth-main">
-        <section className="auth-story" aria-label="Your team workspace">
-          <h2>
+      <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-8 lg:grid-cols-[1fr_440px] lg:px-8">
+        <section className="hidden lg:block" aria-label="Your team workspace">
+          <h2 className="text-5xl font-semibold leading-tight tracking-tight [&>span]:text-primary">
             A clear plan.
             <br />
             <span>A connected team.</span>
           </h2>
-          <p>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">
             Bring your tasks, schedules, and daily reports together in one
             shared workspace.
           </p>
-          <div className="auth-story-card">
-            <div className="auth-story-card-heading">
+          <div className="mt-8 max-w-lg rounded-xl border border-border bg-card p-5 shadow-sm [&>div:not(:first-child)]:flex [&>div:not(:first-child)]:items-center [&>div:not(:first-child)]:gap-3 [&>div:not(:first-child)]:border-t [&>div:not(:first-child)]:border-border [&>div:not(:first-child)]:py-4 [&_small]:ml-auto [&_small]:text-xs [&_small]:text-muted-foreground [&>footer]:flex [&>footer]:items-center [&>footer]:gap-3 [&>footer]:border-t [&>footer]:border-border [&>footer]:pt-4 [&>footer]:text-xs [&>footer]:text-muted-foreground">
+            <div className="flex items-center justify-between gap-3 pb-4 [&>span]:flex [&>span]:items-center [&>span]:gap-2 [&_svg]:text-primary">
               <span>
                 <LayoutGrid size={17} />
                 Your work, in focus.
@@ -206,26 +209,26 @@ function AuthFormContent({
               <small>Demo</small>
             </div>
             <div>
-              <span className="auth-task-mark">
+              <span className="grid size-4 shrink-0 place-items-center rounded border border-border [&>span]:size-1.5 [&>span]:rounded-full [&>span]:bg-primary">
                 <span />
               </span>
               <span>Review structural drawings</span>
-              <small className="auth-status-progress">In progress</small>
+              <small className="text-primary">In progress</small>
             </div>
             <div>
-              <span className="auth-task-mark" />
+              <span className="grid size-4 shrink-0 place-items-center rounded border border-border [&>span]:size-1.5 [&>span]:rounded-full [&>span]:bg-primary" />
               <span>Coordinate the site inspection</span>
               <small>To do</small>
             </div>
             <div>
-              <span className="auth-task-mark auth-task-done">
+              <span className="grid size-4 shrink-0 place-items-center rounded bg-secondary text-primary">
                 <Check size={11} />
               </span>
               <span>Complete the safety checklist</span>
-              <small className="auth-status-done">Done</small>
+              <small className="text-primary">Done</small>
             </div>
             <footer>
-              <span className="auth-sample-avatars">
+              <span className="flex -space-x-1.5 [&>i]:grid [&>i]:size-7 [&>i]:place-items-center [&>i]:rounded-full [&>i]:border-2 [&>i]:border-card [&>i]:bg-secondary [&>i]:text-[10px] [&>i]:font-medium [&>i]:not-italic [&>i]:text-secondary-foreground">
                 <i>AR</i>
                 <i>MS</i>
                 <i>JC</i>
@@ -234,8 +237,8 @@ function AuthFormContent({
             </footer>
           </div>
         </section>
-        <section className="auth-card" aria-labelledby="auth-title">
-          <div className="auth-card-intro">
+        <section className="w-full min-w-0 max-w-md space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8 mx-auto" aria-labelledby="auth-title">
+          <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground">
             <h1 id="auth-title">
               {signingUp ? "Create your account" : "Sign in"}
             </h1>
@@ -249,17 +252,17 @@ function AuthFormContent({
             <CallbackMessage />
           </Suspense>
           {!signingUp && company && (
-            <p className="auth-field-help">
+            <p className="block text-xs font-normal leading-relaxed text-muted-foreground">
               Sign in to continue joining company <strong>{company}</strong>.
             </p>
           )}
-          <form onSubmit={submit} aria-busy={pending}>
+          <form className="space-y-5" onSubmit={submit} aria-busy={pending}>
             {signingUp && !invited && (
-              <label htmlFor={`${formId}-company`}>
+              <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-company`}>
                 Company code
-                <div className="auth-input">
+                <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                   <Building2 size={16} />
-                  <input
+                  <Input
                     id={`${formId}-company`}
                     name="companyCode"
                     required
@@ -276,38 +279,38 @@ function AuthFormContent({
                     disabled={pending}
                   />
                 </div>
-                <small className="auth-field-help">
+                <small className="block text-xs font-normal leading-relaxed text-muted-foreground">
                   Ask your company administrator for the code. Joining requires
                   approval.
                 </small>
-              </label>
+              </Label>
             )}
-            <button
+            <Button variant="outline"
               type="button"
               onClick={signInWithGoogle}
               disabled={pending || !googleEnabled}
-              className="auth-google"
+              className="w-full"
             >
               <GoogleMark />
               Continue with Google
-            </button>
+            </Button>
             {!googleEnabled && (
-              <p className="auth-google-note">
+              <p className="mt-2 text-center text-xs text-muted-foreground">
                 Google sign-in is being set up.
               </p>
             )}
-            <div className="auth-divider">
+            <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground [&>span]:h-px [&>span]:flex-1 [&>span]:bg-border">
               <span />
               or continue with email
               <span />
             </div>
-            <fieldset disabled={pending}>
+            <fieldset className="grid min-w-0 gap-4" disabled={pending}>
               {signingUp && (
-                <label htmlFor={`${formId}-name`}>
+                <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-name`}>
                   Full name
-                  <div className="auth-input">
+                  <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                     <UserRound size={16} />
-                    <input
+                    <Input
                       id={`${formId}-name`}
                       name="name"
                       autoComplete="name"
@@ -316,13 +319,13 @@ function AuthFormContent({
                       maxLength={100}
                     />
                   </div>
-                </label>
+                </Label>
               )}
-              <label htmlFor={`${formId}-email`}>
+              <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-email`}>
                 Email address
-                <div className="auth-input">
+                <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                   <Mail size={16} />
-                  <input
+                  <Input
                     id={`${formId}-email`}
                     name="email"
                     type="email"
@@ -332,12 +335,12 @@ function AuthFormContent({
                     maxLength={254}
                   />
                 </div>
-              </label>
-              <label htmlFor={`${formId}-password`}>
+              </Label>
+              <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-password`}>
                 Password
-                <div className="auth-input">
+                <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                   <LockKeyhole size={16} />
-                  <input
+                  <Input
                     id={`${formId}-password`}
                     name="password"
                     type={showPassword ? "text" : "password"}
@@ -356,32 +359,35 @@ function AuthFormContent({
                       signingUp ? `${formId}-password-help` : undefined
                     }
                   />
-                  <button
+                  <Button variant="ghost" size="icon"
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label={
+                    title={
                       showPassword ? "Hide password" : "Show password"
                     }
-                    aria-pressed={showPassword}
+ aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+ aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                  </Button>
                 </div>
                 {signingUp && (
                   <small
                     id={`${formId}-password-help`}
-                    className="auth-field-help"
+                    className="block text-xs font-normal leading-relaxed text-muted-foreground"
                   >
                     Use at least 12 characters.
                   </small>
                 )}
-              </label>
+              </Label>
               {signingUp && (
-                <label htmlFor={`${formId}-confirmPassword`}>
+                <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-confirmPassword`}>
                   Confirm password
-                  <div className="auth-input">
+                  <div className="relative [&>svg]:hidden [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
                     <LockKeyhole size={16} />
-                    <input
+                    <Input
                       id={`${formId}-confirmPassword`}
                       name="confirmPassword"
                       data-match-field="password"
@@ -393,63 +399,68 @@ function AuthFormContent({
                       minLength={12}
                       maxLength={128}
                     />
-                    <button
+                    <Button variant="ghost" size="icon"
                       type="button"
                       onClick={() =>
                         setShowConfirmPassword(!showConfirmPassword)
                       }
-                      aria-label={
+                      title={
                         showConfirmPassword
                           ? "Hide confirm password"
                           : "Show confirm password"
                       }
-                      aria-pressed={showConfirmPassword}
+ aria-label={
+                        showConfirmPassword
+                          ? "Hide confirm password"
+                          : "Show confirm password"
+                      }
+ aria-pressed={showConfirmPassword}
                     >
                       {showConfirmPassword ? (
                         <EyeOff size={16} />
                       ) : (
                         <Eye size={16} />
                       )}
-                    </button>
+                    </Button>
                   </div>
-                </label>
+                </Label>
               )}
             </fieldset>
             {error && (
-              <p role="alert" className="auth-error">
+              <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
                 {error}{" "}
                 {signingUp && (
                   <Link href={"/sign-in" + companyQuery}>Sign in</Link>
                 )}
               </p>
             )}
-            <button type="submit" disabled={pending} aria-busy={pending} aria-label={pending ? (signingUp ? "Creating account…" : "Signing in…") : undefined} className="auth-submit">
+            <Button type="submit" disabled={pending} aria-busy={pending} aria-label={pending ? (signingUp ? "Creating account…" : "Signing in…") : undefined} className="mt-5 w-full">
               {pending
                 ? <LoadingIndicator label={signingUp ? "Creating account…" : "Signing in…"} />
                 : signingUp
                   ? "Create account"
                   : "Sign In"}
               {!pending && <ArrowRight size={16} />}
-            </button>
+            </Button>
           </form>
           {!signingUp && (
-            <p className="auth-switch">
+            <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
               <Link href="/forgot-password">Forgot password?</Link> ·{" "}
               <Link href="/verify-email">Verify email</Link>
             </p>
           )}
-          <p className="auth-switch">
+          <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
             {signingUp ? "Already have an account? " : "New to the workspace? "}
             <Link href={(signingUp ? "/sign-in" : "/sign-up") + companyQuery}>
               {signingUp ? "Sign In" : "Create an account"}
             </Link>
           </p>
-          <Link href="/preview" className="auth-preview-link">
+          <Link prefetch={false} href="/preview" className="flex items-center justify-center gap-2 border-t border-border pt-4 text-sm text-primary hover:underline">
             Try the demo <ArrowRight size={13} />
           </Link>
         </section>
       </main>
-      <footer className="auth-footer">
+      <footer className="mx-auto flex w-full max-w-7xl justify-between gap-4 border-t border-border px-4 py-5 text-xs text-muted-foreground [&>span:last-child]:hidden sm:[&>span:last-child]:block">
         <span>Coliconstruct Engineering Services</span>
         <span>Your team. Your work. One shared view.</span>
       </footer>
@@ -464,9 +475,9 @@ export function AuthForm(props: {
   return (
     <Suspense
       fallback={
-        <div className="auth-page">
+        <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm">
           <AuthHeader />
-          <main className="recovery-main">
+          <main className="mx-auto w-full max-w-lg px-4 py-8">
             <ContentLoading label={props.mode === "sign-up" ? "Loading sign-up…" : "Loading sign-in…"} />
           </main>
         </div>

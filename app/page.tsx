@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -7,7 +9,6 @@ import {
   CalendarDays,
   Check,
   CheckCheck,
-  ChevronDown,
   Circle,
   Clock3,
   FileChartColumn,
@@ -71,15 +72,15 @@ export default function Home() {
                 shared view of what comes next.
               </p>
               <div className="marketing-hero-actions">
-                <Link href="/preview" className="marketing-button">
+                <Button asChild><Link prefetch={false} href="/preview">
                   Try the demo <ArrowRight size={17} />
-                </Link>
-                <a className="marketing-text-link" href="#workflow">
+                </Link></Button>
+                <Button variant="link" asChild><a href="#workflow">
                   How it works{" "}
                   <span>
                     <ArrowDownIcon />
                   </span>
-                </a>
+                </a></Button>
               </div>
             </div>
             <div className="marketing-hero-visual">
@@ -276,9 +277,9 @@ export default function Home() {
                   Clear statuses that show where work stands
                 </li>
               </ul>
-              <Link className="marketing-inline-link" href="/preview">
+              <Button variant="link" className="h-auto px-0" asChild><Link prefetch={false} href="/preview">
                 Take a closer look <ArrowRight size={16} />
-              </Link>
+              </Link></Button>
             </div>
           </div>
         </section>
@@ -368,29 +369,28 @@ export default function Home() {
               and looking ahead to what’s next.
             </p>
           </div>
-          <div className="marketing-faq-list">
+          <Accordion type="multiple" className="min-w-0 border-y border-border">
             {questions.map((item) => (
-              <details key={item.question}>
-                <summary>
+              <AccordionItem key={item.question} value={item.question}>
+                <AccordionTrigger>
                   {item.question}
-                  <ChevronDown size={17} />
-                </summary>
-                <p>{item.answer}</p>
-              </details>
+                </AccordionTrigger>
+                <AccordionContent>{item.answer}</AccordionContent>
+              </AccordionItem>
             ))}
-          </div>
+          </Accordion>
         </section>
 
         <section className="marketing-cta marketing-container">
           <div className="marketing-cta-content">
             <h2>A clearer day starts here.</h2>
             <p>Take a look around. See how your work could fit together.</p>
-            <Link href="/preview" className="marketing-button light">
+            <Button variant="secondary" asChild><Link prefetch={false} href="/preview">
               Try the demo <ArrowRight size={17} />
-            </Link>
-            <Link href="/sign-in" className="marketing-cta-signin">
+            </Link></Button>
+            <Button variant="secondary" className="ml-3" asChild><Link href="/sign-in">
               Sign In <ArrowUpRight size={13} />
-            </Link>
+            </Link></Button>
           </div>
           <div className="marketing-cta-art" aria-hidden="true">
             <div>
@@ -414,9 +414,9 @@ export default function Home() {
           <p>Tasks, schedules, and reports for your team.</p>
         </div>
         <nav aria-label="Footer navigation">
-          <a href="#features">Features</a>
-          <Link href="/preview">Demo</Link>
-          <Link href="/sign-in">Sign In</Link>
+          <Button variant="link" className="h-auto px-0" asChild><a href="#features">Features</a></Button>
+          <Button variant="link" className="h-auto px-0" asChild><Link prefetch={false} href="/preview">Demo</Link></Button>
+          <Button variant="link" className="h-auto px-0" asChild><Link href="/sign-in">Sign In</Link></Button>
         </nav>
         <span>© 2026 Coliconstruct</span>
       </footer>

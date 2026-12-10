@@ -66,12 +66,12 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
   }
   return (
     <>
-      <span className="company-code-actions">
+      <span className="flex flex-wrap items-center gap-2">
         <CopyCompanyCode key={current.slug} code={current.slug} />
-        <button
-          className="secondary-button record-icon-action"
+        <Button
+          variant="ghost" size="icon"
           aria-label="Edit code"
-          title="Edit company code"
+          title="Edit code"
           onClick={() => {
             setError("");
             setFieldError("");
@@ -81,7 +81,7 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
           }}
         >
           <Pencil size={16} />
-        </button>
+        </Button>
       </span>
       {notice && <span role="status">{notice}</span>}
       {draft && (

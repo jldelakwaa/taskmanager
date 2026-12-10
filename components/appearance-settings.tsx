@@ -1,19 +1,20 @@
 "use client";
+import { Button } from "./ui/button";
 import { Sun, Moon } from "lucide-react";
 import { useMarketingTheme } from "./marketing-theme";
 export function AppearanceSettings() {
   const { theme, setTheme } = useMarketingTheme();
   return (
-    <section className="workspace-panel">
-      <header>
-        <span className="workspace-panel-symbol">
+    <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+      <header className="flex items-center gap-3 text-lg font-semibold">
+        <span className="text-primary">
           <Sun size={21} />
         </span>
         <div>
           <h2>Appearance</h2>
         </div>
       </header>
-      <div className="theme-choice-grid">
+      <div className="grid grid-cols-2 gap-3">
         {(
           [
             {
@@ -30,28 +31,24 @@ export function AppearanceSettings() {
             },
           ] as const
         ).map((option) => (
-          <button
+          <Button variant="outline"
             key={option.id}
-            className={`theme-choice ${option.id === theme ? "selected" : ""}`}
+            className="h-auto min-w-0 flex-col items-start gap-3 whitespace-normal p-4 text-left aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             aria-pressed={option.id === theme}
             onClick={() => setTheme(option.id)}
           >
-            <div className={`theme-swatch swatch-${option.id}`}>
-              <i />
-              <span />
-              <span />
-            </div>
-            <span>
+            <span className="flex w-full flex-wrap items-center gap-2">
               <option.icon size={17} />
               <strong>{option.name}</strong>
               {theme === option.id && (
-                <span className="selected-label">Selected</span>
+                <span className="ml-auto text-xs text-primary">Selected</span>
               )}
             </span>
-          </button>
+            <span className="text-xs font-normal leading-relaxed text-muted-foreground">{option.text}</span>
+          </Button>
         ))}
       </div>
-      <p className="workspace-form-note">Saved on this browser.</p>
+      <p className="text-xs text-muted-foreground">Saved on this browser.</p>
     </section>
   );
 }

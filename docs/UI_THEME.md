@@ -14,6 +14,14 @@ migrate existing interfaces when editing them.
 - `components/form-field.tsx`: shared labels and help text associated with real form controls.
 - `components/projects-panel.tsx` and `ProjectDialog` in
   `components/admin-workspace.tsx`: the first migrated page and form.
+- `components/task-views.tsx`: task filters, board, table, and calendar using
+  shared controls and the existing workspace save/navigation handlers.
+- `components/workspace-shell.tsx`: persistent desktop navigation, mobile Sheet,
+  header search, account links, skip link, and workspace content layout.
+- `components/status-screen.tsx` and `components/loading-state.tsx`: shared access/error
+  composition, live loading indicators, and semantic skeletons.
+- `components/dashboard-overview.tsx`: shared summaries, administration shortcuts,
+  today's work, and team progress.
 
 Use `pnpm dlx shadcn@latest add <component>` to add components as needed.
 Review generated changes, use the shared `cn` import, and preserve documented
@@ -49,7 +57,9 @@ local customizations. Do not run an initializer over the existing theme.
 
 - The existing theme owner is `components/marketing-theme.tsx` with
   `html[data-theme="light" | "dark"]` and `coliconstruct-theme` storage.
-  `app/layout.tsx` applies the preference before paint. Tailwind's `dark` variant
+  `app/layout.tsx` applies the preference before paint and mounts `ThemeSync`
+  from that same owner for live updates on every route, including standalone
+  access/error/loading screens. Tailwind's `dark` variant
   follows this same attribute. Do not add a second theme provider or storage key.
 - Dialogs use `FormDialog` / shared Radix-backed `Dialog` components. Tokens
   live on the document so portaled content receives the correct theme.
@@ -67,7 +77,7 @@ local customizations. Do not run an initializer over the existing theme.
 Completed foundation:
 
 - Shared tokens, registry configuration, Button, Input, Textarea, Label, Table,
-  Badge, Progress, and Dialog.
+  Badge, Progress, Dialog, NativeSelect, Tabs, Avatar, Accordion, and Skeleton.
 - Projects directory and create/edit project form.
 - Mobile Projects table scroll guidance and fixed action column.
 - Task and member editors, including schedules, member-only progress controls,
@@ -76,15 +86,51 @@ Completed foundation:
   confirmation modals. `AppDialog` now delegates to `FormDialog`.
 - Task history dialog, inline history, and shared activity feed presentation.
 - Removed obsolete native-dialog and activity-feed CSS after their migration.
+- Team tabs, searchable/filterable members table, invitations, and account access.
+  Mobile member/invitation tables keep their action column visible.
+- Member deactivation and invitation revocation use confirmation dialogs.
+- Company ownership controls use shared fields/buttons and preserve atomic handover.
+- Tasks board/table, filters, calendar navigation, and archived-task list.
+  Board cards stack on phones; table actions remain visible during horizontal scrolling.
+- Task status selects and drag/drop preserve the same save and permission paths.
+- Task restoration uses a shared confirmation dialog and restores focus to the
+  archive summary after the restored row disappears.
+- Calendar Today brings the current date into view. Deadline shortcuts clear
+  the other filters so their results agree with their displayed counts.
+- Removed obsolete task board/table/calendar CSS after migration.
+- Report date/user/project controls, Activity/Planned tasks tabs, and planned-task cards.
+  Report URL state, historical attribution, pagination, and member scope are preserved.
+- Workspace header/navigation and desktop sidebar; mobile navigation uses Sheet
+  with focus trapping, Escape dismissal, focus restoration, and resize cleanup.
+- Administration/task overview summaries, navigation shortcuts, today's tasks,
+  team progress, and shared sign-out/theme controls.
+- Removed obsolete workspace navigation, dashboard, and report CSS.
 
-Remaining areas, in order:
+- Company settings and account/password preferences, with native validation,
+  independent password visibility, pending protection, and atomic owner handover preserved.
+- Member directory and preferences use semantic cards and shared badges, progress, and inputs.
+- Platform company table, company chooser/details/code controls, and management shell.
+  Record actions are icon-only; pause/reactivation still require confirmation.
+- Management mobile navigation uses Sheet with focus trapping, Escape dismissal,
+  focus restoration, and resize cleanup; account actions use shared Buttons.
+- Sign-in/up, password recovery/verification/setup, company joining and invitations.
+  Authentication handlers, matching-password validation and routing are preserved.
+- Removed obsolete auth, password, management, directory and preferences CSS.
 
-1. Team tabs, member table, invitations, and account access.
-2. Tasks board/table, filters, calendar controls, and archived-task lists.
-3. Report controls, company/account settings, platform administration, and authentication.
-4. Public marketing controls, with their existing marketing composition preserved.
+- Public navigation, calls to action, interactive product preview controls, and
+  FAQ Accordion use shared components; marketing composition remains intact.
+- Marketing illustration colors use namespaced variables and semantic aliases,
+  avoiding collisions with shared `--secondary` and `--muted` tokens.
+- Access, connection failure, permission, and dashboard error screens share
+  StatusScreen. Pending checks, sign-out disabling, retry and reset behavior remain intact.
+- Loading indicators and Skeletons use shared semantic tokens and honor reduced motion.
+- The existing theme owner now syncs the document from the app root, including
+  cross-tab theme changes on standalone status/error/loading screens.
+- Removed obsolete access/loading/workspace styles and legacy global control styles.
 
-Legacy CSS remains for unmigrated screens. Do not mix legacy action/control
+All control areas from the original audit are migrated. Continue using these
+conventions for new screens and future visual refinements. Marketing composition
+and brand assets retain their dedicated CSS. Do not mix legacy action/control
 classes such as `primary-button`, `secondary-button`, `task-dialog`, `admin-table`,
 or `project-card` into migrated components. Remove obsolete rules when their
 last consumer is migrated. Update this checklist as areas are completed.
@@ -93,9 +139,30 @@ Local component customizations to preserve when updating registry components:
 
 - Input is 40px high; Button icon actions are 36px square.
 - NativeSelect fills its container, is 40px high, and uses 16px mobile text.
+- Team uses controlled Tabs. Invitation/account panels mount only on their first
+  visit and then remain mounted while hidden so drafts and filters survive switches. Preserve native keyboard navigation.
+- Reports use shared Tabs; report date/user/project/view remain URL-driven.
+- Workspace desktop navigation stays mounted across route changes. Mobile Sheet
+  closes after selection or Escape and restores focus to its trigger. Do not add
+  a second theme provider. Ctrl/Cmd+K falls back to the task-list search on phones.
 - Table accepts `containerProps` for a focusable, labelled scroll region.
 - Progress forwards `value` to its primitive for accessible progress values.
 - Destructive Button/Badge use the semantic foreground in both themes.
+
+## Workflow usability
+
+- On Tasks, a Company Admin without active projects sees a visible explanation
+  and Open Projects link. Task creation remains disabled until a project is active.
+- An empty member task list explains that the Company Admin assigns work and
+  identifies Refresh data as the way to check for new assignments.
+- Member task details put Status first and focus it when opened. Save status is
+  the primary submission. Read-only details/schedule use the shared Accordion;
+  history remains available. Admin task editing keeps its full form.
+- Preserve draft status after a failed save, prevent dismissal while saving,
+  and keep the existing server-enforced permission and activity history paths.
+- Verify the admin-to-member handoff and these states at 320px as well as the
+  usual desktop/390px sizes, in light and dark themes. UI-only audits send no writes;
+  deliberate workflow mutations use the isolated suites' temporary databases.
 
 ## Verification
 

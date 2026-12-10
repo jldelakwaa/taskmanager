@@ -23,6 +23,7 @@
     "test:workspace": "node --test scripts/workspace-store.test.mjs scripts/workspace-client.test.mjs scripts/workspace-reports.test.mjs scripts/companies.test.mjs",
     "test:workspace-ui": "node scripts/smoke-workspace.mjs",
     "test:companies-ui": "node scripts/smoke-companies.mjs",
+    "profile:pages": "node scripts/profile-page-loads.mjs",
     "db:up": "docker compose up -d --wait db",
     "db:stop": "docker compose stop db"
   },

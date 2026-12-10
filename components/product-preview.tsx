@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "./ui/button";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -86,20 +87,20 @@ export function ProductPreview() {
             ))}
           </div>
           <div
-            className="product-view-tabs"
+            className="my-3 flex flex-wrap items-center gap-1 border-b border-border pb-3"
             role="group"
             aria-label="Explore product views"
           >
             {views.map((item) => (
-              <button
+              <Button type="button"
                 key={item.id}
                 onClick={() => setView(item.id)}
                 aria-pressed={view === item.id}
-                className={view === item.id ? "selected" : ""}
+                variant={view === item.id ? "secondary" : "ghost"}
               >
                 <item.icon size={12} />
                 {item.label}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="product-demo-content" aria-live="polite">
@@ -260,10 +261,10 @@ export function ProductPreview() {
         </div>
       </div>
       <div className="product-preview-footer">
-        <Link href="/preview">
+        <Button variant="link" className="h-auto px-0" asChild><Link prefetch={false} href="/preview">
           Try the demo
           <ArrowUpRight size={12} />
-        </Link>
+        </Link></Button>
       </div>
     </div>
   );

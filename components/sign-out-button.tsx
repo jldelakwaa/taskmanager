@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { LoaderCircle } from "lucide-react";
+import { Button } from "./ui/button";
 
 export function SignOutButton({ disabled = false, className }: { disabled?: boolean; className?: string } = {}) {
   const router = useRouter();
@@ -27,7 +28,7 @@ export function SignOutButton({ disabled = false, className }: { disabled?: bool
   }
 
   return <div>
-    <button type="button" onClick={signOut} disabled={pending || disabled} aria-busy={pending} className={className || "secondary-button"}>{pending && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{pending ? "Signing out…" : "Sign out"}</button>
-    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    <Button variant="outline" type="button" onClick={signOut} disabled={pending || disabled} aria-busy={pending} className={className}>{pending && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{pending ? "Signing out…" : "Sign out"}</Button>
+    {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
   </div>;
 }

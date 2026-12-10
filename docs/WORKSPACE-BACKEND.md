@@ -140,3 +140,95 @@ Remaining work:
 4. The configured Supabase database now has both migrations and an active administrator. Configure the intended Vercel deployment, then run hosted authenticated smoke checks with independent connections, expired sessions, and two devices. None of these production changes run automatically from tests/builds. See [READINESS.md](READINESS.md).
 
 The runtime build flagged vulnerabilities in Next.js 16.4.0. Next.js and its ESLint configuration were patched to 16.4.1, the advisory's patched release: [Next.js advisory](https://github.com/advisories/GHSA-2464-fhr4-w9xw). Recheck dependency audit as part of release validation.
+
+
+## Page-load audit (2026-12-11)
+
+The repeatable `pnpm profile:pages [label]` audit starts an isolated production
+server and temporary PGlite database with 120 tasks. Run `pnpm build` first.
+It profiles every canonical page, relevant role, and legacy redirect, plus
+sidebar navigation and repeated focus. It never loads production accounts or
+writes hosted data. `--dev --quick` checks the corresponding development paths.
+JSON results are saved under `.artifacts/page-loads-<label>.json`.
+
+The SQL preload is restricted to the profiling child process. Counts include
+background prefetch and permission/session reads, so this table measures avoided
+work, not a promise about hosted response times. Browser `settledMs` includes
+network-idle waiting; it is not a time-to-interactive or Core Web Vitals score.
+Development results vary with compilation and browser/module caches. SQL tracing
+is disabled in development to avoid interfering with Hot Module Replacement;
+SQL counts are measured only in the production profiling process.
+
+| Role | Requested page | SQL before | SQL after | API reads before / after |
+| --- | --- | ---: | ---: | ---: |
+| public | `/` | 0 | 0 | 0 / 0 |
+| public | `/sign-in` | 0 | 0 | 0 / 0 |
+| public | `/sign-up` | 0 | 0 | 0 / 0 |
+| public | `/forgot-password` | 0 | 0 | 0 / 0 |
+| public | `/reset-password` | 0 | 0 | 0 / 0 |
+| public | `/verify-email` | 0 | 0 | 0 / 0 |
+| public | `/invite` | 0 | 0 | 1 / 0 |
+| public | `/preview` | 0 | 0 | 0 / 0 |
+| admin | `/admin` | 35 | 9 | 0 / 0 |
+| admin | `/admin/projects` | 17 | 7 | 0 / 0 |
+| admin | `/admin/users` | 35 | 7 | 2 / 0 |
+| admin | `/admin/settings` | 17 | 7 | 0 / 0 |
+| admin | `/tasks` | 13 | 4 | 0 / 0 |
+| admin | `/calendar` | 26 | 8 | 0 / 0 |
+| admin | `/reports` | 24 | 14 | 1 / 1 |
+| admin | `/settings` | 13 | 4 | 0 / 0 |
+| admin | `/team` | 52 | 14 | 2 / 0 |
+| admin | `/dashboard` | 51 | 15 | 0 / 0 |
+| admin | `/admin/accounts` | 52 | 22 | 2 / 1 |
+| admin | `/account` | 4 | 3 | 0 / 0 |
+| admin | `/companies?switch=1` | 4 | 3 | 0 / 0 |
+| admin | `/enter` | 38 | 11 | 0 / 0 |
+| admin | `/set-password` | 41 | 13 | 0 / 0 |
+| member | `/tasks` | 5 | 4 | 0 / 0 |
+| member | `/reports` | 16 | 14 | 1 / 1 |
+| member | `/account` | 4 | 3 | 0 / 0 |
+| member | `/companies?switch=1` | 4 | 3 | 0 / 0 |
+| platform | `/platform` | 4 | 3 | 0 / 0 |
+| platform | `/platform/companies/smoke-company` | 4 | 3 | 0 / 0 |
+| platform | `/account` | 4 | 3 | 0 / 0 |
+| admin | `/join-company?company=smoke-company` | n/a | 3 | n/a / 0 |
+| password setup | `/set-password` | n/a | 2 | n/a / 0 |
+
+Join-company and required-password-setup checks were added after the initial
+baseline, so their before values are unavailable. The setup row uses a dedicated
+temporary identity; the Admin `/set-password` row above measures its normal redirect.
+
+Changes made:
+
+- Team mounts Invitations and Account access on first visit, retaining their
+  mounted state afterward so drafts and filters survive tab switches.
+- Protected navigation/record links avoid speculative prefetch. Sidebar buttons
+  no longer start separate hover and focus prefetches before the real navigation.
+- Secondary demo/home links do not download the full workspace in the background.
+- Concurrent workspace refreshes share an in-flight request. A committed write
+  waits out an older refresh and then reads again, preserving post-save freshness.
+  Five simultaneous focus events now cause one snapshot read rather than five.
+- Better Auth's supported PostgreSQL joins read the live session and user in one
+  query. Session caching remains disabled; password setup, membership, company
+  suspension, permission enforcement, and revocation still use live checks.
+- The platform company list reuses its server-provided initial data in development
+  as well as production; effect replays no longer issue an extra initial query.
+- An invitation page without an invitation token no longer queries company access.
+
+A separate read-only `SELECT 1` check of the configured remote database from this
+machine took 234-243ms per warm round trip and 1.75s for the first connection.
+Database/application region proximity remains relevant; no hosting regions,
+production credentials, database records, or deployment settings were changed.
+
+Live unauthenticated checks of `taskmanager-alpha-sable.vercel.app` succeeded for
+the public pages. `/tasks` currently shows "Sign-in is being set up", so live
+authenticated Admin/Member timings could not be verified. Those paths were
+measured against the isolated production build. Local improvements require the
+normal deployment process before they affect that hosted site.
+
+Validation passed: `pnpm lint`, `pnpm build`, `pnpm test:auth` (8 tests),
+`pnpm test:workspace` (48 tests), and both isolated browser suites. Browser
+regressions verify that unopened Team panels send no requests and that repeated
+focus events share one refresh while a committed save still receives a newer
+snapshot afterward. Production and development route profiles completed; no
+production data was changed by the profiling fixtures.

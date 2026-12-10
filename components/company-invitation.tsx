@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui/button";
 import { LoadingIndicator } from "./loading-state";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -10,7 +11,7 @@ import {
 import { SignOutButton } from "./sign-out-button";
 import { AuthHeader } from "./auth-header";
 import { useMarketingTheme } from "./marketing-theme";
-import "@/app/auth.css";
+
 
 export function CompanyInvitation() {
   const { theme } = useMarketingTheme();
@@ -30,9 +31,9 @@ export function CompanyInvitation() {
     } catch {}
     if (fragment)
       window.history.replaceState(null, "", window.location.pathname);
-    companyRequest<{ emailVerified: boolean }>()
-      .then((data) => {
-        if (active) {
+    const account = pending ? companyRequest<{ emailVerified: boolean }>() : Promise.resolve(null);
+    account.then((data) => {
+        if (active && data) {
           setSignedIn(true);
           setVerified(data.emailVerified);
         }
@@ -73,10 +74,10 @@ export function CompanyInvitation() {
     }
   }
   return (
-    <div className="auth-page recovery-page" data-theme={theme}>
+    <div className="min-h-dvh bg-background text-foreground flex flex-col text-sm" data-theme={theme}>
       <AuthHeader />
-      <main className="recovery-main"><section className="auth-card" aria-labelledby="invitation-title">
-        <div className="auth-card-intro"><h1 id="invitation-title">Company invitation</h1></div>
+      <main className="mx-auto w-full max-w-lg px-4 py-8"><section className="mx-auto w-full min-w-0 max-w-md space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8 [&_a]:text-primary [&_a:hover]:underline [&>p]:leading-relaxed" aria-labelledby="invitation-title">
+        <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground"><h1 id="invitation-title">Company invitation</h1></div>
         <p>
           Sign in using the email address that received this invitation.
           Invitations expire after seven days and can be used once.
@@ -101,13 +102,13 @@ export function CompanyInvitation() {
             verified Google account.
           </p>
         ) : (
-          <button
-            className="primary-button"
+          <Button
+
             disabled={busy}
             onClick={() => void accept()}
           >
             {busy ? "Joining…" : "Accept invitation"}
-          </button>
+          </Button>
         )}
         <p>
           <Link href="/companies">My companies</Link>

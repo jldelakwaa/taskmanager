@@ -2,6 +2,8 @@
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { CompanySettings } from "./company-settings";
 import { ProjectsPanel } from "./projects-panel";
+import { TeamPanel } from "./team-panel";
+import { AdminOverview } from "./dashboard-overview";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -11,43 +13,23 @@ import { FormField } from "./form-field";
 import { NativeSelect } from "./ui/native-select";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import {
-  UserRoundMinus,
-  UserRoundCheck,
-  ArrowUpRight,
   Check,
-  CheckCheck,
-  FolderClosed,
-  Pencil,
-  Plus,
-  Search,
   Settings2,
-  ShieldCheck,
-  Users,
   UserCheck,
   X,
 } from "lucide-react";
-import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
+import { useWorkspaceData } from "./workspace-data";
 import { localId } from "@/lib/local-id";
 import { AccountRequests } from "./account-requests";
 import type { AccessRole, Member, Project } from "@/lib/workspace-directory";
 
 export type AdminSection = "overview" | "users" | "accounts" | "projects" | "settings";
-const tabs = [
-  { id: "users", label: "Team", href: "/admin/users", icon: Users },
-  { id: "projects", label: "Projects", href: "/admin/projects", icon: FolderClosed },
-  { id: "settings", label: "Settings", href: "/admin/settings", icon: Settings2 },
-] as const;
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
 export function AdminWorkspace({ section }: { section: AdminSection }) {
-  const searchParams = useSearchParams();
   const { directory, saveDirectory, remote, saving, conflict, role: viewerRole, error: dataError } = useWorkspaceData();
-  const tasks = useWorkspaceTasks();
-  const [query, setQuery] = useState("");
-  const [role, setRole] = useState("all");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editingMember, setEditingMember] = useState<Member | null | undefined>(
@@ -56,22 +38,10 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
   const [editingProject, setEditingProject] = useState<
     Project | null | undefined
   >(undefined);
-  const [teamTab, setTeamTab] = useState(
-    searchParams.get("tab") === "access" ? "access" : "members",
-  );
   const settingsVersion = useRef<number | undefined>(undefined);
   const activeAdmins = directory.members.filter(
     (member) => member.active && member.accessRole === "Admin",
   ).length;
-  const members = directory.members.filter(
-    (member) =>
-      (role === "all" || member.accessRole === role) &&
-      `${member.name} ${member.email} ${member.role}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-
-
   async function saveMember(member: Member) {
     setError("");
     if (
@@ -110,7 +80,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     setError("");
     if (member.active && member.accessRole === "Admin" && activeAdmins <= 1) {
       setError("Keep at least one active administrator.");
-      return;
+      return false;
     }
     if (
       !await saveDirectory({
@@ -121,11 +91,12 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
       })
     ) {
       setError("Unable to save. Check browser storage.");
-      return;
+      return false;
     }
     setMessage(
       remote ? `Member ${member.active ? "deactivated; sessions revoked" : "reactivated"}.` : `Sample member ${member.active ? "deactivated" : "reactivated"}. Real account access is unchanged.`,
     );
+    return true;
   }
   async function saveProject(project: Project) {
     setError("");
@@ -207,274 +178,41 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     setMessage(remote ? "Workspace settings saved for the team." : "Workspace settings saved in this browser.");
   }
 
-  if (remote && viewerRole !== "Admin") return <div className="workspace-empty"><h2>Administrator access required</h2><p>Your company role has changed. Return to your work to continue.</p><Link href="/enter?context=company">Back to your work</Link></div>;
+  if (remote && viewerRole !== "Admin") return <div className="space-y-4 rounded-xl border border-border bg-card p-6 text-card-foreground [&>h2]:text-lg [&>h2]:font-semibold [&>p]:text-sm [&>p]:text-muted-foreground"><h2>Administrator access required</h2><p>Your company role has changed. Return to your work to continue.</p><Button variant="outline" asChild><Link href="/enter?context=company">Back to your work</Link></Button></div>;
   return (
-    <div className="workspace-page-stack" aria-busy={saving}>
+    <div className="space-y-5" aria-busy={saving}>
       {message && (
-        <div className="workspace-success" role="status">
+        <div className="flex items-center gap-3 rounded-lg border border-border bg-secondary p-3 text-sm text-secondary-foreground" role="status">
           <Check size={16} />
           {message}
-          <button
+          <Button variant="ghost" size="icon" className="ml-auto"
             aria-label="Dismiss confirmation"
+            title="Dismiss confirmation"
             onClick={() => setMessage("")}
           >
             <X size={15} />
-          </button>
+          </Button>
         </div>
       )}
       {error && editingMember === undefined && editingProject === undefined && (
-        <div className="workspace-notice" role="alert">
+        <div className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive" role="alert">
           {error}
         </div>
       )}
       {section === "accounts" && <AccountRequests />}
-      {section === "overview" && (
-        <>
-          <div className="stats-grid admin-stats">
-            {[
-              {
-                label: "Team members",
-                value: directory.members.length,
-                icon: Users,
-                note: `${directory.members.filter((member) => member.active).length} active members`,
-              },
-              {
-                label: "Administrators",
-                value: activeAdmins,
-                icon: ShieldCheck,
-                note: "",
-              },
-              {
-                label: "Active projects",
-                value: directory.projects.filter((project) => !project.archived)
-                  .length,
-                icon: FolderClosed,
-                note: "",
-              },
-              {
-                label: "Tasks",
-                value: tasks.length,
-                icon: CheckCheck,
-                note: `${tasks.filter((task) => task.status === "Done").length} completed tasks`,
-              },
-            ].map((stat) => (
-              <article className="stat-card" key={stat.label}>
-                <div className="stat-card-top">
-                  <span>{stat.label}</span>
-                  <span className="stat-icon stat-blue">
-                    <stat.icon size={19} />
-                  </span>
-                </div>
-                <strong>{String(stat.value).padStart(2, "0")}</strong>
-                {stat.note && <span className="stat-note">{stat.note}</span>}
-              </article>
-            ))}
-          </div>
-          <section className="workspace-panel">
-            <header>
-              <div>
-                <h2>Manage your team</h2>
-              </div>
-            </header>
-            <div className="admin-shortcuts">
-              {tabs.map((tab) => (
-                <Link key={tab.id} href={tab.href}>
-                  <tab.icon size={23} />
-                  <h3>{tab.label}</h3>
-                  <span>
-                    Manage <ArrowUpRight size={15} />
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-          <section className="workspace-panel">
-            <header>
-              <div>
-                <h2>Team roles</h2>
-              </div>
-            </header>
-            <div className="admin-role-summary">
-              {["Admin", "Member"].map((item) => (
-                <div key={item}>
-                  <span className={`access-role role-${item.toLowerCase()}`}>
-                    {item === "Admin" ? "Company Admin" : "Member"}
-                  </span>
-                  <strong>
-                    {
-                      directory.members.filter(
-                        (member) => member.accessRole === item,
-                      ).length
-                    }
-                  </strong>
-                </div>
-              ))}
-            </div>
-          </section>
-        </>
-      )}
-      {section === "users" && remote && (
-        <div className="team-tabs" role="tablist" aria-label="Team management">
-          {[
-            { id: "members", label: "Members" },
-            { id: "invitations", label: "Invitations" },
-            { id: "access", label: "Account access" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              id={`team-tab-${tab.id}`}
-              role="tab"
-              aria-selected={teamTab === tab.id}
-              aria-controls={`team-panel-${tab.id}`}
-              tabIndex={teamTab === tab.id ? 0 : -1}
-              onClick={() => setTeamTab(tab.id)}
-              onKeyDown={(event) => {
-                const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
-                if (!keys.includes(event.key)) return;
-                event.preventDefault();
-                const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-                const index = buttons.indexOf(event.currentTarget);
-                const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
-                buttons[next].focus();
-                buttons[next].click();
-              }}
-            >{tab.label}</button>
-          ))}
-        </div>
-      )}
-      {section === "users" && (
-        <div id="team-panel-members" role={remote ? "tabpanel" : undefined} aria-labelledby={remote ? "team-tab-members" : undefined} hidden={remote && teamTab !== "members"} tabIndex={remote ? 0 : undefined}>
-        <section className="workspace-panel admin-table-panel">
-          <div className="workspace-section-toolbar">
-            <div>
-              <h2>Members</h2>
-            </div>
-            <button
-              className="primary-button"
-              onClick={() => {
-                setError("");
-                setEditingMember(null);
-              }}
-            >
-              <Plus size={16} />
-              {remote ? "Add member" : "Add sample member"}
-            </button>
-          </div>
-          <div className="workspace-section-toolbar filter-toolbar">
-            <label className="workspace-search">
-              <Search size={15} />
-              <input
-                aria-label="Search members"
-                placeholder="Search name or email…"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <select
-              aria-label="Filter by role"
-              value={role}
-              onChange={(event) => setRole(event.target.value)}
-            >
-              <option value="all">All roles</option>
-              {["Admin", "Member"].map((item) => (
-                <option key={item} value={item}>{item === "Admin" ? "Company Admin" : "Member"}</option>
-              ))}
-            </select>
-          </div>
-          <div className="admin-table-scroll">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Assigned tasks</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.id}>
-                    <td>
-                      <div className="admin-member">
-                        <span className={`avatar avatar-${member.color}`}>
-                          {member.initials}
-                        </span>
-                        <span>
-                          <strong>{member.name}</strong>
-                          <small>{member.email}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`access-role role-${member.accessRole.toLowerCase()}`}
-                      >
-                        {member.accessRole === "Admin" ? "Company Admin" : "Member"}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`member-state ${member.active ? "active" : "inactive"}`}
-                      >
-                        <i />
-                        {member.active ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td>
-                      {
-                        tasks.filter((task) => task.assignee === member.id)
-                          .length
-                      }
-                    </td>
-                    <td>
-                      <div className="admin-row-actions">
-                        {!remote && <button
-                          aria-label={`Edit ${member.name}`}
-                          title={`Edit ${member.name}`}
-                          onClick={() => {
-                            setError("");
-                            setEditingMember(member);
-                          }}
-                        >
-                          <Pencil size={14} />
-                        </button>}
-                        <button
-                          aria-label={`${member.active ? "Deactivate" : "Reactivate"} ${member.name}`}
-                          title={member.accessRole === "Admin" ? "Hand over company administration before deactivating this account" : `${member.active ? "Deactivate" : "Reactivate"} ${member.name}`}
-                          disabled={saving || member.accessRole === "Admin"}
-                          onClick={() => toggleMember(member)}
-                        >
-                          {member.active ? <UserRoundMinus size={16} /> : <UserRoundCheck size={16} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!members.length && (
-            <div className="workspace-empty">
-              <Users size={26} />
-              <h3>No matching members</h3>
-              <p>Try another search or role filter.</p>
-            </div>
-          )}
-        </section>
-        </div>
-      )}
+      {section === "overview" && <AdminOverview />}
+      {section === "users" && <TeamPanel
+        onEdit={(member) => { setError(""); setEditingMember(member); }}
+        onToggle={toggleMember}
+        error={dataError || error}
+      />}
       {section === "projects" && (
         <ProjectsPanel onEdit={(project) => { setError(""); setEditingProject(project); }} onToggle={toggleProject} />
       )}
-      {section === "users" && remote && <>
-        <div id="team-panel-invitations" role="tabpanel" aria-labelledby="team-tab-invitations" hidden={teamTab !== "invitations"} tabIndex={0}><CompanySettings /></div>
-        <div id="team-panel-access" role="tabpanel" aria-labelledby="team-tab-access" hidden={teamTab !== "access"} tabIndex={0}><AccountRequests /></div>
-      </>}
       {section === "settings" && (
-        <section className="workspace-panel workspace-settings-panel">
-          <header>
-            <span className="workspace-panel-symbol">
+        <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+          <header className="flex items-start gap-3 [&_h2]:text-lg [&_h2]:font-semibold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted-foreground">
+            <span className="text-primary">
               <Settings2 size={22} />
             </span>
             <div>
@@ -484,50 +222,50 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
               </p>
             </div>
           </header>
-          <form onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="workspace-settings-form">
-            <label>
+          <form aria-busy={saving} onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="grid min-w-0 gap-5"><fieldset disabled={saving} className="grid min-w-0 gap-5">
+            <Label className="grid min-w-0 gap-2">
               Company name
-              <input
+              <Input
                 name="name"
                 required
                 maxLength={70}
                 defaultValue={directory.settings.name}
               />
-            </label>
-            <label>
+            </Label>
+            <Label className="grid min-w-0 gap-2">
               Description
-              <textarea
+              <Textarea
                 name="description"
                 rows={3}
                 maxLength={300}
                 defaultValue={directory.settings.description}
               />
-            </label>
-            <div className="form-row">
-              <label>
+            </Label>
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <Label className="grid min-w-0 gap-2">
                 Calendar week starts on
-                <select
+                <NativeSelect
                   name="weekStartsOn"
                   defaultValue={directory.settings.weekStartsOn}
                 >
                   <option>Sunday</option>
                   <option>Monday</option>
-                </select>
-              </label>
-              <label>
+                </NativeSelect>
+              </Label>
+              <Label className="grid min-w-0 gap-2">
                 Time zone
-                <input readOnly value={directory.settings.timezone || "Asia/Manila"} />
-              </label>
+                <Input readOnly value={directory.settings.timezone || "Asia/Manila"} />
+              </Label>
             </div>
-            {remote&&<label>Company logo URL<input name="logoUrl" maxLength={2048} defaultValue={directory.settings.logoUrl||""} placeholder="https://example.com/logo.png"/><span className="workspace-form-note">Use an HTTPS image URL. Leave blank to display the company name.</span></label>}
-            {remote && conflict && <button className="secondary-button" type="button" disabled={saving} onClick={() => window.location.reload()}>Discard draft and reload</button>}
+            {remote&&<Label className="grid min-w-0 gap-2">Company logo URL<Input name="logoUrl" maxLength={2048} defaultValue={directory.settings.logoUrl||""} placeholder="https://example.com/logo.png"/><span className="text-xs font-normal leading-relaxed text-muted-foreground">Use an HTTPS image URL. Leave blank to display the company name.</span></Label>}
+            {remote && conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => window.location.reload()}>Discard draft and reload</Button>}
             <footer>
-              <button className="primary-button" type="submit" disabled={saving}>
+              <Button  type="submit" disabled={saving}>
                 <Check size={16} />
                 Save settings
-              </button>
+              </Button>
             </footer>
-          </form>
+          </fieldset></form>
           {remote&&<CompanySettings section="ownership"/>}
         </section>
       )}

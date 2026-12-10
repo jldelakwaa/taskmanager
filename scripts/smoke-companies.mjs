@@ -118,6 +118,7 @@ try {
     await page.waitForURL(url => ["/companies", "/admin", "/tasks", "/platform", "/set-password"].includes(url.pathname));
   }
   async function changeTheme(page, value) {
+    await page.waitForLoadState("networkidle");
     const settings=await page.context().newPage();
     await settings.goto(`${origin}/account`);
     await settings.getByRole("button",{name:value==="dark"?/^Dark/:/^Light/}).click();
@@ -216,12 +217,45 @@ try {
       await modal.getByRole("textbox", { name: "Company email", exact: true }).fill("unsaved@example.test");
       const button = await modal.getByRole("button", { name: "Create company", exact: true }).boundingBox();
       assert.ok(button.height >= 36 && button.height <= 40 && button.width < 180);
-      await platform.screenshot({ path: `.artifacts/company-modal-${theme}-${width}.png`, fullPage: true });
+      await platform.screenshot({ animations: "disabled", path: `.artifacts/company-modal-${theme}-${width}.png`, fullPage: true });
       await platform.keyboard.press("Escape");
       await modal.waitFor({ state: "hidden" });
       await platform.waitForFunction(() => document.activeElement?.textContent?.includes("Create company"));
     }
   }
+  for (const theme of ["light", "dark"]) {
+    await changeTheme(platform, theme);
+    for (const width of [1280, 390]) {
+      await platform.setViewportSize({ width, height: 844 });
+      for (const path of ["/platform", "/account"]) {
+        await platform.goto(`${origin}${path}`, { waitUntil: "networkidle" });
+        assert.ok(await platform.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${theme} ${width} fits`);
+        if (path === "/account") {
+          const passwordField = platform.locator('input[name="newPassword"]');
+          if (await passwordField.count()) {
+            await platform.getByRole("button", { name: "Show new password", exact: true }).click();
+            assert.equal(await passwordField.getAttribute("type"), "text");
+            assert.equal(await platform.locator('input[name="confirmPassword"]').getAttribute("type"), "password");
+            assert.equal(await passwordField.evaluate(el => el.offsetHeight), 40);
+          }
+        }
+        await platform.screenshot({ path: `.artifacts/ui-management-${path.slice(1)}-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
+        if (width === 390) {
+          const trigger = platform.getByRole("button", { name: "Open navigation", exact: true });
+          await trigger.click();
+          const drawer = platform.getByRole("dialog", { name: "Account navigation", exact: true });
+          await drawer.waitFor();
+          await drawer.getByRole("button", { name: "Close navigation", exact: true }).focus();
+          await platform.keyboard.press("Shift+Tab");
+          assert.ok(await drawer.evaluate(el => el.contains(document.activeElement)));
+          await platform.keyboard.press("Escape");
+          await drawer.waitFor({ state: "hidden" });
+          assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+        }
+      }
+    }
+  }
+  await platform.goto(`${origin}/platform`);
   platform.off("request", trackModalWrites);
   assert.deepEqual(modalWrites, [], "Company modal audit must not create records");
   await changeTheme(platform, "light");
@@ -257,7 +291,7 @@ try {
     assert.equal(await field.evaluate(el=>el.checkValidity()),true);
   }
   await signup.goto(`${origin}/sign-up`);
-  await invalidCodePopup(signup,signup.locator('input[name="companyCode"]'),signup.getByRole("button",{name:"Create account",exact:true}),signup.locator(".auth-card"));
+  await invalidCodePopup(signup,signup.locator('input[name="companyCode"]'),signup.getByRole("button",{name:"Create account",exact:true}),signup.getByRole("region"));
   async function registerAtCompany(code, email, suppliedPassword=password) {
     await signup.goto(`${origin}/sign-up`);
     await signup.locator('input[name="companyCode"]:visible').fill(code);
@@ -272,14 +306,14 @@ try {
   await signup.getByRole("status").filter({hasText:"Access requested"}).waitFor();
   await signup.getByRole("link",{name:"Verify email",exact:true}).waitFor();
   assert.ok(await signup.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await signup.screenshot({path:".artifacts/signup-company-pending-mobile.png",fullPage:true});
+  await signup.screenshot({ animations: "disabled",path:".artifacts/signup-company-pending-mobile.png",fullPage:true});
   const identity=(await pool.query('SELECT id FROM "user" WHERE lower(email)=$1',["multi.company@example.test"])).rows[0];
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_join_request WHERE user_id=$1",[identity.id])).rows[0].n,1);
   assert.equal((await alice.request.put(`${origin}/api/workspace/members/${identity.id}`,{headers:{Origin:origin,"X-Company-ID":alphaId},data:{role:"Member",active:true}})).status(),403);
   await signup.getByRole("button",{name:"Sign out",exact:true}).click();
   await registerAtCompany("beta-company","MULTI.COMPANY@example.test",randomBytes(24).toString("hex"));
   await signup.getByRole("alert").filter({hasText:"already exists"}).waitFor();
-  await signup.locator(".auth-error").getByRole("link",{name:"Sign in",exact:true}).click();
+  await signup.getByRole("alert").getByRole("link",{name:"Sign in",exact:true}).click();
   await signup.waitForURL("**/sign-in?company=beta-company");
   await signup.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
   assert.equal(await signup.locator('input[name="companyCode"]:visible').count(),0);
@@ -442,10 +476,32 @@ try {
       "Alpha private task",
     ),
   );
+  // Confirmation cancellation and revocation use only the isolated company.
+  await bob.locator('input[name="email"]').fill("revoke-check@example.test");
+  await bob.getByRole("button", { name: "Create invitation", exact: true }).click();
+  const revokeButton = bob.getByRole("button", { name: "Revoke invitation for revoke-check@example.test", exact: true });
+  await revokeButton.waitFor();
+  await bob.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await bob.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const revokeBox = await revokeButton.boundingBox();
+  assert.ok(revokeBox.x >= 0 && revokeBox.x + revokeBox.width <= 390);
+  await bob.screenshot({ path: ".artifacts/team-invitation-record-mobile.png", fullPage: true, animations: "disabled" });
+  await revokeButton.click();
+  const revokeDialog = bob.getByRole("dialog", { name: "Revoke invitation", exact: true });
+  await bob.screenshot({ path: ".artifacts/team-revoke-confirmation-mobile.png", animations: "disabled" });
+  await revokeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.equal((await pool.query("SELECT revoked_at FROM tm_invitation WHERE email=$1", ["revoke-check@example.test"])).rows[0].revoked_at, null);
+  await revokeButton.click();
+  await revokeDialog.getByRole("button", { name: "Confirm revocation", exact: true }).click();
+  await revokeDialog.waitFor({ state: "hidden" });
+  await bob.getByRole("row").filter({ hasText: "revoke-check@example.test" }).getByText("Revoked", { exact: true }).waitFor();
+  assert.ok((await pool.query("SELECT revoked_at FROM tm_invitation WHERE email=$1", ["revoke-check@example.test"])).rows[0].revoked_at);
+  await bob.setViewportSize({ width: 1280, height: 900 });
+  console.log("Invitation cancellation preserves access; explicit revocation persists and updates the row: passed");
   // The earlier Alpha editor must not save into Beta after its shared cookie changes.
   await worker.bringToFront();
   await dialog
-    .getByRole("button", { name: "Save changes", exact: true })
+    .getByRole("button", { name: "Save status", exact: true })
     .click();
   await dialog.getByRole("alert").waitFor();
   assert.match(
@@ -491,7 +547,7 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await worker.screenshot({
+  await worker.screenshot({ animations: "disabled",
     path: ".artifacts/companies-mobile.png",
     fullPage: true,
   });
@@ -514,14 +570,14 @@ try {
   await platform.goto(`${origin}/companies`); await platform.waitForURL("**/platform");
   await platform.goto(`${origin}/platform`);
   const betaCard = platform
-    .locator(".platform-table tbody tr")
+    .locator("table[aria-label=Companies] tbody tr")
     .filter({ hasText: "Beta Company" });
   await platform
     .getByRole("searchbox", { name: "Search companies", exact: true })
     .fill("Beta");
   await platform.getByRole("button", { name: "Search", exact: true }).click();
   await platform.waitForFunction(
-    () => document.querySelectorAll(".platform-table tbody tr").length === 1,
+    () => document.querySelectorAll("table[aria-label=Companies] tbody tr").length === 1,
   );
   await platform
     .getByRole("combobox", { name: "Company status", exact: true })
@@ -532,8 +588,6 @@ try {
   await platform
     .getByRole("combobox", { name: "Company status", exact: true })
     .selectOption("all");
-  await betaCard.locator("summary").waitFor();
-  await betaCard.locator("summary").click();
   await betaCard
     .getByRole("button", { name: "Pause company", exact: true })
     .click();
@@ -549,7 +603,6 @@ try {
     ).rows[0].suspended,
     false,
   );
-  await betaCard.locator("summary").click();
   await betaCard
     .getByRole("button", { name: "Pause company", exact: true })
     .click();
@@ -558,12 +611,12 @@ try {
     .getByRole("button", { name: "Confirm pause", exact: true })
     .click();
   await betaCard.getByText("Paused", { exact: true }).waitFor();
-  await platform.screenshot({
+  await platform.screenshot({ animations: "disabled",
     path: ".artifacts/platform-desktop-light.png",
     fullPage: true,
   });
   await changeTheme(platform,"dark");
-  await platform.screenshot({
+  await platform.screenshot({ animations: "disabled",
     path: ".artifacts/platform-desktop-dark.png",
     fullPage: true,
   });
@@ -573,7 +626,10 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await platform.screenshot({
+  const mobileStatus = await betaCard.getByText("Paused", { exact: true }).boundingBox();
+  const mobileAction = await betaCard.getByRole("button", { name: "Reactivate company", exact: true }).boundingBox();
+  assert.ok(mobileStatus.x + mobileStatus.width <= mobileAction.x, "Company status must remain fully visible beside its mobile action");
+  await platform.screenshot({ animations: "disabled",
     path: ".artifacts/platform-mobile-dark.png",
     fullPage: true,
   });
@@ -587,6 +643,7 @@ try {
     true,
   );
   await platform.keyboard.press("Escape");
+  await platform.getByRole("dialog", { name: "Account navigation", exact: true }).waitFor({ state: "hidden" });
   assert.equal(
     await platform
       .getByRole("navigation", { name: "Management pages", exact: true })
@@ -594,7 +651,7 @@ try {
     false,
   );
   await changeTheme(platform,"light");
-  await platform.screenshot({
+  await platform.screenshot({ animations: "disabled",
     path: ".artifacts/platform-mobile-light.png",
     fullPage: true,
   });
@@ -612,7 +669,6 @@ try {
     ).status(),
     403,
   );
-  await betaCard.locator("summary").click();
   await betaCard
     .getByRole("button", { name: "Reactivate company", exact: true })
     .click();
@@ -659,7 +715,7 @@ try {
   const beforeCodeHeight=await codeDialog.evaluate(el=>el.getBoundingClientRect().height);
   await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
   await platform.waitForFunction(()=>document.querySelector('[role="dialog"] input[name="slug"]')?.validationMessage.includes("already in use"));
-  assert.equal(await codeDialog.getByRole("alert").count(),0);
+  assert.equal(await codeDialog.locator('p[role="alert"]').count(),0);
   assert.equal(await codeDialog.evaluate(el=>el.getBoundingClientRect().height),beforeCodeHeight);
   await codeDialog.locator('input[name="slug"]').fill(newProvisionedCode);
   await codeDialog.getByRole("button",{name:"Save code",exact:true}).click();
@@ -687,7 +743,7 @@ try {
   await worker.goto(`${origin}/join-company?company=${oldProvisionedCode}`);
   await worker.getByRole("alert").filter({hasText:"Company not found"}).waitFor();
   await worker.getByText("Use another company code",{exact:true}).click();
-  await invalidCodePopup(worker,worker.locator('input[name="company"]'),worker.getByRole("button",{name:"Continue",exact:true}),worker.locator(".auth-card"));
+  await invalidCodePopup(worker,worker.locator('input[name="company"]'),worker.getByRole("button",{name:"Continue",exact:true}),worker.getByRole("region"));
   console.log("Native company-code popups reject spaces, underscores and edge hyphens across signup, chooser and join correction without layout shifts: passed");
   provisioned.slug=newProvisionedCode;
   users.Provisioned={email:"company-admin@example.test"};
@@ -713,7 +769,7 @@ try {
     for(const width of [1280,390]){
       await companyAdmin.setViewportSize({width,height:900});
       assert.ok(await companyAdmin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-      await companyAdmin.screenshot({path:`.artifacts/password-setup-${theme}-${width}.png`,fullPage:true});
+      await companyAdmin.screenshot({ animations: "disabled",path:`.artifacts/password-setup-${theme}-${width}.png`,fullPage:true});
     }
   }
   const initialPassword=randomBytes(24).toString("hex");
@@ -721,7 +777,7 @@ try {
     await companyAdmin.locator(`input[name="${name}"]`).fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);
   await companyAdmin.getByRole("button",{name:"Save and continue",exact:true}).click();
   await companyAdmin.waitForFunction(()=>{const el=document.querySelector('input[name="newPassword"]');return document.activeElement===el&&el.validity.customError;});
-  assert.equal(await companyAdmin.locator(".password-settings").getByRole("alert").count(),0);
+  assert.equal(await companyAdmin.locator("#password").locator('p[role="alert"]').count(),0);
   await companyAdmin.locator('input[name="newPassword"]').fill(initialPassword);
   await companyAdmin.locator('input[name="confirmPassword"]').fill(initialPassword);
   await companyAdmin.locator('input[name="currentPassword"]').fill("wrong-current-password");

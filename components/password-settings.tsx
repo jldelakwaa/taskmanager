@@ -1,10 +1,13 @@
 "use client";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { namedField, reportFieldError } from "@/lib/form-validation";
-import "@/app/password-settings.css";
+
 
 export function PasswordSettings({ required = false }: { required?: boolean }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -58,15 +61,15 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
     }
   }
   return (
-    <section className={required ? "password-settings setup-password-settings" : "workspace-panel password-settings"} id="password">
-      {!required && <header>
-        <span className="workspace-panel-symbol">
+    <section className={required ? "min-w-0" : "space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6"} id="password">
+      {!required && <header className="flex items-center gap-3 text-lg font-semibold">
+        <span className="text-primary">
           <KeyRound size={21} />
         </span>
         <h2>Password</h2>
       </header>}
-      <form ref={formRef} className="account-password-form" onSubmit={submit} onInput={() => setFieldError("")}>
-        <fieldset disabled={busy}>
+      <form ref={formRef} className="space-y-4" onSubmit={submit} onInput={() => setFieldError("")}>
+        <fieldset className="grid min-w-0 gap-4" disabled={busy}>
           {(
             [
               { name: "currentPassword", label: "Current password" },
@@ -74,10 +77,10 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
               { name: "confirmPassword", label: "Confirm new password" },
             ] as const
           ).map((field) => (
-            <label key={field.name}>
+            <Label className="grid min-w-0 gap-2" key={field.name}>
               {field.label}
-              <span className="password-settings-input">
-                <input
+              <span className="relative [&_input]:pr-11 [&_button]:absolute [&_button]:right-0.5 [&_button]:top-0.5">
+                <Input
                   name={field.name}
                   type={visible[field.name] ? "text" : "password"}
                   required
@@ -93,9 +96,10 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
                   }
                   data-match-message="Passwords do not match."
                 />
-                <button
+                <Button variant="ghost" size="icon"
                   type="button"
-                  className="icon-button"
+                  title={(visible[field.name] ? "Hide " : "Show ") + field.label.toLowerCase()}
+                  aria-pressed={Boolean(visible[field.name])}
                   aria-label={
                     (visible[field.name] ? "Hide " : "Show ") +
                     field.label.toLowerCase()
@@ -112,27 +116,27 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
                   ) : (
                     <Eye size={16} />
                   )}
-                </button>
+                </Button>
               </span>
-            </label>
+            </Label>
           ))}
-          <p className="workspace-form-note">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             Use at least 12 characters. Other sessions will be signed out after
             the change.
           </p>
           {error && (
-            <p role="alert" className={required ? "auth-error" : "workspace-notice"}>
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
               {error}
             </p>
           )}
           {done && (
-            <p role="status" className="workspace-success">
+            <p role="status" className="rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
               Password updated.
             </p>
           )}
-          <button className={required ? "auth-submit" : "primary-button"} type="submit">
+          <Button className={required ? "w-full" : "w-fit"} type="submit">
             {busy ? "Updating…" : required ? "Save and continue" : "Update password"}
-          </button>
+          </Button>
         </fieldset>
       </form>
     </section>

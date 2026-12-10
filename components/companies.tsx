@@ -68,12 +68,12 @@ export function Companies({
       platformAdmin={data?.platformAdmin}
       user={user}
     >
-      <div className="management-heading">
+      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
         <h1>Choose company</h1>
-        <div className="management-heading-actions">
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            className="secondary-button"
+            variant="outline"
             disabled={busy || !data}
             onClick={() => {
               setError("");
@@ -81,16 +81,16 @@ export function Companies({
             }}
           >
             Join company
-          </button>
+          </Button>
         </div>
       </div>
       {error && !form && (
-        <p role="alert" className="management-notice error">
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="management-notice">
+        <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm leading-relaxed [&_a]:text-primary [&_a]:underline">
           {notice}
         </p>
       )}
@@ -100,26 +100,26 @@ export function Companies({
       {data && (
         <>
           {!data.emailVerified && (
-            <p className="management-notice">
+            <p className="rounded-lg border border-border bg-card p-4 text-sm leading-relaxed [&_a]:text-primary [&_a]:underline">
               Verify your email before an access request can be approved.{" "}
               <Link href="/verify-email">Verify email</Link>
             </p>
           )}
           <section
-            className="management-company-grid"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
             aria-label="Your company memberships"
           >
             {data.items.map((company) => (
               <article
-                className="management-company-card management-panel"
+                className="management-company-card flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:wrap-anywhere [&_p]:text-sm [&_p]:text-muted-foreground [&_p]:wrap-anywhere [&>header]:flex [&>header]:justify-between [&>footer]:mt-auto [&>footer]:flex [&>footer]:flex-wrap [&>footer]:items-center [&>footer]:justify-between [&>footer]:gap-3"
                 key={company.id}
               >
                 <header>
-                  <span className="management-company-icon">
+                  <span className="grid size-10 place-items-center rounded-lg bg-secondary text-primary">
                     <Building2 size={21} />
                   </span>
                   {company.suspended && (
-                    <span className="management-status paused">Paused</span>
+                    <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">Paused</span>
                   )}
                 </header>
                 <div>
@@ -127,14 +127,14 @@ export function Companies({
                   <p>{company.slug}</p>
                 </div>
                 <footer>
-                  <span className="management-role">
+                  <span className="text-xs text-muted-foreground">
                     {company.role === "Admin" ? "Company Admin" : "Member"}
                   </span>
                   {company.suspended ? (
-                    <span className="management-role">Access paused</span>
+                    <span className="text-xs text-muted-foreground">Access paused</span>
                   ) : (
-                    <button
-                      className="secondary-button"
+                    <Button
+                      variant="outline"
                       type="button"
                       disabled={busy}
                       aria-label={"Open " + company.name}
@@ -143,14 +143,14 @@ export function Companies({
                       }
                     >
                       Open <ArrowUpRight size={15} />
-                    </button>
+                    </Button>
                   )}
                 </footer>
               </article>
             ))}
           </section>
           {!data.items.length && (
-            <section className="management-panel management-empty">
+            <section className="space-y-3 rounded-xl border border-border bg-card p-6 text-center text-muted-foreground">
               <Building2 size={30} />
               <h2>No company selected yet</h2>
               <p>
@@ -160,7 +160,7 @@ export function Companies({
           )}
           {data.requests.length > 0 && (
             <section
-              className="management-panel management-requests"
+              className="space-y-4 rounded-xl border border-border bg-card p-5 [&_h2]:text-lg [&_h2]:font-semibold [&_li]:flex [&_li]:flex-wrap [&_li]:items-center [&_li]:justify-between [&_li]:gap-3 [&_li]:py-2"
               aria-label="Pending access requests"
             >
               <h2>Awaiting approval</h2>
@@ -168,7 +168,7 @@ export function Companies({
                 {data.requests.map((item) => (
                   <li key={item.slug}>
                     <span>{item.name}</span>
-                    <span className="management-status">Pending</span>
+                    <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">Pending</span>
                   </li>
                 ))}
               </ul>

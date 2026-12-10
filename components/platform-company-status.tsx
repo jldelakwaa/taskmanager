@@ -1,4 +1,5 @@
 "use client";
+import { Pause, Play } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { companyRequest } from "@/lib/company-client";
@@ -17,15 +18,15 @@ export function PlatformCompanyStatus({
   const label = company.suspended ? "Reactivate company" : "Pause company";
   return (
     <>
-      <button
-        className="secondary-button"
+      <Button
+        variant="outline" size="icon" aria-label={label} title={label}
         onClick={() => {
           setError("");
           setConfirm(true);
         }}
       >
-        {label}
-      </button>
+        {company.suspended ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+      </Button>
       {confirm && (
         <AppDialog title={label} busy={busy} onClose={() => setConfirm(false)}>
           <p>
