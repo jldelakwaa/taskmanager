@@ -29,10 +29,20 @@
   --status-warning: #8a5b12;
   --holiday-special: #8a5b12;
   --holiday-local: #7754a5;
+  --calendar-sunday: #f6edf2;
+  --calendar-regular: #fff0f1;
+  --calendar-regular-sunday: #fbd6dc;
+  --calendar-special: #fff6e5;
+  --calendar-special-sunday: #ffe5b2;
   --radius: 0.5rem;
 }
 
 html[data-theme="dark"] {
+  --calendar-sunday: #241f33;
+  --calendar-regular: #352332;
+  --calendar-regular-sunday: #512938;
+  --calendar-special: #332b22;
+  --calendar-special-sunday: #4c3922;
   --status-success: #87d5a4;
   --status-warning: #edc47a;
   --holiday-special: #edc47a;
@@ -59,6 +69,11 @@ html[data-theme="dark"] {
 }
 
 @theme inline {
+  --color-calendar-sunday: var(--calendar-sunday);
+  --color-calendar-regular: var(--calendar-regular);
+  --color-calendar-regular-sunday: var(--calendar-regular-sunday);
+  --color-calendar-special: var(--calendar-special);
+  --color-calendar-special-sunday: var(--calendar-special-sunday);
   --color-status-success: var(--status-success);
   --color-status-warning: var(--status-warning);
   --color-holiday-special: var(--holiday-special);

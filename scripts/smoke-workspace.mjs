@@ -61,6 +61,7 @@ try {
     const source = "https://www.officeholidays.com/countries/philippines";
     const extras = year === 2026 ? [
       { id: "fixture-local", date: "2026-12-26", name: "Local planning day", kind: "local", scope: "Cebu City", tentative: false, source },
+      { id: "fixture-extra", date: "2026-12-25", name: "Community reminder", kind: "observance", scope: "Observance", tentative: false, source },
       { id: "fixture-observance", date: "2026-12-27", name: "Community observance", kind: "observance", scope: "Observance", tentative: false, source },
       ...(holidayAnnouncement ? [{ id: "fixture-announcement", date: "2026-12-29", name: "New holiday announcement", kind: "local", scope: "Cebu City", tentative: false, source }] : []),
     ] : [];
@@ -596,32 +597,59 @@ try {
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/tasks-calendar-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
-      await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).waitFor();
-      await calendar.getByRole("link", { name: /Local planning day.*Cebu City/ }).waitFor();
-      assert.ok(await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).evaluate(el => parseFloat(getComputedStyle(el).borderRadius) <= 8 && el.scrollWidth <= el.clientWidth), "Multiline holiday names must fit rectangular labels without pill clipping");
+      await calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ }).waitFor();
+      await calendar.getByRole("button", { name: /Local planning day.*Cebu City/ }).waitFor();
+      const holidayButton = calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ });
+      assert.match(await holidayButton.innerText(), /\+1/);
+      const holidayBox = await holidayButton.boundingBox();
+      const dateBox = await calendar.getByRole("button", { name: "View report for 2026-12-25", exact: true }).boundingBox();
+      assert.equal(holidayBox.y, dateBox.y, "Holiday text stays beside the date instead of taking task rows");
+      assert.ok(holidayBox.height <= 36);
+      await holidayButton.focus(); await holidayButton.press("Enter");
+      const holidayDialog = adminPage.getByRole("dialog", { name: "Holidays · Dec 25, 2026", exact: true });
+      await holidayDialog.getByRole("heading", { name: "Christmas Day", exact: true }).waitFor();
+      await holidayDialog.getByRole("heading", { name: "Community reminder", exact: true }).waitFor();
+      assert.match(await holidayDialog.getByRole("link", { name: "View source for Christmas Day", exact: true }).getAttribute("href"), /^https:\/\//);
+      assert.ok(await holidayDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await adminPage.keyboard.press("Escape"); await holidayDialog.waitFor({ state: "hidden" });
+      await adminPage.waitForFunction(el => document.activeElement === el, await holidayButton.elementHandle());
+      const cellColor = date => calendar.getByRole("group", { name: `Calendar day ${date}`, exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await cellColor("2026-12-20"), await cellColor("2026-12-18"), "Sunday cells receive a distinct background");
+      assert.notEqual(await cellColor("2026-12-25"), await cellColor("2026-12-18"), "National non-working holidays tint the day");
+      assert.equal(await cellColor("2026-12-27"), await cellColor("2026-12-20"), "An observance does not turn Sunday into a nationwide holiday");
+      assert.equal(await cellColor("2026-12-26"), await cellColor("2026-12-19"), "Local holidays do not imply a nationwide day off");
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).waitFor({ state: "visible" });
       await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("national");
-      assert.equal(await calendar.getByRole("link", { name: /Local planning day/ }).count(), 0);
+      assert.equal(await calendar.getByRole("button", { name: /Local planning day/ }).count(), 0);
       await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
-      await calendar.getByRole("link", { name: /New holiday announcement/ }).waitFor();
+      await calendar.getByRole("button", { name: /New holiday announcement/ }).waitFor();
       const readsBeforeMonth = holidayReads.length;
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2027-01");
-      await calendar.getByRole("link", { name: /New Year's Day.*Regular holiday/ }).waitFor();
+      await calendar.getByRole("button", { name: /New Year's Day.*Regular holiday/ }).waitFor();
       assert.equal(holidayReads.length, readsBeforeMonth, "Month changes reuse the already loaded year dates");
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
       holidayOffline = true;
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
       await adminPage.getByRole("status").filter({ hasText: "Some holiday sources are unavailable" }).waitFor();
-      assert.equal(await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).isVisible(), true);
+      assert.equal(await calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ }).isVisible(), true);
       holidayOffline = false;
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
       await adminPage.getByRole("status").filter({ hasText: "Auto-check every 15 minutes" }).waitFor();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/calendar-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("none");
-      assert.equal(await calendar.getByRole("link", { name: /Christmas Day/ }).count(), 0);
+      assert.equal(await calendar.getByRole("button", { name: /Christmas Day/ }).count(), 0);
+      assert.notEqual(await cellColor("2026-12-25"), await cellColor("2026-12-20"));
       await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
+      await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
+      assert.notEqual(await cellColor("2026-11-01"), await cellColor("2026-11-02"), "Sunday holidays get a stronger tint than weekday holidays");
+      assert.notEqual(await cellColor("2026-11-01"), await cellColor("2026-11-08"));
+      const sundayHoliday = calendar.getByRole("group", { name: "Calendar day 2026-11-01", exact: true });
+      assert.notEqual(await sundayHoliday.evaluate(el => getComputedStyle(el).borderTopColor), "rgba(0, 0, 0, 0)");
+      await adminPage.screenshot({ path: `.artifacts/calendar-sunday-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
+      await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-02");
+      assert.equal(await cellColor("2026-02-25"), await cellColor("2026-02-26"), "Special working holidays remain working days");
       await adminPage.getByRole("button", { name: "Board", exact: true }).click();
       await adminPage.goto(`${origin}/reports?date=2026-11-02&view=planned`); await ready(adminPage);
       await adminPage.getByRole("button", { name: /Shared inspection/ }).waitFor();

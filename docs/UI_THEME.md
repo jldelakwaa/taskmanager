@@ -179,10 +179,19 @@ Local component customizations to preserve when updating registry components:
   occur only in calendar view, are shared/cached per year, and check every 15
   minutes while visible. Manual refresh bypasses the upstream cache. This is
   periodic synchronization, not an instant government announcement service.
-- Keep source links and coverage/tentative labels visible on holiday entries.
+- Calendar holidays use one truncated line beside the date, with a +N count
+  for additional entries. A shared, keyboard-accessible details dialog shows
+  all names, types, coverage, tentative labels and source links.
   Regional feeds are not an exhaustive list of every city/province declaration.
 - Source/network failures preserve official baseline dates or the last good
   client dates and show a visible warning. They must not block task interaction.
+- Shade the Sunday header and Sunday cells using the actual date, independently
+  of whether the week starts on Sunday or Monday. This is a scheduling guide.
+- Confirmed nationwide non-working holidays tint the day: red for regular,
+  amber for special. Sunday holidays use a stronger tint and a top border.
+  Working holidays, observances, tentative dates and local-only holidays do
+  not imply nationwide time off. Hide holidays removes holiday tints while
+  keeping Sunday shading. Today's blue date marker remains independent.
 - Holiday accents use semantic tokens in app/ui-theme.css and shared Badge.
   Task cards now use the shared status accents documented below.
 

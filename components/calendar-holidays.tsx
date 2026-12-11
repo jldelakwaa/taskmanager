@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { officialHolidays, HOLIDAY_LABELS, type Holiday, type HolidayCalendar } from "@/lib/ph-holidays.mjs";
+import { cn } from "@/lib/utils";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 
@@ -76,7 +78,7 @@ export function usePhilippineHolidays(yearKey: string, enabled = true) {
 }
 
 export function HolidayStatus({ loading, stale, checked, covered, onRefresh }: { loading: boolean; stale: boolean; checked?: string; covered: boolean; onRefresh: () => void }) {
-  return <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+  return <div className="space-y-1 text-xs">
     <div className="flex items-start justify-between gap-3">
       <p role="status" className="leading-relaxed text-muted-foreground">{loading ? "Checking Philippine holidays…" : stale ? "Some holiday sources are unavailable. Showing available dates; check the sources for changes." : !covered ? "No published holiday dates are available for this year." : `Philippine holidays · Auto-check every 15 minutes${checked ? " · Checked " + new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" }).format(new Date(checked)) + " (PH)" : ""}`}</p>
       <Button type="button" variant="ghost" size="icon" aria-label="Refresh Philippine holidays" title="Refresh Philippine holidays" disabled={loading} onClick={onRefresh}><RefreshCw className={loading ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
@@ -88,9 +90,36 @@ export function HolidayStatus({ loading, stale, checked, covered, onRefresh }: {
   </div>;
 }
 
-export function HolidayLabel({ holiday }: { holiday: Holiday }) {
-  const detail = `${HOLIDAY_LABELS[holiday.kind]} · ${holiday.scope}${holiday.tentative ? " · Tentative" : ""}`;
-  return <Badge variant="outline" asChild className={`block w-full min-w-0 overflow-visible rounded-md text-left whitespace-normal px-2 py-1 text-xs leading-relaxed wrap-anywhere ${holidayClasses[holiday.kind]}`}>
-    <a href={holiday.source} target="_blank" rel="noopener noreferrer" title={`${holiday.name} — ${detail}`} aria-label={`${holiday.name} — ${detail}`}><span className="block font-medium">{holiday.name}</span><span className="block font-normal">{HOLIDAY_LABELS[holiday.kind]}{holiday.kind === "local" || holiday.kind === "other" ? ` · ${holiday.scope}` : ""}{holiday.tentative ? " · Tentative" : ""}</span></a>
-  </Badge>;
+/** Only confirmed nationwide non-working holidays tint a whole day. */
+export function calendarDayClasses(date: string, holidays: Holiday[]) {
+  const sunday = new Date(date + "T12:00:00Z").getUTCDay() === 0;
+  const nonworking = holidays.filter(holiday => !holiday.tentative && holiday.scope === "Nationwide");
+  if (nonworking.some(holiday => holiday.kind === "regular")) return sunday ? "bg-calendar-regular-sunday border-t-destructive" : "bg-calendar-regular";
+  if (nonworking.some(holiday => holiday.kind === "special")) return sunday ? "bg-calendar-special-sunday border-t-holiday-special" : "bg-calendar-special";
+  return sunday ? "bg-calendar-sunday" : "";
+}
+
+/** One line beside the date; full details remain available to touch and keyboard users. */
+export function HolidaySummary({ date, holidays }: { date: string; holidays: Holiday[] }) {
+  const [open, setOpen] = useState(false);
+  if (!holidays.length) return null;
+  const order = { regular: 0, special: 1, working: 2, local: 3, other: 4, observance: 5 };
+  const sorted = [...holidays].sort((a, b) => order[a.kind] - order[b.kind]);
+  const first = sorted[0];
+  const description = sorted.map(holiday => `${holiday.name} — ${HOLIDAY_LABELS[holiday.kind]} · ${holiday.scope}${holiday.tentative ? " · Tentative" : ""}`).join("; ");
+  const dateLabel = new Intl.DateTimeFormat("en-PH", { year: "numeric", month: "short", day: "numeric" }).format(new Date(date + "T12:00:00"));
+  return <>
+    <Button type="button" variant="ghost" className={cn("min-w-0 flex-1 justify-start gap-1 px-1 text-left text-xs", first.kind === "regular" ? "text-destructive" : first.kind === "special" ? "text-holiday-special" : first.kind === "working" ? "text-primary" : first.kind === "local" || first.kind === "other" ? "text-holiday-local" : "text-muted-foreground")} aria-label={`View holidays for ${date}: ${description}`} title={description} onClick={() => setOpen(true)}>
+      <span className="truncate">{first.name}</span>{sorted.length > 1 && <Badge variant="outline" className="shrink-0 px-1">+{sorted.length - 1}</Badge>}
+    </Button>
+    {open && <FormDialog title={`Holidays · ${dateLabel}`} closeLabel="Close holiday details" onClose={() => setOpen(false)}>
+      <ul className="space-y-4">{sorted.map(holiday => <li key={holiday.id} className="space-y-2 border-b border-border pb-4 last:border-0 last:pb-0">
+        <h3 className="font-semibold wrap-anywhere">{holiday.name}</h3>
+        <Badge variant="outline" className={holidayClasses[holiday.kind]}>{HOLIDAY_LABELS[holiday.kind]}</Badge>
+        <p className="text-sm text-muted-foreground wrap-anywhere">{holiday.scope}{holiday.tentative ? " · Tentative; date may change" : ""}</p>
+        <Button variant="link" className="px-0" asChild><a href={holiday.source} target="_blank" rel="noopener noreferrer" aria-label={`View source for ${holiday.name}`}>View source<ExternalLink aria-hidden="true" /></a></Button>
+      </li>)}</ul>
+      <FormDialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Close</Button></FormDialogFooter>
+    </FormDialog>}
+  </>;
 }

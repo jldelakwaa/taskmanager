@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Circle, Clock3, Flag, List, SlidersHorizontal, LayoutGrid, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
-import { HolidayLabel, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
+import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
 import { taskDeadline, plannedOnDate } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { FormField } from "./form-field";
@@ -211,9 +211,8 @@ export function TaskCalendar({ tasks, today, month, onMonth, onShift, onEdit, on
         const items = tasksByDay.get(day.date) || [];
         const dayHolidays = holidayScope === "none" ? [] : holidays.holidays.filter(holiday => holiday.date === day.date && (holidayScope === "all" || ["regular", "special", "working"].includes(holiday.kind)));
         if (!items.length && !dayHolidays.length && day.date !== today) return null;
-        return <section key={day.date} aria-label={`Agenda for ${day.date}`} className="space-y-3 rounded-lg border border-border p-3">
-          <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><Button variant="ghost" size="icon" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
-          {dayHolidays.map(holiday => <HolidayLabel key={holiday.id} holiday={holiday} />)}
+        return <section key={day.date} aria-label={`Agenda for ${day.date}`} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
+          <div className="flex min-w-0 items-center gap-1"><h4 className="shrink-0 text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><HolidaySummary date={day.date} holidays={dayHolidays} /><Button variant="ghost" size="icon" className="ml-auto" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
           {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
@@ -230,12 +229,16 @@ export function TaskCalendar({ tasks, today, month, onMonth, onShift, onEdit, on
     <p className="text-xs text-muted-foreground sm:hidden">Swipe to see the full week.</p>
     <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
       <div className="grid min-w-[700px] grid-cols-7">
-        {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} className="border-b border-border bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{day}</div>)}
-        {days.map(day => <div key={day.date} className={cn("min-h-36 space-y-2 border-r border-b border-border p-2", day.outside && "bg-muted/50", day.date === today && "bg-secondary/50")}>
-          <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => onReport(day.date)}>{day.day}</Button>
-          {holidayScope !== "none" && holidays.holidays.filter(holiday => holiday.date === day.date && (holidayScope === "all" || ["regular", "special", "working"].includes(holiday.kind))).map(holiday => <HolidayLabel key={holiday.id} holiday={holiday} />)}
+        {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}
+        {days.map(day => {
+          const dayHolidays = holidayScope === "none" ? [] : holidays.holidays.filter(holiday => holiday.date === day.date && (holidayScope === "all" || ["regular", "special", "working"].includes(holiday.kind)));
+          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} className={cn("min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", day.outside && "bg-muted/50", calendarDayClasses(day.date, dayHolidays))}>
+          <div className="flex min-w-0 items-center gap-1">
+            <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => onReport(day.date)}>{day.day}</Button>
+            <HolidaySummary date={day.date} holidays={dayHolidays} />
+          </div>
           {(tasksByDay.get(day.date) || []).map(task => <Button key={task.id} variant="secondary" className={cn("block h-auto min-h-8 w-full border border-l-4 border-border px-2 py-1 text-left text-xs whitespace-normal wrap-anywhere", statusAccents[task.status])} title={task.title} onClick={() => onEdit(task)}>{task.time && <span className="mr-1">{task.time}</span>}{task.title}</Button>)}
-        </div>)}
+        </div>;})}
       </div>
     </div>
     </div>
