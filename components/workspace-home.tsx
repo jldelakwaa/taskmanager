@@ -91,7 +91,7 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { directory, saveTasks, remote, role, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
+  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   const router = useRouter();
   const pathname = usePathname();
@@ -129,7 +129,7 @@ function WorkspaceContent({
   );
   const filtered = tasks.filter(
     (task) =>
-      (assignee === "all" || task.assignee === assignee) &&
+      (assignee === "all" || (assignee === "__mine" ? task.assignee === userId : assignee === "__unassigned" ? !task.assignee : task.assignee === assignee)) &&
       (status === "all" || task.status === status) &&
       (projectFilter === "all" || task.project === projectFilter) &&
       (deadline === "all" || taskDeadline(task, today) === deadline) &&
@@ -230,9 +230,9 @@ function WorkspaceContent({
             {canManage && !directory.projects.some(project => !project.archived) ? <section aria-label="Task setup" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <div className="min-w-0 space-y-1"><h2 className="font-semibold">Start with an active project</h2><p className="leading-relaxed text-muted-foreground">Create a project, or restore an archived one, before adding tasks.</p></div>
               <Button variant="outline" asChild><Link href="/admin/projects">Open Projects</Link></Button>
-            </section> : !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
-              <h2 className="font-semibold">{canManage ? "Ready for your first task" : "No tasks assigned yet"}</h2>
-              <p className="leading-relaxed text-muted-foreground">{canManage ? "Select New task to assign work and set its schedule. Assigned members can update their task status." : "Your Company Admin assigns tasks to you. Use Refresh data to check for new assignments, or contact your administrator."}</p>
+            </section> : !canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
+              <h2 className="font-semibold">No tasks assigned yet</h2>
+              <p className="leading-relaxed text-muted-foreground">Your Company Admin assigns tasks to you. Use Refresh data to check for new assignments, or contact your administrator.</p>
             </section>}
           </>}
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}

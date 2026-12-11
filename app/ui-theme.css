@@ -25,10 +25,18 @@
   --border: #d1dfed;
   --input: #b8cce0;
   --ring: #287cc6;
+  --status-success: #247344;
+  --status-warning: #8a5b12;
+  --holiday-special: #8a5b12;
+  --holiday-local: #7754a5;
   --radius: 0.5rem;
 }
 
 html[data-theme="dark"] {
+  --status-success: #87d5a4;
+  --status-warning: #edc47a;
+  --holiday-special: #edc47a;
+  --holiday-local: #c7b1ee;
   --background: #0f1d2d;
   --foreground: #e1edf8;
   --card: #162a3f;
@@ -51,6 +59,10 @@ html[data-theme="dark"] {
 }
 
 @theme inline {
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-holiday-special: var(--holiday-special);
+  --color-holiday-local: var(--holiday-local);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);

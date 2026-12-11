@@ -164,6 +164,50 @@ Local component customizations to preserve when updating registry components:
   usual desktop/390px sizes, in light and dark themes. UI-only audits send no writes;
   deliberate workflow mutations use the isolated suites' temporary databases.
 
+## Task calendar holidays
+
+- The first-task onboarding card for admins is removed. Keep project-required
+  guidance and the member no-assignment explanation separate from task content.
+- The calendar shows scheduled spans, excluding an exclusive midnight end date,
+  and has a native month picker. Holiday visibility can include all dates,
+  nationwide categories only, or no holidays.
+- Philippine national baselines for 2026/2027 link to the annual proclamations;
+  2026 Eid dates link to their separate proclamations. Future Eid estimates are
+  explicitly tentative. Working days, non-working days, regional dates and
+  observances must never be presented as equivalent.
+- Office Holidays and Google public ICS feeds supply additional dates. Requests
+  occur only in calendar view, are shared/cached per year, and check every 15
+  minutes while visible. Manual refresh bypasses the upstream cache. This is
+  periodic synchronization, not an instant government announcement service.
+- Keep source links and coverage/tentative labels visible on holiday entries.
+  Regional feeds are not an exhaustive list of every city/province declaration.
+- Source/network failures preserve official baseline dates or the last good
+  client dates and show a visible warning. They must not block task interaction.
+- Holiday accents use semantic tokens in app/ui-theme.css and shared Badge.
+  Task cards now use the shared status accents documented below.
+
+### Tasks usability refinements
+
+- Keep task search and Board/Table/Calendar controls visible. Advanced filters
+  collapse behind a shared Button with expanded state and an active-filter count;
+  Clear filters remains available when the panel is closed.
+- Task cards retain neutral surfaces, with a small status accent: gray To do,
+  blue In progress, green Done, amber On Hold. Shared Badge status variants and
+  semantic success/warning tokens support both themes; retain text and icons.
+- Emphasize task titles, visible assignee names and deadlines. Project and
+  description remain secondary; status selectors and drag/drop stay available.
+- Calendar opens as an Agenda on phones, with an explicit Month option.
+  Agenda groups scheduled work and holidays by date within the selected month,
+  includes unscheduled tasks, opens existing task dialogs, and offers report
+  navigation as a labeled icon action. Desktop retains the month grid.
+
+- Authenticated task views offer My tasks using the signed-in user ID, plus
+  Unassigned for Company Admins. Shortcuts share the assignee filter, combine
+  with other filters, and reset through Clear filters without additional reads.
+- Tasks table separates Deadline from Scheduled date. Priority and Deadline
+  headers toggle sort direction, expose aria-sort, and preserve record order in
+  the data store. Missing deadlines stay last in both directions.
+
 ## Verification
 
 Run `pnpm lint`, `pnpm build`, and the relevant isolated browser suites

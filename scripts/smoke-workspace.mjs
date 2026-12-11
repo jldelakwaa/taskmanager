@@ -1,3 +1,4 @@
+import { officialHolidays } from "../lib/ph-holidays.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -48,6 +49,23 @@ try {
   browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHANNEL === "chromium" ? {} : { channel: "msedge" }), headless: true });
   const adminContext = await browser.newContext({extraHTTPHeaders:{"X-Company-ID":"smoke-company"}}); const memberContext = await browser.newContext({extraHTTPHeaders:{"X-Company-ID":"smoke-company"}});
   await adminContext.addInitScript(() => localStorage.setItem("coliconstruct-task-preview-v1", JSON.stringify([{ id: "browser-only", title: "Browser sample", description: "", status: "To do", priority: "Low", assignee: "alex", project: "Engineering", date: "2026-10-29", time: "" }])));
+  let holidayOffline = false;
+  let holidayAnnouncement = false;
+  const holidayReads = [];
+  for (const context of [adminContext, memberContext]) await context.route("**/api/holidays?*", async route => {
+    const params = new URL(route.request().url()).searchParams;
+    holidayReads.push(route.request().url());
+    if (holidayOffline) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Offline holiday source" }) });
+    if (params.get("refresh") === "1") holidayAnnouncement = true;
+    const year = Number(params.get("year"));
+    const source = "https://www.officeholidays.com/countries/philippines";
+    const extras = year === 2026 ? [
+      { id: "fixture-local", date: "2026-12-26", name: "Local planning day", kind: "local", scope: "Cebu City", tentative: false, source },
+      { id: "fixture-observance", date: "2026-12-27", name: "Community observance", kind: "observance", scope: "Observance", tentative: false, source },
+      ...(holidayAnnouncement ? [{ id: "fixture-announcement", date: "2026-12-29", name: "New holiday announcement", kind: "local", scope: "Cebu City", tentative: false, source }] : []),
+    ] : [];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ year, holidays: [...officialHolidays(year), ...extras], checkedAt: "2026-12-11T09:00:00Z", stale: false, coverage: true, sources: [source], liveSources: [source] }) });
+  });
   const adminPage = await adminContext.newPage(); const memberPage = await memberContext.newPage();
   const errors = []; for (const page of [adminPage, memberPage]) {
     page.on("pageerror", error => errors.push(error.message));
@@ -133,6 +151,7 @@ try {
     const screen = themePage.locator(".workspace-app:visible, .page-loading:visible").first();
     await screen.waitFor();
     const expectedColors = theme === "dark" ? ["rgb(15, 29, 45)", "rgb(17, 30, 44)"] : ["rgb(239, 245, 251)", "rgb(240, 245, 250)", "rgb(245, 248, 252)"];
+    await themePage.waitForFunction(({ element, colors }) => colors.includes(getComputedStyle(element).backgroundColor), { element: await screen.elementHandle(), colors: expectedColors });
     assert.ok(expectedColors.includes(await screen.evaluate(element => getComputedStyle(element).backgroundColor)));
     await themePage.screenshot({ animations: "disabled", path: `.artifacts/before-hydration-${theme}.png`, fullPage: true });
     await themeContext.close();
@@ -251,6 +270,8 @@ try {
   }
   await changeTheme(memberPage, "light"); await memberPage.setViewportSize({ width: 1280, height: 900 });
   console.log("Admin adds registered user; Member access and admin restriction: passed");
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
   await adminPage.route("**/api/workspace/projects", async route => {
@@ -275,6 +296,7 @@ try {
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 1);
   console.log("Failed save preserves draft; explicit retry creates one record: passed");
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+  assert.equal(await adminPage.getByRole("heading", { name: "Ready for your first task", exact: true }).count(), 0);
   await adminPage.getByRole("button", { name: "New task", exact: true }).click();
   let dialog = adminPage.getByRole("dialog");
   await dialog.locator('input[name="title"]').fill("   ");
@@ -359,12 +381,17 @@ try {
   assert.equal(await memberPage.getByRole("combobox", { name: "Status for Shared inspection", exact: true }).inputValue(), "Done");
   memberPage.off("request", trackRefreshReads);
   assert.equal((await pool.query("SELECT status FROM tm_task WHERE id=$1", [persisted.id])).rows[0].status, "Done");
+  await memberPage.getByRole("button", { name: "My tasks", exact: true }).click();
+  assert.equal(await memberPage.locator(".task-card").count(), 1);
+  assert.equal(await memberPage.getByRole("button", { name: "Unassigned", exact: true }).count(), 0);
+  await memberPage.getByRole("button", { name: "My tasks", exact: true }).click();
   console.log("Project/task CRUD, timezone, database persistence, second-browser progress: passed");
 
   await adminPage.reload(); await ready(adminPage);
   await adminPage.getByRole("button", { name: "New task", exact: true }).click();
   dialog = adminPage.getByRole("dialog");
   await dialog.locator('input[name="title"]').fill("Unscheduled review");
+  await dialog.locator('select[name="priority"]').selectOption("High");
   await dialog.locator('input[name="date"]').fill(""); await dialog.locator('select[name="assignee"]').selectOption("");
   await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   assert.match(await adminPage.locator("body").innerText(), /Unscheduled/);
@@ -486,14 +513,42 @@ try {
 
 
       await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
+      const myTasks = adminPage.getByRole("button", { name: "My tasks", exact: true });
+      await myTasks.click();
+      assert.equal(await myTasks.getAttribute("aria-pressed"), "true");
+      assert.equal(await adminPage.locator(".task-card").count(), 0, "My tasks uses the signed-in user, not the first directory member");
+      await myTasks.click();
+      const unassigned = adminPage.getByRole("button", { name: "Unassigned", exact: true });
+      await unassigned.click();
+      assert.equal(await adminPage.locator(".task-card").count(), 1);
+      assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
+      await adminPage.getByRole("button", { name: /Clear filters/ }).click();
+      assert.equal(await unassigned.getAttribute("aria-pressed"), "false");
+      const filtersButton = adminPage.getByRole("button", { name: /^Filters/ });
+      assert.equal(await filtersButton.getAttribute("aria-expanded"), "false");
+      await filtersButton.click();
       await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
+      assert.match(await filtersButton.innerText(), /Filters\s*1/);
+      await filtersButton.click();
+      assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).isVisible(), false);
       assert.equal(await adminPage.locator(".task-card").count(), 2);
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
-      assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).inputValue(), "all");
+      assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true, includeHidden: true }).inputValue(), "all");
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-board-${suffix}.png`, fullPage: true });
       await adminPage.getByRole("button", { name: "Table", exact: true }).click();
       const taskTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
       assert.match(await taskTable.getByRole("row").filter({ hasText: "Unscheduled review" }).innerText(), /Unassigned/);
+      const firstTask = taskTable.locator("tbody tr").first();
+      await taskTable.getByRole("button", { name: "Sort by priority", exact: true }).click();
+      assert.match(await firstTask.innerText(), /Unscheduled review/);
+      assert.equal(await taskTable.getByRole("columnheader").filter({ hasText: "Priority" }).getAttribute("aria-sort"), "ascending");
+      await taskTable.getByRole("button", { name: "Sort by priority", exact: true }).click();
+      assert.match(await firstTask.innerText(), /Shared inspection/);
+      await taskTable.getByRole("button", { name: "Sort by deadline", exact: true }).click();
+      assert.match(await firstTask.innerText(), /Shared inspection/);
+      await taskTable.getByRole("button", { name: "Sort by deadline", exact: true }).click();
+      assert.match(await firstTask.innerText(), /Shared inspection/);
+      assert.match(await taskTable.locator("tbody tr").last().innerText(), /No deadline/);
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const editTaskBox = await taskTable.getByRole("button", { name: "Edit Unscheduled review", exact: true }).boundingBox();
       assert.ok(editTaskBox.x >= 0 && editTaskBox.x + editTaskBox.width <= width, "Task table actions stay visible on mobile");
@@ -512,6 +567,19 @@ try {
       assert.ok(createBox.height >= 36 && createBox.height <= 40 && createBox.width < 180);
       await taskDialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
+      if (width < 640) {
+        const agenda = adminPage.getByRole("region", { name: "Task agenda", exact: true });
+        await agenda.waitFor();
+        await agenda.getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
+        await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
+        const scheduledTask = agenda.getByRole("button", { name: "Shared inspection", exact: true }).first();
+        await scheduledTask.click();
+        await adminPage.getByRole("dialog").waitFor();
+        await adminPage.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+        assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await adminPage.screenshot({ path: `.artifacts/tasks-agenda-${suffix}.png`, fullPage: true, animations: "disabled" });
+        await adminPage.getByRole("button", { name: "Month", exact: true }).click();
+      }
       const calendar = adminPage.getByRole("region", { name: "Task calendar", exact: true });
       await calendar.waitFor();
       const calendarTitle = adminPage.getByRole("heading", { level: 3 }).filter({ hasText: /20\d{2}/ });
@@ -527,6 +595,33 @@ try {
       });
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/tasks-calendar-${suffix}.png`, fullPage: true, animations: "disabled" });
+      await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
+      await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).waitFor();
+      await calendar.getByRole("link", { name: /Local planning day.*Cebu City/ }).waitFor();
+      assert.ok(await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).evaluate(el => parseFloat(getComputedStyle(el).borderRadius) <= 8 && el.scrollWidth <= el.clientWidth), "Multiline holiday names must fit rectangular labels without pill clipping");
+      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).waitFor({ state: "visible" });
+      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("national");
+      assert.equal(await calendar.getByRole("link", { name: /Local planning day/ }).count(), 0);
+      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
+      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await calendar.getByRole("link", { name: /New holiday announcement/ }).waitFor();
+      const readsBeforeMonth = holidayReads.length;
+      await adminPage.getByLabel("Calendar month", { exact: true }).fill("2027-01");
+      await calendar.getByRole("link", { name: /New Year's Day.*Regular holiday/ }).waitFor();
+      assert.equal(holidayReads.length, readsBeforeMonth, "Month changes reuse the already loaded year dates");
+      await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
+      holidayOffline = true;
+      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await adminPage.getByRole("status").filter({ hasText: "Some holiday sources are unavailable" }).waitFor();
+      assert.equal(await calendar.getByRole("link", { name: /Christmas Day.*Regular holiday/ }).isVisible(), true);
+      holidayOffline = false;
+      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await adminPage.getByRole("status").filter({ hasText: "Auto-check every 15 minutes" }).waitFor();
+      assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await adminPage.screenshot({ path: `.artifacts/calendar-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
+      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("none");
+      assert.equal(await calendar.getByRole("link", { name: /Christmas Day/ }).count(), 0);
+      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
       await adminPage.getByRole("button", { name: "Board", exact: true }).click();
       await adminPage.goto(`${origin}/reports?date=2026-11-02&view=planned`); await ready(adminPage);
       await adminPage.getByRole("button", { name: /Shared inspection/ }).waitFor();
@@ -711,9 +806,10 @@ try {
   assert.equal((await todoResponse).status(), 200);
   await ready(adminPage);
   assert.equal((await pool.query("SELECT status FROM tm_task WHERE title='Unscheduled review'")).rows[0].status, "To do");
+  await adminPage.getByRole("button", { name: /^Filters/ }).click();
   await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Renamed project");
   await adminPage.getByRole("button", { name: "Due today: 1", exact: true }).click();
-  assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).inputValue(), "all");
+  assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true, includeHidden: true }).inputValue(), "all");
   assert.equal(await adminPage.locator(".task-card").count(), 1);
   assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
   await adminPage.getByRole("button", { name: /Clear filters/ }).click();
@@ -813,6 +909,7 @@ try {
   assert.match(await adminPage.locator("body").innerText(), /Public demonstration/);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_task WHERE title='Public demonstration'")).rows[0].count, 0);
   await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Calendar", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Month", exact: true }).click();
   await adminPage.getByRole("region", { name: "Task calendar", exact: true }).getByRole("button", { name: /Public demonstration/ }).click();
   const previewEventDialog = adminPage.getByRole("dialog", { name: "Task details", exact: true });
   assert.equal(await previewEventDialog.locator('input[name="title"]').inputValue(), "Public demonstration");
