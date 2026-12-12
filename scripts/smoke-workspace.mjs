@@ -1022,7 +1022,7 @@ try {
   await memberPage.getByLabel("Calendar month", { exact: true }).waitFor();
   await memberPage.screenshot({ path: ".artifacts/member-calendar-before-month.png", fullPage: true });
   const monthChoice = memberPage.getByRole("button", { name: "Month", exact: true });
-  if (await monthChoice.isVisible()) await monthChoice.click();
+  if (memberPage.viewportSize().width < 640) await monthChoice.click();
   await memberPage.getByRole("region", { name: "Task calendar", exact: true }).getByRole("button", { name: /^View report for/ }).first().click();
   await memberPage.waitForURL("**/reports?date=*"); await ready(memberPage);
   assert.ok(new URL(memberPage.url()).searchParams.has("date"));
