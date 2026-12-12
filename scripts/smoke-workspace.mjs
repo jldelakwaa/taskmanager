@@ -218,8 +218,15 @@ try {
       await createLayout.getByLabel("End date", { exact: true }).waitFor();
       await createLayout.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))); });
       const formWidth = await createLayout.boundingBox();
-      if (width >= 1280) assert.ok(formWidth.width >= 850 && formWidth.width <= 900);
+      if (width >= 1280) assert.ok(formWidth.width >= 660 && formWidth.width <= 680);
       assert.ok(await createLayout.evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert.equal(await createLayout.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
+      const footer = createLayout.locator('[data-slot="dialog-footer-host"]');
+      const assigneeBox = await footer.locator('[name="assignee"]').boundingBox();
+      const createBox = await footer.getByRole("button", { name: "Create task", exact: true }).boundingBox();
+      assert.ok(assigneeBox.x < createBox.x);
+      assert.ok(Math.abs(assigneeBox.y + assigneeBox.height - createBox.y - createBox.height) < 5);
+
       await adminPage.screenshot({ path: `.artifacts/task-create-layout-${theme}-${width}.png`, animations: "disabled" });
       await createLayout.getByRole("button", { name: "Close task editor", exact: true }).click();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -301,7 +308,7 @@ try {
   assert.equal((await memberPage.request.get(`${origin}/api/workspace/accounts`)).status(), 403);
   console.log("Account requests list, activation, loading states, refreshed persistence, privacy and mobile layout: passed");
   await memberPage.reload(); await ready(memberPage);
-  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
+  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 1);
   await memberPage.goto(`${origin}/admin`); await memberPage.waitForURL("**/tasks");
   for (const theme of ["light", "dark"]) {
     await changeTheme(memberPage, theme);
@@ -348,7 +355,9 @@ try {
   await fieldPopup(dialog.locator('input[name="title"]'),()=>dialog.getByRole("button",{name:"Create task",exact:true}).click(),dialog,/required/);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_task")).rows[0].n,0);
   await dialog.locator('input[name="title"]').fill("Shared inspection");
-  await dialog.locator('select[name="project"]').selectOption({ label: "Live project" });
+  await dialog.getByLabel("Project", { exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Choose a project", exact: true }).getByRole("textbox", { name: "Search projects" }).fill("Live project");
+  await adminPage.getByRole("dialog", { name: "Choose a project", exact: true }).getByRole("button", { name: "Live project", exact: true }).click();
   await dialog.locator('select[name="assignee"]').selectOption(member.id);
   await dialog.locator('input[name="date"]').fill("2026-11-02");
   await dialog.locator('input[name="time"]').fill("09:00");
@@ -383,7 +392,7 @@ try {
       await memberPage.screenshot({ path: `.artifacts/flow-member-status-${theme}-${width}.png`, animations: "disabled" });
       await progressDialog.getByRole("button", { name: "View task details and schedule", exact: true }).click();
       assert.equal(await progressDialog.locator('input[name="title"]').getAttribute("readonly"), "");
-      assert.equal(await progressDialog.locator('select[name="assignee"]').isDisabled(), true);
+      assert.equal(await progressDialog.locator('select[name="assignee"]').count(), 0);
       assert.equal(await progressDialog.locator('input[name="date"]').isDisabled(), true);
       assert.equal(await progressDialog.getByRole("button", { name: "Archive task", exact: true }).count(), 0);
       await progressDialog.getByRole("button", { name: /^Close / }).click();
@@ -439,7 +448,9 @@ try {
   await adminPage.getByRole("button", { name: "New task", exact: true }).click();
   dialog = adminPage.getByRole("dialog");
   await dialog.locator('input[name="title"]').fill("Unscheduled review");
-  await dialog.locator('select[name="project"]').selectOption({ label: "Live project" });
+  await dialog.getByLabel("Project", { exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Choose a project", exact: true }).getByRole("textbox", { name: "Search projects" }).fill("Live project");
+  await adminPage.getByRole("dialog", { name: "Choose a project", exact: true }).getByRole("button", { name: "Live project", exact: true }).click();
   await dialog.locator('select[name="priority"]').selectOption("High");
   await dialog.locator('input[name="date"]').fill(""); await dialog.locator('select[name="assignee"]').selectOption("");
   await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
@@ -1187,6 +1198,21 @@ try {
   await memberPage.locator('button[type="submit"]').click(); await memberPage.waitForURL("**/tasks"); await ready(memberPage);
   await recoveryContext.close();
   console.log("Recovery setup state, invalid/replayed links, independent visibility controls, actual reset and new-password login: passed");
+  await memberPage.getByRole("button", { name: "New task", exact: true }).click();
+  const selfEditor = memberPage.getByRole("dialog", { name: "Create a task", exact: true });
+  assert.equal(await selfEditor.locator('[name="assignee"]').count(), 0);
+  assert.equal(await selfEditor.locator('[name="status"]').count(), 0);
+  await selfEditor.getByLabel("Task name", { exact: true }).fill("Member self-created task");
+  await selfEditor.getByLabel("Priority", { exact: true }).selectOption("Low");
+  await selfEditor.getByRole("button", { name: "Create task", exact: true }).click();
+  await selfEditor.waitFor({ state: "hidden" });
+  const selfCreated = (await pool.query("SELECT * FROM tm_task WHERE title='Member self-created task'")).rows[0];
+  assert.equal(selfCreated.assignee_id, member.id);
+  assert.equal(selfCreated.created_by, member.id);
+  assert.equal(selfCreated.status, "To do");
+  assert.equal(selfCreated.priority, "Low");
+  assert.equal(selfCreated.project_id, null);
+  console.log("Member self-creation hides assignment and persists own task with To do status: passed");
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
   await changeTheme(adminPage,"dark");
   await adminPage.setViewportSize({ width: 390, height: 844 }); await adminPage.reload(); await ready(adminPage);

@@ -181,7 +181,10 @@ try {
     await page.getByRole("button", { name: "New task", exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.locator('input[name="title"]').fill(title);
-    await dialog.locator('select[name="project"]').selectOption({ label: `${title} project` });
+    await dialog.getByLabel("Project", { exact: true }).click();
+    const projectPicker = page.getByRole("dialog", { name: "Choose a project", exact: true });
+    await projectPicker.getByRole("textbox", { name: "Search projects" }).fill(`${title} project`);
+    await projectPicker.getByRole("button", { name: `${title} project`, exact: true }).click();
     await dialog.locator('input[name="date"]').fill("");
     if (title === "Alpha private task")
       await dialog
@@ -401,7 +404,7 @@ try {
   await ready(worker);
   assert.equal(
     await worker.getByRole("button", { name: "New task", exact: true }).count(),
-    0,
+    1,
   );
   assert.deepEqual(await worker.locator(".sidebar-nav button").allTextContents(), ["My tasks", "My reports"]);
   for (const path of ["/admin", "/admin/users", "/admin/settings", "/admin/projects", "/team"]) {
@@ -471,7 +474,7 @@ try {
     await invitePage
       .getByRole("button", { name: "New task", exact: true })
       .count(),
-    0,
+    1,
   );
   assert.ok(
     !(await invitePage.locator("body").innerText()).includes(
@@ -534,7 +537,7 @@ try {
   await ready(worker);
   assert.equal(
     await worker.getByRole("button", { name: "New task", exact: true }).count(),
-    0,
+    1,
   );
   await worker
     .getByRole("button", { name: "Alpha private task", exact: true })
@@ -843,7 +846,7 @@ try {
   await worker.getByRole("button",{name:"Open Provisioned Customer",exact:true}).click();
   await worker.waitForURL("**/tasks");await ready(worker);
   assert.equal(await worker.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
-  assert.equal(await worker.getByRole("button",{name:"New task",exact:true}).count(),0);
+  assert.equal(await worker.getByRole("button",{name:"New task",exact:true}).count(),1);
   assert.equal((await worker.request.post(`${origin}/api/companies/platform`,{headers:{Origin:origin},data:{name:"Forbidden",email:users.Worker.email}})).status(),403);
   assert.deepEqual(runtimeErrors,[]);
   await companyAdmin.goto(`${origin}/admin/settings`);await ready(companyAdmin);

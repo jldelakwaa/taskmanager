@@ -124,7 +124,7 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
 
 export function taskMutation(task: Task, old: Task | undefined, timezone: string, role: AccessRole) {
   const checklist = JSON.stringify(task.subtasks ?? []) !== JSON.stringify(old?.subtasks ?? []) ? { subtasks: task.subtasks ?? [] } : {};
-  if (role === "Member") return { version: task.version, status: task.status, ...checklist };
+  if (role === "Member" && old) return { version: task.version, status: task.status, ...checklist };
   const scheduleChanged = !old || old.date !== task.date || old.time !== task.time || old.endTime !== task.endTime || old.endDate !== task.endDate;
   const schedule = !scheduleChanged ? {} : task.date && task.time ? {
     scheduledStart: zonedInstant(task.date, task.time, timezone),

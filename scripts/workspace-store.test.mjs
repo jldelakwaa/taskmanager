@@ -320,7 +320,19 @@ test("workspace database integration", async t => {
       assert.equal((await list("manager", "tasks", {}, "other")).items.length, 0);
       assert.equal((await list("manager", "activity", {}, "other")).items.length, 0);
       await assert.rejects(save("manager", "tasks", otherTask.id, { version: otherTask.version, status: "Done" }, "other"), rejected(404));
-      await assert.rejects(save("manager", "tasks", null, { title: "Unauthorized creation", projectId: otherTask.project_id }, "other"), rejected(403));
+      for (const body of [{ assigneeId: "outsider" }, { assigneeId: null }, { status: "Done" }, { archived: true }]) {
+        await assert.rejects(save("manager", "tasks", null, { title: "Forged", ...body }, "other"), rejected(403));
+      }
+      const own = await save("manager", "tasks", null, { title: "My task", projectId: otherTask.project_id, subtasks: [{ id: "own-step", title: "My step", done: false }] }, "other");
+      assert.equal(own.assignee_id, "manager");
+      assert.equal(own.created_by, "manager");
+      assert.equal(own.status, "To do");
+      const done = await save("manager", "tasks", own.id, { version: own.version, status: "Done", subtasks: [{ id: "own-step", title: "My step", done: true }] }, "other");
+      assert.equal(done.status, "Done");
+      await assert.rejects(save("manager", "tasks", own.id, { version: done.version, assigneeId: "outsider" }, "other"), rejected(403));
+      const standalone = await save("manager", "tasks", null, { title: "No project" }, "other");
+      assert.equal(standalone.project_id, null);
+      assert.equal(standalone.assignee_id, "manager");
     });
   } finally { await db.close(); }
 });

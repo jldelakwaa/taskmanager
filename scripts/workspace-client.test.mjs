@@ -127,3 +127,12 @@ test("calendar modes and rescheduling preserve status, duration, version and ind
   assert.deepEqual(rescheduleTask(task, "2027-02-01", "deadline"), { ...task, dueDate: "2027-02-01" });
   assert.throws(() => rescheduleTask(task, "2027-02-30", "start"));
 });
+
+test("Member creation serializes task details while existing changes remain progress-only", () => {
+  const task = { id: "new", title: "Own work", status: "To do", priority: "Low", assignee: "member", project: "No project", date: "2026-12-12", endDate: "2026-12-12", dueDate: "2026-12-12" };
+  const result = taskMutation(task, undefined, "Asia/Manila", "Member");
+  assert.equal(result.title, "Own work");
+  assert.equal(result.assigneeId, "member");
+  assert.equal(result.projectId, null);
+  assert.equal(result.allDayDate, "2026-12-12");
+});

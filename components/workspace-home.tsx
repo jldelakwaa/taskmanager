@@ -12,6 +12,8 @@ import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
+import { SearchPicker } from "./ui/search-picker";
+import { PrioritySelect } from "./ui/priority-select";
 import { NativeSelect } from "./ui/native-select";
 import { AccessStatus } from "./access-status";
 import {
@@ -182,7 +184,7 @@ function WorkspaceContent({
   }
 
   function openNew(defaults: { date?: string; assignee?: string } = {}) {
-    if (!canManage || saving) return;
+    if (saving) return;
     setNewDefaults(defaults);
     setEditing(null);
   }
@@ -243,7 +245,7 @@ function WorkspaceContent({
               <span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
               <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
             </>}
-            {isTaskPage && canManage && (
+            {isTaskPage && (
               <Button onClick={() => openNew(view === "daily" ? { date: dailyDate } : {})} disabled={saving}>
                 <Plus size={18} />
                 New task
@@ -255,7 +257,7 @@ function WorkspaceContent({
           {remote && page === "tasks" && <>
             {!canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <h2 className="font-semibold">No tasks assigned yet</h2>
-              <p className="leading-relaxed text-muted-foreground">Your Company Admin assigns tasks to you. Use Refresh data to check for new assignments, or contact your administrator.</p>
+              <p className="leading-relaxed text-muted-foreground">Create a task for yourself, or wait for an assignment from your administrator.</p>
             </section>}
           </>}
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}
@@ -330,10 +332,11 @@ function TaskDialog({
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
-  const { directory, remote, role, saving, error, conflict, refresh, setTaskArchived } = useWorkspaceData();
+  const { directory, remote, role, userId, saving, error, conflict, refresh, setTaskArchived } = useWorkspaceData();
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
-  const progressOnly = remote && role === "Member";
+  const progressOnly = remote && role === "Member" && !!task;
+  const canAssign = !remote || role === "Admin";
   const initialEndDate = task?.endDate || task?.dueDate || "";
   const [startDate, setStartDate] = useState(task?.date ?? initialDate);
   const [endDate, setEndDate] = useState(task ? initialEndDate : initialDate);
@@ -377,7 +380,7 @@ function TaskDialog({
       subtasks: subtasks.map(item => ({ ...item, title: item.title.trim() })),
       status: task ? form.get("status") as Status : "To do",
       priority: form.get("priority") as Task["priority"],
-      assignee: String(form.get("assignee")),
+      assignee: canAssign ? String(form.get("assignee") || "") : userId || "",
       project: projectValue ? remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue : "No project",
       projectId: remote ? projectValue : undefined,
       date, time, endTime, endDate: finish,
@@ -387,12 +390,11 @@ function TaskDialog({
   const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? "To do"}>
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
-  const priorityField = <FormField label="Priority"><NativeSelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
-              {["High", "Medium", "Low"].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </NativeSelect>
-          </FormField>;
+  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"} /></FormField>;
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><FormField label="Assignee"><NativeSelect name="assignee" defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""}>
+    {remote && <option value="">Unassigned</option>}
+    {members.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+  </NativeSelect></FormField></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -414,33 +416,8 @@ function TaskDialog({
             placeholder="Add a little context for your team…"
           />
         </FormField>
-        <div className={task ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-3"}>
-          <FormField label="Assignee"><NativeSelect
-              name="assignee"
-              disabled={progressOnly}
-              defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""}
-            >
-              {remote && <option value="">Unassigned</option>}
-              {members.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
-          <FormField label="Project"><NativeSelect
-              name="project"
-              disabled={progressOnly}
-              defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""}
-            >
-              <option value="">None</option>
-              {projects.map((project) => (
-                <option key={project.id} value={remote ? project.id : project.name}>
-                  {project.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Project"><SearchPicker name="project" title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>
           {!task && priorityField}
         </div>
         {task && <div className="grid gap-4 sm:grid-cols-2">{!progressOnly && statusField}{priorityField}</div>}
@@ -469,7 +446,7 @@ function TaskDialog({
         </div>
   </>;
   return (
-    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-4xl">
+    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl">
       <form onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>
@@ -491,8 +468,8 @@ function TaskDialog({
         </div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
-        <FormDialogFooter>
-
+        <FormDialogFooter spread={canAssign}>
+          {assigneeField}
           <Button type="submit" disabled={saving} aria-busy={saving}>
             <Check size={16} />
             {progressOnly ? "Save progress" : task ? "Save changes" : "Create task"}

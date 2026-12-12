@@ -41,7 +41,7 @@ Migration `002_server_only_access.sql` enables RLS without browser policies on t
 - The server validates the selected company cookie against the session's active membership. Browser workspace mutations require a matching `X-Company-ID`; stale-tab selections are rejected. `WORKSPACE_ID` is now only a CLI bootstrap/health target. Requests never supply an authoritative actor or role. See [MULTI-COMPANY.md](MULTI-COMPANY.md).
 - An authenticated account without active membership receives 403. Public signup never creates a membership automatically.
 - Admins manage workspace settings and memberships. Company Admins manage all projects/tasks **within this configured workspace**. Members access only their assigned work.
-- Members read their currently assigned tasks/activity and update those tasks' status only. They may read workspace settings, projects, and a minimal team directory (names, IDs, active state, roles). Full membership/email details and exact-email account lookup are Admin-only.
+- Members can create tasks assigned to themselves, initially To do. They read their currently assigned tasks/activity and update status or completion of existing checklist items. Assignment, task metadata edits, and archive controls remain Admin-only. They may read workspace settings, projects, and a minimal team directory (names, IDs, active state, roles). Full membership/email details and exact-email account lookup are Admin-only.
 - Client labels and browser-local demo roles do not grant permissions. The shared UI derives capabilities from the database viewer role returned by the API.
 - Membership/project/settings changes write audit records. Task changes and their before/after activity event commit together or roll back together.
 - Task completion sets `completed_at`; reopening clears the current timestamp while retaining prior completion events.
@@ -68,7 +68,7 @@ Base: `/api/workspace`. All requests require a valid Better Auth session cookie.
 | POST | `/api/workspace/projects` | Company Admin creates a project |
 | PATCH | `/api/workspace/projects/:id` | Edit, rename, archive/restore |
 | GET | `/api/workspace/tasks` | Tasks visible to the current member |
-| POST | `/api/workspace/tasks` | Company Admin creates a task |
+| POST | `/api/workspace/tasks` | Company Admin creates a task; Members create tasks assigned to themselves |
 | PATCH | `/api/workspace/tasks/:id` | Authorized edit/status change/archive/restore |
 | GET | `/api/workspace/activity` | Activity for currently visible tasks |
 | GET | `/api/workspace/report` | Historical daily activity filtered by date/actor/project, with full-result summaries |
@@ -81,11 +81,11 @@ Allowed mutation fields:
 - Workspace: `name`, `description`, `timezone`, `weekStartsOn`, `version`.
 - Membership: `role` (`Admin` (Company Admin), `Member`), `active`, `version`.
 - Project: `name`, `description`, `archived`, `version`.
-- Task: `title`, `description`, `projectId`, `assigneeId`, `status`, `priority`, `dueDate`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
+- Task: `title`, `description`, `projectId`, `assigneeId`, `status`, `priority`, `endDate`, `dueDate` (legacy), `subtasks`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
 
-Existing records require the last read `version`. Successful updates increment it. Stale saves return 409; reload before retrying instead of overwriting other users' work. Members can submit only `status` and `version` for their assigned task.
+Existing records require the last read `version`. Successful updates increment it. Stale saves return 409; reload before retrying instead of overwriting other users' work. When updating an existing assigned task, Members can submit only `status`, `subtasks` (completion only), and `version`. On creation, Member assignment is enforced as the acting user and status defaults to To do; another assignee, another initial status, and archive flags are rejected.
 
-Dates are `YYYY-MM-DD`. Scheduled instants require an explicit offset or `Z`. Provide both scheduled start/end with end after start, or an all-day date; do not mix them. Due dates are independent. Use `null` to clear a schedule/assignee/due date; switch both schedule endpoints to null when changing to all-day.
+Dates are `YYYY-MM-DD`. Scheduled instants require an explicit offset or `Z`. Provide both scheduled start/end with end after start, or an all-day date; do not mix them. New forms use one `endDate`, which must match the scheduled end date for timed tasks and cannot precede an all-day start. Legacy `dueDate` remains supported for existing independent deadlines; do not submit both date fields. Use `null` to clear a schedule/assignee/end date; switch both schedule endpoints to null when changing to all-day.
 
 Example project creation:
 

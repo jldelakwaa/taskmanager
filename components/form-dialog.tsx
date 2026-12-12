@@ -28,7 +28,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         showCloseButton={false}
         aria-describedby={undefined}
         aria-busy={busy}
-        className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-border bg-card p-0 text-card-foreground", className)}
+        className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-0 bg-card p-0 text-card-foreground", className)}
         onOpenAutoFocus={() => { previousFocus.current = document.activeElement as HTMLElement; }}
         onCloseAutoFocus={(event) => { event.preventDefault(); previousFocus.current?.focus(); }}
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
@@ -47,7 +47,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
   );
 }
 
-export function FormDialogFooter({ children }: { children?: ReactNode }) {
+export function FormDialogFooter({ children, spread = false }: { children?: ReactNode; spread?: boolean }) {
   const { host, busy } = useContext(FooterHost);
   const marker = useRef<HTMLSpanElement>(null);
   const footer = useRef<HTMLDivElement>(null);
@@ -60,5 +60,5 @@ export function FormDialogFooter({ children }: { children?: ReactNode }) {
     footer.current.querySelectorAll("button, input, select, textarea").forEach(control => control.setAttribute("form", form.id));
   });
   if (!Children.count(children)) return null;
-  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className="flex min-w-0 flex-wrap justify-end gap-2">{children}</fieldset></DialogFooter>, host)}</>;
+  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className={cn("flex min-w-0 flex-wrap items-end justify-end gap-2", spread && "w-full justify-between gap-4")}>{children}</fieldset></DialogFooter>, host)}</>;
 }

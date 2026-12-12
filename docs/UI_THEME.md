@@ -329,3 +329,8 @@ Run `pnpm lint`, `pnpm build`, and the relevant isolated browser suites
 Inspect desktop/mobile screenshots in both themes, including long text, empty
 states, modal focus, validation, failed saves, and disabled/pending controls.
 Use the suites' temporary databases; do not write production data for a UI check.
+
+- Form dialogs have borderless outer surfaces. Task forms use a 672px desktop
+  width, searchable project picker with None, colored priority indicators, and
+  an admin-only assignee control at the left of the fixed footer. Members can
+  create tasks assigned to themselves; existing progress permissions remain.
