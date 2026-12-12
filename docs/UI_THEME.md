@@ -254,7 +254,7 @@ Local component customizations to preserve when updating registry components:
 - Authenticated workspaces default to Table. Table, Calendar and Daily are the
   primary view choices; Board remains a secondary choice inside Filters.
 - Table/Board open at the current company month. Scheduled spans and due dates
-  place tasks in a month. Include earlier unfinished defaults on and retains
+  place tasks in a month. Show unfinished tasks from previous months defaults on and retains
   earlier To do, In progress and On Hold work, including work without a deadline.
   Unscheduled tasks remain available. Completed older work stays in its month.
 - Month/date navigation, view switches and filters do not mutate tasks. Keep
@@ -277,10 +277,11 @@ Local component customizations to preserve when updating registry components:
 
 ## Verification
 
-- Tasks uses one compact search beside the right-aligned refresh/New task actions.
+- Tasks places the deadline counts at the left of one sticky toolbar, with compact
+  search and refresh/New task actions at the right.
   Keep this row sticky; do not repeat search in the top bar and filter panel.
-- Table, Board, Daily and Calendar share TaskDateNavigation: Today at the left,
-  date/month picker centered, optional export at the right. On phones the centered
+- Table, Board, Daily and Calendar share TaskDateNavigation: assignment shortcuts at the left,
+  date/month picker centered, and Today plus optional export at the right. On phones the centered
   picker gets its own row. Calendar always shows all holidays and observances;
   adjacent-month cells use muted backgrounds and faded content.
 - Subtasks are a task-owned checklist (50 items, 200 characters per title).

@@ -22,7 +22,7 @@ import {
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { localId } from "@/lib/local-id";
 import { taskDeadline, taskInMonth } from "@/lib/workspace-client";
-import { TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
+import { TaskAssignmentShortcuts, TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
 import { TaskDaily } from "./task-daily";
 import { ChecklistEditor } from "./task-checklist";
 import { PageHeading } from "./page-heading";
@@ -222,6 +222,7 @@ function WorkspaceContent({
     return <AccessStatus state="restricted" email={access?.email} />;
   }
 
+  const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={setAssignee} /> : undefined;
   return (
     <WorkspaceShell access={access} navigation={remote ? roleNav.map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
@@ -229,13 +230,19 @@ function WorkspaceContent({
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
       stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           <PageHeading sticky={page === "tasks" || page === "calendar"}>
-            <div>
+            <div className={page === "tasks" ? "basis-full" : undefined}>
               <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
                 {pageTitle}
                 {!remote && <Badge variant="outline">Demo</Badge>}
               </h1>
 
             </div>
+            <div className={page === "tasks" ? "flex w-full flex-wrap items-center gap-3" : "ml-auto min-w-0 flex-1"}>
+          {remote && page === "tasks" && <div className="flex flex-wrap gap-2" aria-label="Task deadlines">
+            {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item => <Button key={item.id} variant={deadline === item.id ? "secondary" : "outline"} aria-pressed={deadline === item.id} onClick={() => {
+              changeDeadline(deadline === item.id ? "all" : item.id); setQuery(""); setAssignee("all"); setStatus("all"); setProjectFilter("all");
+            }}><Clock3 aria-hidden="true" />{item.label}: {tasks.filter(task => taskDeadline(task, today) === item.id).length}</Button>)}
+          </div>}
             <div className="ml-auto flex min-w-0 flex-1 basis-full items-center justify-end gap-2 sm:basis-auto">
             {isTaskPage && page !== "reports" && <div className="relative min-w-0 max-w-64 flex-1 sm:mr-2">
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
@@ -251,6 +258,7 @@ function WorkspaceContent({
                 New task
               </Button>
             )}
+            </div>
             </div>
           </PageHeading>
           {remote && page === "tasks" && <>
@@ -279,17 +287,13 @@ function WorkspaceContent({
           {page === "overview" && <TaskSummary today={today} />}
 
           {children}
-          {remote && page === "tasks" && <div className="mb-5 flex flex-wrap gap-2" aria-label="Task deadlines">
-            {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item => <Button key={item.id} variant={deadline === item.id ? "secondary" : "outline"} aria-pressed={deadline === item.id} onClick={() => {
-              changeDeadline(deadline === item.id ? "all" : item.id); setQuery(""); setAssignee("all"); setStatus("all"); setProjectFilter("all");
-            }}><Clock3 aria-hidden="true" />{item.label}: {tasks.filter(task => taskDeadline(task, today) === item.id).length}</Button>)}
-          </div>}
+
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className="min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
-            <TaskFilters sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew("To do", { date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
-              : view === "daily" ? <TaskDaily tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew("To do", { date, assignee })} />
+            <TaskFilters assignmentActions={assignmentActions} sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew("To do", { date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+              : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew("To do", { date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
               : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={openNew} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}

@@ -6,18 +6,24 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
 /** One date-navigation layout across Table, Board, Calendar and Daily. */
-export function TaskDateNavigation({ value, today, unit = "month", label, previousLabel, nextLabel, onChange, onToday, actions }: {
+export function TaskDateNavigation({ value, today, unit = "month", label, previousLabel, nextLabel, onChange, onToday, actions, leading }: {
   value: string; today: string; unit?: "month" | "date"; label: string;
-  previousLabel: string; nextLabel: string; onChange: (value: string) => void; onToday?: () => void; actions?: ReactNode;
+  previousLabel: string; nextLabel: string; onChange: (value: string) => void; onToday?: () => void; actions?: ReactNode; leading?: ReactNode;
 }) {
   function shift(delta: number) {
     const next = new Date((unit === "month" ? value.slice(0, 7) + "-01" : value) + "T12:00:00Z");
     if (unit === "month") next.setUTCMonth(next.getUTCMonth() + delta); else next.setUTCDate(next.getUTCDate() + delta);
     onChange(next.toISOString().slice(0, 10));
   }
-  return <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-1 gap-y-2" role="group" aria-label={`${label} navigation`}>
-    <Button variant="outline" className="col-start-1 row-start-1 justify-self-start" onClick={() => { onChange(unit === "month" ? today.slice(0, 7) + "-01" : today); onToday?.(); }}>Today</Button>
-    <div className="col-span-3 col-start-1 row-start-2 flex items-center justify-center gap-1 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+  return <div className="grid grid-cols-1 items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" role="group" aria-label={`${label} navigation`}>
+    <div className="flex flex-wrap items-center gap-2 md:col-span-3 md:col-start-1 md:row-start-1 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="min-w-0 md:col-start-1">{leading}</div>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 md:col-start-3">
+        {actions}
+        <Button variant="outline" onClick={() => { onChange(unit === "month" ? today.slice(0, 7) + "-01" : today); onToday?.(); }}>Today</Button>
+      </div>
+    </div>
+    <div className="flex items-center justify-center gap-1 md:col-start-2 md:row-start-1">
       <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={previousLabel} title={previousLabel} onClick={() => shift(-1)}><ChevronLeft aria-hidden="true" /></Button>
       <Input type={unit} className="w-44 min-w-0" aria-label={label} value={unit === "month" ? value.slice(0, 7) : value} onChange={event => {
         const date = unit === "month" ? event.target.value + "-01" : event.target.value;
@@ -25,6 +31,5 @@ export function TaskDateNavigation({ value, today, unit = "month", label, previo
       }} />
       <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={nextLabel} title={nextLabel} onClick={() => shift(1)}><ChevronRight aria-hidden="true" /></Button>
     </div>
-    {actions && <div className="col-start-3 row-start-1 justify-self-end">{actions}</div>}
   </div>;
 }

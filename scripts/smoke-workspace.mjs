@@ -420,7 +420,7 @@ try {
   assert.equal(carry.status(), 200);
   await adminPage.reload(); await ready(adminPage, false);
   await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).waitFor();
-  await adminPage.getByRole("checkbox", { name: "Include earlier unfinished", exact: true }).uncheck();
+  await adminPage.getByRole("checkbox", { name: "Show unfinished tasks from previous months", exact: true }).uncheck();
   assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).count(), 0);
   await adminPage.getByLabel("Task month", { exact: true }).fill("2026-11");
   await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).waitFor();
@@ -794,7 +794,7 @@ try {
       assert.ok(pinnedNew.y >= headingBounds.y && pinnedNew.y + pinnedNew.height <= headingBounds.y + headingBounds.height);
       assert.ok(pinnedRefresh.y >= headingBounds.y && pinnedRefresh.y + pinnedRefresh.height <= headingBounds.y + headingBounds.height);
       assert.ok(pinnedFilters.y >= headingBounds.y + headingBounds.height, "Pinned view/filter controls must not overlap the page heading");
-      assert.ok(pinnedFilters.y + pinnedFilters.height < 250, "Sticky controls stay compact on phones");
+      assert.ok(pinnedFilters.y + pinnedFilters.height < (width < 640 ? 300 : 250), "Sticky controls allow the mobile deadline/search row without overlapping content");
       await adminPage.screenshot({ path: `.artifacts/tasks-sticky-${suffix}.png`, fullPage: false, animations: "disabled" });
       await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.waitForFunction(() => {

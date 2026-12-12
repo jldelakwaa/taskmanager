@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Clock3, Flag, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
@@ -50,15 +50,24 @@ function Deadline({ task, today }: { task: Task; today: string }) {
   </p>;
 }
 
-export function TaskFilters({ heading, count, view, onView, query, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
-  includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
+export function TaskAssignmentShortcuts({ assignee, onAssignee }: { assignee: string; onAssignee: (value: string) => void }) {
+  const { remote, role, userId } = useWorkspaceData();
+  const canManage = !remote || role === "Admin";
+  return <div className="flex flex-wrap gap-2" role="group" aria-label="Task assignment shortcuts">
+      {userId && <Button variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
+      {canManage && <Button variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
+    </div>;
+}
+
+export function TaskFilters({ assignmentActions, heading, count, view, onView, query, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
+  assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
   month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
   query: string; onQuery: (value: string) => void; project: string; onProject: (value: string) => void;
   assignee: string; onAssignee: (value: string) => void; status: string; onStatus: (value: string) => void;
   deadline: string; onDeadline: (value: string) => void; onClear: () => void; calendarOnly?: boolean; sticky?: boolean;
 }) {
-  const { directory, tasks, remote, role, userId } = useWorkspaceData();
+  const { directory, tasks, remote, role } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
@@ -66,6 +75,7 @@ export function TaskFilters({ heading, count, view, onView, query, project, onPr
   const filtersRef = useRef<HTMLDivElement>(null);
   const filterCount = [project, assignee, status, deadline].filter(value => value !== "all").length;
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
+  const showAssignment = !month && view !== "calendar" && view !== "daily" && !!assignmentActions;
   return <>
     <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-card px-3 py-2 sm:px-5", sticky && "sticky top-[calc(4.5rem+var(--workspace-page-heading-height,3.75rem))] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
@@ -83,15 +93,12 @@ export function TaskFilters({ heading, count, view, onView, query, project, onPr
       });
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
     </div>
-    <div className="space-y-4 border-b border-border p-4 sm:p-5">
-    {month && onMonth && today && <TaskDateNavigation value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
+    <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
+    {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
+    {showAssignment && assignmentActions}
     {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
-    {remote && <div className="flex flex-wrap gap-2" role="group" aria-label="Task assignment shortcuts">
-      {userId && <Button variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
-      {canManage && <Button variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
-    </div>}
     {month && onIncludeEarlier && <div className="flex flex-wrap items-center gap-3">
-      <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={includeEarlier} onChange={event => onIncludeEarlier(event.target.checked)} />Include earlier unfinished</label>
+      <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={includeEarlier} onChange={event => onIncludeEarlier(event.target.checked)} />Show unfinished tasks from previous months</label>
     </div>}
     <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
     <Button variant={view === "board" ? "secondary" : "ghost"} className="mb-3" onClick={() => onView("board")}>Board</Button>
@@ -186,8 +193,8 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
   </div>;
 }
 
-export function TaskCalendar({ tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
-  onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string) => void;
+export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
+  assignmentActions?: ReactNode; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string) => void;
   tasks: Task[]; today: string; month: string; onMonth: (month: string) => void; onEdit: (task: Task) => void; onReport: (date: string) => void;
 }) {
   const { directory, remote, role, saving, error: saveError } = useWorkspaceData();
@@ -204,7 +211,7 @@ export function TaskCalendar({ tasks, today, month, onMonth, onEdit, onReport, o
   const tasksByDay = useMemo(() => new Map(days.map(day => [day.date, tasks.filter(task => taskOnCalendarDate(task, day.date, dateMode))])), [days, tasks, dateMode]);
   return <div className="space-y-4 p-4 sm:p-5">
     <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
-    <TaskDateNavigation value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
+    <TaskDateNavigation leading={assignmentActions} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="w-44"><NativeSelect aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div>
       <HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />
