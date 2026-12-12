@@ -217,6 +217,19 @@ Local component customizations to preserve when updating registry components:
   headers toggle sort direction, expose aria-sort, and preserve record order in
   the data store. Missing deadlines stay last in both directions.
 
+### Sticky Tasks controls and concise calendar copy
+
+- On Tasks and Calendar, pin the workspace top bar, page heading/actions and
+  view/filter row. Shared PageHeading measures wrapped content so lower sticky
+  controls never overlap it. Modal/navigation overlays remain above these rows.
+- Keep advanced filters and search in the scrolling content. Opening Filters
+  from the pinned row brings the fields into view; avoid tall pinned panels on
+  phones. Keep heading refresh/New task together, with pending announcements
+  available to assistive technology and a visible refresh spinner.
+- Remove routine calendar usage instructions and the visible automatic-refresh
+  timestamp. Keep source/type information behind the labeled info icon, retain
+  refresh and loading announcements, and show actionable source/coverage errors.
+
 ## Verification
 
 Run `pnpm lint`, `pnpm build`, and the relevant isolated browser suites

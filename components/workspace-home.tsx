@@ -24,6 +24,7 @@ import { localId } from "@/lib/local-id";
 import { taskDeadline } from "@/lib/workspace-client";
 import { ArchivedTasks } from "./archived-tasks";
 import { TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
+import { PageHeading } from "./page-heading";
 import { WorkspaceShell } from "./workspace-shell";
 import { TaskSummary, TaskOverviewPanels } from "./dashboard-overview";
 import { Badge } from "./ui/badge";
@@ -204,8 +205,8 @@ function WorkspaceContent({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => startNavigation(() => router.push(item.href)),
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      navigating={navigating} showSearch={isTaskPage && page !== "reports"} query={query} onQuery={setQuery} searchRef={searchRef}>
-          <div className="page-heading flex flex-wrap items-center justify-between gap-4">
+      stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={isTaskPage && page !== "reports"} query={query} onQuery={setQuery} searchRef={searchRef}>
+          <PageHeading sticky={page === "tasks" || page === "calendar"}>
             <div>
               <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
                 {pageTitle}
@@ -215,8 +216,8 @@ function WorkspaceContent({
             </div>
             <div className="flex flex-wrap items-center gap-2">
             {remote && <>
-              <span className="text-xs text-muted-foreground" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
-              <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw aria-hidden="true" /></Button>
+              <span className="sr-only text-xs text-muted-foreground sm:not-sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
+              <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
             </>}
             {isTaskPage && canManage && (
               <Button onClick={() => openNew()} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Projects first" : undefined}>
@@ -225,7 +226,7 @@ function WorkspaceContent({
               </Button>
             )}
             </div>
-          </div>
+          </PageHeading>
           {remote && page === "tasks" && <>
             {canManage && !directory.projects.some(project => !project.archived) ? <section aria-label="Task setup" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <div className="min-w-0 space-y-1"><h2 className="font-semibold">Start with an active project</h2><p className="leading-relaxed text-muted-foreground">Create a project, or restore an archived one, before adding tasks.</p></div>
@@ -259,8 +260,8 @@ function WorkspaceContent({
           </div>}
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
-          </section> : <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
-            <TaskFilters heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={nextView => {
+          </section> : <section className="min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
+            <TaskFilters sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={nextView => {
               setView(nextView);
               if (routed && params.has("view")) { const next = new URLSearchParams(params.toString()); next.delete("view"); router.replace(pathname + (next.size ? "?" + next.toString() : "")); }
             }} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={setDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />

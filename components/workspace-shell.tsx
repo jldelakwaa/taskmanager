@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight, Menu, Search, X, type LucideIcon } from "lucide-react";
 import type { WorkspaceAccess } from "@/lib/workspace-access";
@@ -18,7 +19,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/
 
 export type WorkspaceNavItem = { id: string; label: string; icon: LucideIcon; active: boolean; href?: string; count?: number; select: () => void };
 
-export function WorkspaceShell({ access, navigation, navigating, showSearch, query, onQuery, searchRef, children }: {
+export function WorkspaceShell({ access, navigation, navigating, showSearch, query, onQuery, searchRef, stickyHeader = false, children }: {
   access?: WorkspaceAccess;
   navigation: WorkspaceNavItem[];
   navigating: boolean;
@@ -26,6 +27,7 @@ export function WorkspaceShell({ access, navigation, navigating, showSearch, que
   query: string;
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
+  stickyHeader?: boolean;
   children: ReactNode;
 }) {
   const { directory, remote, role } = useWorkspaceData();
@@ -71,7 +73,7 @@ export function WorkspaceShell({ access, navigation, navigating, showSearch, que
         {links}
       </SheetContent>
       <div className="min-w-0 flex-1">
-        <header className="workspace-topbar flex min-h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 lg:px-8">
+        <header className={cn("workspace-topbar flex h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 lg:px-8", stickyHeader && "sticky top-0 z-30")}>
           <SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground lg:hidden">{remote ? directory.settings.name : "Task Manager"}</span>
           {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block">

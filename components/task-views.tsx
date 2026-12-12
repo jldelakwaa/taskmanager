@@ -47,38 +47,51 @@ function Deadline({ task, today }: { task: Task; today: string }) {
   </p>;
 }
 
-export function TaskFilters({ heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false }: {
+export function TaskFilters({ heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false }: {
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
   query: string; onQuery: (value: string) => void; project: string; onProject: (value: string) => void;
   assignee: string; onAssignee: (value: string) => void; status: string; onStatus: (value: string) => void;
-  deadline: string; onDeadline: (value: string) => void; onClear: () => void; calendarOnly?: boolean;
+  deadline: string; onDeadline: (value: string) => void; onClear: () => void; calendarOnly?: boolean; sticky?: boolean;
 }) {
   const { directory, tasks, remote, role, userId } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const filtersRef = useRef<HTMLDivElement>(null);
   const filterCount = [project, assignee, status, deadline].filter(value => value !== "all").length;
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
-  return <div className="space-y-4 border-b border-border p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="text-sm text-muted-foreground">{count} {count === 1 ? "task" : "tasks"}</p>}
-      {!calendarOnly && <div role="group" aria-label="Task view" className="flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
-        {([{ id: "board", label: "Board", icon: LayoutGrid }, { id: "table", label: "Table", icon: Table2 }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} variant={view === item.id ? "outline" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" />{item.label}</Button>)}
+  return <>
+    <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-card px-3 py-2 sm:px-5", sticky && "sticky top-[calc(4.5rem+var(--workspace-page-heading-height,3.75rem))] z-10")}>
+      {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
+      {!calendarOnly && <div role="group" aria-label="Task view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:ml-auto">
+        {([{ id: "board", label: "Board", icon: LayoutGrid }, { id: "table", label: "Table", icon: Table2 }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "outline" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
+    <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
+      setFiltersOpen(value => !value);
+      if (!filtersOpen) requestAnimationFrame(() => {
+        const panel = filtersRef.current;
+        const toolbar = toolbarRef.current;
+        if (!panel || !toolbar) return;
+        const gap = panel.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - 12;
+        if (gap < 0 || panel.getBoundingClientRect().bottom > innerHeight) window.scrollBy({ top: gap, behavior: "smooth" });
+      });
+    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
     </div>
+    <div className="space-y-4 border-b border-border p-4 sm:p-5">
     <div className="flex flex-wrap items-center gap-2">
     <div className="relative min-w-0 flex-1 basis-48">
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
       <Input aria-label="Search task list" placeholder="Search tasks or projects…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} />
     </div>
-    <Button variant={filterCount ? "secondary" : "outline"} aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal aria-hidden="true" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
+
     {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
     </div>
     {remote && <div className="flex flex-wrap gap-2" role="group" aria-label="Task assignment shortcuts">
       {userId && <Button variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
       {canManage && <Button variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
     </div>}
-    <div id={filterId} hidden={!filtersOpen}>
+    <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
       <FormField label="Project"><NativeSelect aria-label="Filter by project" value={project} onChange={event => onProject(event.target.value)}>
         <option value="all">All projects</option>
@@ -95,7 +108,7 @@ export function TaskFilters({ heading, count, view, onView, query, onQuery, proj
       </NativeSelect></FormField>}
     </div>
     </div>
-  </div>;
+  </div></>;
 }
 
 export function TaskBoard({ tasks, today, onEdit, onNew, onStatus }: {
@@ -200,8 +213,8 @@ export function TaskCalendar({ tasks, today, month, onMonth, onShift, onEdit, on
     <div className="flex flex-wrap items-end gap-4">
       <FormField label="Calendar month"><Input type="month" aria-label="Calendar month" value={month.slice(0, 7)} onChange={event => { if (/^\d{4}-\d{2}$/.test(event.target.value)) onMonth(event.target.value + "-01"); }} /></FormField>
       <div className="w-full sm:w-64"><FormField label="Holidays"><NativeSelect aria-label="Holiday display" value={holidayScope} onChange={event => setHolidayScope(event.target.value)}><option value="all">All holidays and observances</option><option value="national">National holidays only</option><option value="none">Hide holidays</option></NativeSelect></FormField></div>
+      {holidayScope !== "none" && <HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />}
     </div>
-    {holidayScope !== "none" && <HolidayStatus loading={holidays.loading} stale={holidays.stale} checked={holidays.checked} covered={holidays.covered} onRefresh={holidays.refresh} />}
     <div role="group" aria-label="Mobile calendar view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:hidden">
       <Button variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" />Agenda</Button>
       <Button variant={mobileView === "month" ? "outline" : "ghost"} aria-pressed={mobileView === "month"} onClick={() => setMobileView("month")}><CalendarDays aria-hidden="true" />Month</Button>
@@ -225,7 +238,6 @@ export function TaskCalendar({ tasks, today, month, onMonth, onShift, onEdit, on
       {tasks.some(task => !task.date) && <section aria-label="Unscheduled tasks" className="space-y-2 rounded-lg border border-border p-3"><h4 className="font-semibold">Unscheduled tasks</h4>{tasks.filter(task => !task.date).map(task => <Button key={task.id} variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>)}</section>}
     </div>
     <div className={cn("space-y-4 sm:block", mobileView !== "month" && "hidden")}>
-    <p className="text-xs text-muted-foreground">Tasks use their scheduled dates, including multi-day work. Dates open daily reports; task names open details.</p>
     <p className="text-xs text-muted-foreground sm:hidden">Swipe to see the full week.</p>
     <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
       <div className="grid min-w-[700px] grid-cols-7">
