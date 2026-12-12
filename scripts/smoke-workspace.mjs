@@ -420,7 +420,7 @@ try {
   assert.equal(carry.status(), 200);
   await adminPage.reload(); await ready(adminPage, false);
   await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).waitFor();
-  await adminPage.getByRole("checkbox", { name: "Show unfinished tasks from previous months", exact: true }).uncheck();
+  await adminPage.getByRole("button", { name: "Unfinished task", exact: true }).click();
   assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).count(), 0);
   await adminPage.getByLabel("Task month", { exact: true }).fill("2026-11");
   await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).waitFor();
@@ -534,6 +534,41 @@ try {
   await pool.query("DELETE FROM tm_task WHERE id=$1", [checklistId]);
   await adminPage.reload(); await ready(adminPage);
   console.log("Checklist create/focus, assigned-member completion, unfinished confirmation, cancellation drafts and reload persistence: passed");
+
+  await adminPage.setViewportSize({ width: 1280, height: 900 });
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
+  await adminPage.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "true");
+  assert.ok((await adminPage.locator(".workspace-sidebar").boundingBox()).width <= 72);
+  await adminPage.locator(".sidebar-nav").getByRole("button", { name: "Projects", exact: true }).click();
+  await adminPage.waitForURL(`${origin}/admin/projects`); await ready(adminPage, false);
+  await adminPage.reload(); await ready(adminPage, false);
+  assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "true");
+  await adminPage.locator(".sidebar-nav").getByRole("button", { name: "Tasks", exact: true }).click();
+  await adminPage.waitForURL(`${origin}/tasks`); await ready(adminPage, false);
+  await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
+  await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
+  const poolList = adminPage.getByRole("region", { name: "Calendar tasks", exact: true });
+  const dragItem = poolList.locator("article").filter({ has: adminPage.getByRole("button", { name: "Unscheduled review", exact: true }) });
+  const dropDay = adminPage.getByRole("group", { name: "Calendar day 2026-11-07", exact: true });
+  await dragItem.dragTo(dropDay);
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Close rescheduling", exact: true }).click();
+  assert.equal((await pool.query("SELECT all_day_date FROM tm_task WHERE id=$1", [reviewFixture.id])).rows[0].all_day_date, null);
+  await dragItem.dragTo(dropDay);
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Confirm reschedule", exact: true }).click();
+  await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
+  const scheduledReview = (await pool.query("SELECT status,all_day_date::text AS date FROM tm_task WHERE id=$1", [reviewFixture.id])).rows[0];
+  assert.equal(scheduledReview.date, "2026-11-07"); assert.equal(scheduledReview.status, "To do");
+  await dropDay.getByRole("button", { name: "Unscheduled review", exact: true }).dragTo(poolList);
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Confirm reschedule", exact: true }).click();
+  await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal((await pool.query("SELECT all_day_date FROM tm_task WHERE id=$1", [reviewFixture.id])).rows[0].all_day_date, null);
+  await poolList.getByRole("button", { name: "Schedule Unscheduled review", exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Schedule task", exact: true }).getByLabel("Schedule date", { exact: true }).fill("2026-11-08");
+  await adminPage.getByRole("button", { name: "Review schedule", exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Close rescheduling", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  console.log("Icon sidebar persistence/navigation, calendar task list drag/drop, cancellation, unscheduling and keyboard scheduling: passed");
 
   // Read-only layout and interaction audit, using the isolated records above.
   const uiWrites = [];
@@ -708,7 +743,7 @@ try {
       if (width < 640) {
         const agenda = adminPage.getByRole("region", { name: "Task agenda", exact: true });
         await agenda.waitFor();
-        await agenda.getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
+        await adminPage.getByRole("region", { name: "Calendar tasks", exact: true }).getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
         await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
         const scheduledTask = agenda.getByRole("button", { name: "Shared inspection", exact: true }).first();
         await scheduledTask.click();

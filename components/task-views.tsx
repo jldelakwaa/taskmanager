@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Clock3, Flag, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
-import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, rescheduleTask, type CalendarDateMode } from "@/lib/workspace-client";
+import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, rescheduleTask, taskInMonth, type CalendarDateMode } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { ArchivedTasks } from "./archived-tasks";
@@ -15,6 +15,7 @@ import { FormField } from "./form-field";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
@@ -59,6 +60,10 @@ export function TaskAssignmentShortcuts({ assignee, onAssignee }: { assignee: st
     </div>;
 }
 
+function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
+}
+
 export function TaskFilters({ assignmentActions, heading, count, view, onView, query, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
   assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
   month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
@@ -94,12 +99,9 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
     </div>
     <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
-    {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
+    {month && onMonth && today && <TaskDateNavigation controlsRow leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}{onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />}</div>} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
     {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
-    {month && onIncludeEarlier && <div className="flex flex-wrap items-center gap-3">
-      <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={includeEarlier} onChange={event => onIncludeEarlier(event.target.checked)} />Show unfinished tasks from previous months</label>
-    </div>}
     <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
     <Button variant={view === "board" ? "secondary" : "ghost"} className="mb-3" onClick={() => onView("board")}>Board</Button>
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
@@ -193,8 +195,8 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
   </div>;
 }
 
-export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
-  assignmentActions?: ReactNode; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string) => void;
+export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarlier, tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
+  assignmentActions?: ReactNode; includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string) => void;
   tasks: Task[]; today: string; month: string; onMonth: (month: string) => void; onEdit: (task: Task) => void; onReport: (date: string) => void;
 }) {
   const { directory, remote, role, saving, error: saveError } = useWorkspaceData();
@@ -203,29 +205,53 @@ export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, 
   const [move, setMove] = useState<{ before: Task; after: Task; target: string; mode: CalendarDateMode } | null>(null);
   const [moveError, setMoveError] = useState("");
   const calendar = useRef<HTMLDivElement>(null);
+  const [scheduling, setScheduling] = useState<Task | null>(null);
+  const [scheduleDate, setScheduleDate] = useState(today);
   const [mobileView, setMobileView] = useState<"agenda" | "month">("agenda");
   const monday = directory.settings.weekStartsOn === "Monday";
   const days = useMemo(() => calendarDays(month, monday), [month, monday]);
   const years = [...new Set(days.map(day => day.date.slice(0, 4)))].sort().join(",");
   const holidays = usePhilippineHolidays(years);
   const tasksByDay = useMemo(() => new Map(days.map(day => [day.date, tasks.filter(task => taskOnCalendarDate(task, day.date, dateMode))])), [days, tasks, dateMode]);
+  function dropOnDate(event: DragEvent<HTMLElement>, date: string) {
+    event.preventDefault(); if (!canManage || saving) return;
+    const task = tasks.find(task => task.id === event.dataTransfer.getData("text/plain"));
+    if (!task) return;
+    try { const source = event.dataTransfer.getData("text/calendar-source") || task.date; setMoveError(""); setMove({ before: task, after: rescheduleTask(task, date, dateMode, source), target: date, mode: dateMode }); }
+    catch { setMoveError("Unable to move this task. Open its details to change the date."); }
+  }
+
   return <div className="space-y-4 p-4 sm:p-5">
     <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
-    <TaskDateNavigation leading={assignmentActions} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="w-44"><NativeSelect aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div>
-      <HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />
-    </div>
+    <TaskDateNavigation controlsRow leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div><UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} /></div>} actions={<HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
     <div role="group" aria-label="Mobile calendar view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:hidden">
       <Button variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" />Agenda</Button>
       <Button variant={mobileView === "month" ? "outline" : "ghost"} aria-pressed={mobileView === "month"} onClick={() => setMobileView("month")}><CalendarDays aria-hidden="true" />Month</Button>
     </div>
+    <div className="grid min-w-0 gap-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
+      <section aria-label="Calendar tasks" className="min-w-0 space-y-3 self-start rounded-lg border border-border bg-muted/30 p-3" onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => {
+        event.preventDefault(); if (!canManage || saving) return;
+        const task = tasks.find(item => item.id === event.dataTransfer.getData("text/plain"));
+        if (!task || (dateMode === "deadline" ? !task.dueDate : !task.date)) return;
+        setMoveError(""); setMove({ before: task, after: dateMode === "deadline" ? { ...task, dueDate: "" } : { ...task, date: "", time: "", endDate: "", endTime: "" }, target: "", mode: dateMode });
+      }}>
+        <h3 className="font-semibold">Tasks</h3>
+        <div className="max-h-80 space-y-2 overflow-y-auto xl:max-h-[65dvh]">
+          {tasks.filter(task => task.status !== "Done" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
+            <Button variant="link" className="h-auto w-full justify-start px-0 py-0 text-left text-sm whitespace-normal text-foreground wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
+            <p className="text-xs text-muted-foreground wrap-anywhere">{task.project} · {task.date || "Unscheduled"}</p>
+            <div className="flex flex-wrap items-center justify-between gap-1"><TaskStatus status={task.status} />{canManage && <Button variant="ghost" size="icon" disabled={saving} aria-label={`Schedule ${task.title}`} title={`Schedule ${task.title}`} onClick={() => { setScheduling(task); setMoveError(""); setScheduleDate(dateMode === "deadline" ? task.dueDate || today : task.date || today); }}><CalendarDays aria-hidden="true" /></Button>}</div>
+          </article>)}
+          {!tasks.some(task => task.status !== "Done" && (includeEarlier || taskInMonth(task, month, today, false))) && <p className="text-sm text-muted-foreground">No unfinished tasks.</p>}
+        </div>
+      </section>
+      <div className="min-w-0">
     <div role="region" aria-label="Task agenda" className={cn("space-y-3 sm:hidden", mobileView !== "agenda" && "hidden")}>
       {days.filter(day => !day.outside).map(day => {
         const items = tasksByDay.get(day.date) || [];
         const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
         if (!items.length && !dayHolidays.length && day.date !== today) return null;
-        return <section key={day.date} aria-label={`Agenda for ${day.date}`} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
+        return <section key={day.date} aria-label={`Agenda for ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
           <div className="flex min-w-0 items-center gap-1"><h4 className="shrink-0 text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving || !directory.projects.some(project => !project.archived)} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
           {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
@@ -236,7 +262,7 @@ export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, 
         </section>;
       })}
       {!days.some(day => !day.outside && ((tasksByDay.get(day.date)?.length || 0) > 0 || holidays.holidays.some(holiday => holiday.date === day.date) || day.date === today)) && <p className="py-5 text-center text-sm text-muted-foreground">No scheduled tasks or visible holidays this month.</p>}
-      {tasks.some(task => !task.date) && <section aria-label="Unscheduled tasks" className="space-y-2 rounded-lg border border-border p-3"><h4 className="font-semibold">Unscheduled tasks</h4>{tasks.filter(task => !task.date).map(task => <Button key={task.id} variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>)}</section>}
+
     </div>
     <div className={cn("space-y-4 sm:block", mobileView !== "month" && "hidden")}>
     <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
@@ -244,13 +270,7 @@ export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, 
         {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}
         {days.map(day => {
           const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
-          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => {
-            event.preventDefault(); if (!canManage || saving) return;
-            const task = tasks.find(task => task.id === event.dataTransfer.getData("text/plain"));
-            if (!task) return;
-            try { const source = event.dataTransfer.getData("text/calendar-source") || task.date; setMoveError(""); setMove({ before: task, after: rescheduleTask(task, day.date, dateMode, source), target: day.date, mode: dateMode }); }
-            catch { setMoveError("Unable to move this task. Open its details to change the date."); }
-          }} className={cn("group relative min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>*]:opacity-40")}>
+          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("group relative min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>*]:opacity-40")}>
           <div className="flex min-w-0 items-center gap-1">
             <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => onReport(day.date)}>{day.day}</Button>
             <HolidaySummary date={day.date} holidays={dayHolidays} />
@@ -261,10 +281,18 @@ export function TaskCalendar({ assignmentActions, tasks, today, month, onMonth, 
       </div>
     </div>
     </div>
+      </div>
+    </div>
+    {scheduling && <FormDialog title="Schedule task" closeLabel="Close scheduling" onClose={() => setScheduling(null)}>
+      <p className="font-semibold wrap-anywhere">{scheduling.title}</p>
+      <FormField label={dateMode === "deadline" ? "Deadline" : "Start date"}><Input type="date" aria-label="Schedule date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} /></FormField>
+      <FormDialogFooter><Button disabled={!scheduleDate} onClick={() => { try { setMove({ before: scheduling, after: rescheduleTask(scheduling, scheduleDate, dateMode), target: scheduleDate, mode: dateMode }); setScheduling(null); setMoveError(""); } catch { setMoveError("Choose a valid date."); } }}>Review schedule</Button></FormDialogFooter>
+      {moveError && <p role="alert" className="text-sm text-destructive">{moveError}</p>}
+    </FormDialog>}
     {moveError && !move && <p role="alert" className="text-sm text-destructive">{moveError}</p>}
     {move && <FormDialog title="Reschedule task" closeLabel="Close rescheduling" busy={saving} onClose={() => setMove(null)}>
       <p className="font-semibold wrap-anywhere">{move.before.title}</p>
-      <p className="text-sm">{move.mode === "deadline" ? "Deadline" : "Start"}: {move.mode === "deadline" ? move.before.dueDate || "Not set" : move.before.date || "Unscheduled"} → {move.mode === "deadline" ? move.after.dueDate : move.after.date}</p>
+      <p className="text-sm">{move.mode === "deadline" ? "Deadline" : "Start"}: {move.mode === "deadline" ? move.before.dueDate || "Not set" : move.before.date || "Unscheduled"} → {move.mode === "deadline" ? (move.after.dueDate || "Not set") : (move.after.date || "Unscheduled")}</p>
       {move.mode !== "deadline" && move.after.endDate && <p className="text-sm">End: {move.after.endDate} {move.after.endTime}</p>}
       {moveError && <p role="alert" className="text-sm text-destructive">{saveError || moveError}</p>}
       <FormDialogFooter><Button disabled={saving} aria-busy={saving} onClick={async () => { if (await onReschedule(move.after)) setMove(null); else setMoveError("Unable to reschedule. Reopen task details if the task has changed."); }}>Confirm reschedule</Button></FormDialogFooter>

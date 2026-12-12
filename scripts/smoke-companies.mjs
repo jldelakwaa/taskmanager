@@ -501,7 +501,7 @@ try {
   // The earlier Alpha editor must not save into Beta after its shared cookie changes.
   await worker.bringToFront();
   await dialog
-    .getByRole("button", { name: "Save status", exact: true })
+    .getByRole("button", { name: "Save progress", exact: true })
     .click();
   await dialog.getByRole("alert").waitFor();
   assert.match(

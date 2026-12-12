@@ -254,7 +254,7 @@ Local component customizations to preserve when updating registry components:
 - Authenticated workspaces default to Table. Table, Calendar and Daily are the
   primary view choices; Board remains a secondary choice inside Filters.
 - Table/Board open at the current company month. Scheduled spans and due dates
-  place tasks in a month. Show unfinished tasks from previous months defaults on and retains
+  place tasks in a month. Unfinished task defaults on and retains
   earlier To do, In progress and On Hold work, including work without a deadline.
   Unscheduled tasks remain available. Completed older work stays in its month.
 - Month/date navigation, view switches and filters do not mutate tasks. Keep
@@ -284,6 +284,17 @@ Local component customizations to preserve when updating registry components:
   date/month picker centered, and Today plus optional export at the right. On phones the centered
   picker gets its own row. Calendar always shows all holidays and observances;
   adjacent-month cells use muted backgrounds and faded content.
+- The desktop sidebar collapses to accessible navigation/account icons. Persist
+  its preference, keep tooltips and active/focus states, and retain the full
+  mobile navigation sheet.
+- Calendar includes a filtered unfinished-task list for scheduling. Admins can
+  drag tasks onto dates or back to the list to clear the schedule (only the due
+  date in Deadlines mode). Confirm changes, preserve status/duration and version
+  checks, and provide a Schedule action for keyboard/touch users.
+- Keep Duration immediately after the assignment shortcuts, then Unfinished task,
+  using the shared 36px control height. The centered picker gets a separate row
+  when these controls need space; Today remains right aligned. Unfinished task
+  retains earlier unfinished work in Table/Board and the Calendar task list.
 - Subtasks are a task-owned checklist (50 items, 200 characters per title).
   Admins manage items; assigned members can update completion only. Drafts save
   with the parent form; inline checks use the same versioned save path. Include
