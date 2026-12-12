@@ -93,7 +93,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
     {confirmMember && <FormDialog title="Deactivate member" closeLabel="Close member deactivation" busy={saving} onClose={() => setConfirmMember(null)}>
       <p className="text-sm leading-relaxed">Deactivate <strong>{confirmMember.name}</strong>? {remote ? "Their company access will be removed and their sessions revoked. Existing tasks and history will be preserved." : "This changes the sample member only. Real account access is unchanged."}</p>
       {attempted && error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <FormDialogFooter><Button variant="outline" disabled={saving} onClick={() => setConfirmMember(null)}>Cancel</Button><Button variant="destructive" disabled={saving} aria-busy={saving} onClick={async () => { setAttempted(true); if (await onToggle(confirmMember)) setConfirmMember(null); }}>Confirm deactivation</Button></FormDialogFooter>
+      <FormDialogFooter><Button variant="destructive" disabled={saving} aria-busy={saving} onClick={async () => { setAttempted(true); if (await onToggle(confirmMember)) setConfirmMember(null); }}>Confirm deactivation</Button></FormDialogFooter>
     </FormDialog>}
   </>;
 }

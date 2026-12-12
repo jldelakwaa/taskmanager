@@ -88,7 +88,7 @@ export function HolidayStatus({ loading, stale, covered, onRefresh }: { loading:
       <div className="flex flex-wrap gap-2" aria-label="Holiday legend">{Object.entries(HOLIDAY_LABELS).map(([kind, label]) => <Badge key={kind} variant="outline" className={holidayClasses[kind as Holiday["kind"]]}>{label}</Badge>)}</div>
       <p className="text-sm leading-relaxed text-muted-foreground">Local dates apply only to the named areas. Tentative dates may change. Select a holiday to view its source.</p>
       <p className="text-sm leading-relaxed text-muted-foreground">Sources: <a className="text-primary underline" href="https://www.officeholidays.com/countries/philippines" target="_blank" rel="noopener noreferrer">Office Holidays</a>, <a className="text-primary underline" href="https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com" target="_blank" rel="noopener noreferrer">Google Calendar</a>, and linked proclamations.</p>
-      <FormDialogFooter><Button variant="outline" onClick={() => setInfoOpen(false)}>Close</Button></FormDialogFooter>
+      <FormDialogFooter></FormDialogFooter>
     </FormDialog>}
   </div>;
 }
@@ -122,7 +122,7 @@ export function HolidaySummary({ date, holidays }: { date: string; holidays: Hol
         <p className="text-sm text-muted-foreground wrap-anywhere">{holiday.scope}{holiday.tentative ? " · Tentative; date may change" : ""}</p>
         <Button variant="link" className="px-0" asChild><a href={holiday.source} target="_blank" rel="noopener noreferrer" aria-label={`View source for ${holiday.name}`}>View source<ExternalLink aria-hidden="true" /></a></Button>
       </li>)}</ul>
-      <FormDialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Close</Button></FormDialogFooter>
+      <FormDialogFooter></FormDialogFooter>
     </FormDialog>}
   </>;
 }

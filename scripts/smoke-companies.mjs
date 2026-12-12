@@ -489,7 +489,7 @@ try {
   await revokeButton.click();
   const revokeDialog = bob.getByRole("dialog", { name: "Revoke invitation", exact: true });
   await bob.screenshot({ path: ".artifacts/team-revoke-confirmation-mobile.png", animations: "disabled" });
-  await revokeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await revokeDialog.getByRole("button", { name: /^Close / }).click();
   assert.equal((await pool.query("SELECT revoked_at FROM tm_invitation WHERE email=$1", ["revoke-check@example.test"])).rows[0].revoked_at, null);
   await revokeButton.click();
   await revokeDialog.getByRole("button", { name: "Confirm revocation", exact: true }).click();
@@ -594,7 +594,7 @@ try {
     .click();
   await platform
     .getByRole("dialog", { name: "Pause company", exact: true })
-    .getByRole("button", { name: "Cancel", exact: true })
+    .getByRole("button", { name: /^Close / })
     .click();
   assert.equal(
     (

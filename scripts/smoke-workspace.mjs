@@ -97,10 +97,17 @@ try {
     if(message) assert.match(await field.evaluate(el=>el.validationMessage),message);
     assert.ok(Math.abs(await container.evaluate(el=>el.getBoundingClientRect().height)-height)<1,"Validation must not add layout space");
   }
-  async function ready(page) {
+  async function ready(page, historicalBoard = true) {
     await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor();
     await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.querySelector(".workspace-app")?.getAttribute("data-theme") === (localStorage.getItem("coliconstruct-theme") === "dark" ? "dark" : "light"));
+    if (historicalBoard && new URL(page.url()).pathname === "/tasks" && !new URL(page.url()).searchParams.has("view") && !await page.getByRole("dialog").count()) {
+      const filters = page.getByRole("button", { name: /^Filters/ });
+      if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await filters.click();
+      await page.getByLabel("Task month", { exact: true }).fill("2026-11");
+    }
   }
   await login(memberPage, member.email);
   await memberPage.getByRole("heading", { name: "Waiting for team access" }).waitFor();
@@ -206,7 +213,7 @@ try {
       await adminPage.getByRole("link", { name: "Open Projects", exact: true }).click();
       await adminPage.waitForURL(`${origin}/admin/projects`); await ready(adminPage);
       await adminPage.getByRole("button", { name: "New project", exact: true }).click();
-      await adminPage.getByRole("dialog", { name: "Create a project", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+      await adminPage.getByRole("dialog", { name: "Create a project", exact: true }).getByRole("button", { name: /^Close / }).click();
     }
   }
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 0, "Onboarding guidance must not create records");
@@ -339,7 +346,7 @@ try {
       assert.equal(await progressDialog.locator('select[name="assignee"]').isDisabled(), true);
       assert.equal(await progressDialog.locator('input[name="date"]').isDisabled(), true);
       assert.equal(await progressDialog.getByRole("button", { name: "Archive task", exact: true }).count(), 0);
-      await progressDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await progressDialog.getByRole("button", { name: /^Close / }).click();
       await progressDialog.waitFor({ state: "hidden" });
     }
   }
@@ -356,7 +363,7 @@ try {
   await dialog.locator('select[name="status"]').selectOption("Done");
   await dialog.getByRole("button", { name: "Save status", exact: true }).click();
   await memberPage.waitForFunction(() => document.querySelector('[role="dialog"] select[name="status"]')?.disabled);
-  assert.equal(await dialog.getByRole("button", { name: "Cancel", exact: true }).isDisabled(), true);
+  assert.equal(await dialog.getByRole("button", { name: /^Close / }).isDisabled(), true);
   await memberPage.keyboard.press("Escape"); assert.equal(await dialog.isVisible(), true);
   releaseStatusFailure();
   await dialog.getByRole("alert").filter({ hasText: "Temporary status save failure." }).waitFor();
@@ -397,6 +404,87 @@ try {
   await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   assert.match(await adminPage.locator("body").innerText(), /Unscheduled/);
   console.log("Unscheduled/unassigned tasks render without sample fallback or date errors: passed");
+
+  // Verify the new default workflow before the historical Board regression flow.
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
+  const currentMonth = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: "Asia/Manila" }).formatToParts(new Date()).filter(part => ["year", "month"].includes(part.type));
+  const monthValue = `${currentMonth.find(part => part.type === "year").value}-${currentMonth.find(part => part.type === "month").value}`;
+  assert.equal(await adminPage.getByLabel("Task month", { exact: true }).inputValue(), monthValue);
+  assert.equal(await adminPage.getByRole("button", { name: "Table", exact: true }).getAttribute("aria-pressed"), "true");
+  let monthlyTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
+  assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).count(), 0);
+  assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).count(), 1);
+  assert.equal(await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).isVisible(), false);
+  const reviewFixture = (await pool.query("SELECT id,version FROM tm_task WHERE title='Unscheduled review'")).rows[0];
+  const carry = await adminPage.request.patch(`${origin}/api/workspace/tasks/${reviewFixture.id}`, { headers: { Origin: origin }, data: { version: reviewFixture.version, allDayDate: "2026-10-05", scheduledStart: null, scheduledEnd: null } });
+  assert.equal(carry.status(), 200);
+  await adminPage.reload(); await ready(adminPage, false);
+  await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).waitFor();
+  await adminPage.getByRole("checkbox", { name: "Include earlier unfinished", exact: true }).uncheck();
+  assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).count(), 0);
+  await adminPage.getByLabel("Task month", { exact: true }).fill("2026-11");
+  await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).waitFor();
+  const carryRow = await carry.json();
+  assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${reviewFixture.id}`, { headers: { Origin: origin }, data: { version: carryRow.version, allDayDate: null } })).status(), 200);
+  await adminPage.getByRole("button", { name: "Daily", exact: true }).click();
+  await adminPage.getByLabel("Daily date", { exact: true }).fill("2026-11-02");
+  const dailySection = adminPage.getByRole("region", { name: "Daily tasks for Seed Member", exact: true });
+  await dailySection.getByRole("button", { name: "Add task", exact: true }).click();
+  const dailyEditor = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
+  assert.equal(await dailyEditor.locator('input[name="date"]').inputValue(), "2026-11-02");
+  assert.equal(await dailyEditor.locator('select[name="assignee"]').inputValue(), member.id);
+  assert.equal(await dailyEditor.getByRole("button", { name: "Cancel", exact: true }).count(), 0);
+  await dailyEditor.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+  const headerBefore = await dailyEditor.locator('[data-slot="dialog-header"]').boundingBox();
+  const footerBefore = await dailyEditor.locator('[data-slot="dialog-footer"]').boundingBox();
+  await dailyEditor.locator('[data-slot="dialog-body"]').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert.equal((await dailyEditor.locator('[data-slot="dialog-header"]').boundingBox()).y, headerBefore.y);
+  assert.equal((await dailyEditor.locator('[data-slot="dialog-footer"]').boundingBox()).y, footerBefore.y);
+  await adminPage.screenshot({ path: ".artifacts/new-fixed-task-modal.png", animations: "disabled" });
+  await dailyEditor.getByRole("button", { name: "Close task editor", exact: true }).click();
+  await adminPage.screenshot({ path: ".artifacts/new-daily-view.png", fullPage: true, animations: "disabled" });
+  for (const [theme, width] of [["light", 1280], ["dark", 390], ["dark", 320]]) {
+    await changeTheme(adminPage, theme); await adminPage.setViewportSize({ width, height: 844 });
+    await dailySection.getByRole("button", { name: "Add task", exact: true }).click();
+    const compact = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
+    await compact.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+    const pinnedHeader = await compact.locator('[data-slot="dialog-header"]').boundingBox();
+    const pinnedFooter = await compact.locator('[data-slot="dialog-footer"]').boundingBox();
+    await compact.locator('[data-slot="dialog-body"]').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    assert.equal((await compact.locator('[data-slot="dialog-header"]').boundingBox()).y, pinnedHeader.y);
+    assert.equal((await compact.locator('[data-slot="dialog-footer"]').boundingBox()).y, pinnedFooter.y);
+    assert.ok(pinnedFooter.y + pinnedFooter.height <= 844);
+    assert.ok(await compact.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await adminPage.screenshot({ path: `.artifacts/new-modal-${theme}-${width}.png`, animations: "disabled" });
+    await compact.getByRole("button", { name: "Close task editor", exact: true }).click();
+    assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await adminPage.screenshot({ path: `.artifacts/new-daily-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
+  }
+  await changeTheme(adminPage, "light"); await adminPage.setViewportSize({ width: 1280, height: 900 });
+  const pdfDownload = adminPage.waitForEvent("download");
+  await dailySection.getByRole("button", { name: "Export PDF for Seed Member", exact: true }).click();
+  await (await pdfDownload).saveAs(".artifacts/daily-export.pdf");
+  await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
+  await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
+  const newCalendar = adminPage.getByRole("region", { name: "Task calendar", exact: true });
+  const calendarEvent = newCalendar.getByRole("button", { name: /Shared inspection/ });
+  await calendarEvent.dragTo(newCalendar.getByRole("group", { name: "Calendar day 2026-11-04", exact: true }));
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Close rescheduling", exact: true }).click();
+  assert.equal(new Date((await pool.query("SELECT scheduled_start FROM tm_task WHERE id=$1", [persisted.id])).rows[0].scheduled_start).toISOString(), "2026-11-02T01:00:00.000Z");
+  await calendarEvent.dragTo(newCalendar.getByRole("group", { name: "Calendar day 2026-11-04", exact: true }));
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Confirm reschedule", exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).waitFor({ state: "hidden" });
+  const movedTask = (await pool.query("SELECT version,status,due_date::text AS due,scheduled_start FROM tm_task WHERE id=$1", [persisted.id])).rows[0];
+  assert.equal(movedTask.status, "Done"); assert.equal(movedTask.due, "2026-11-03");
+  assert.equal(new Date(movedTask.scheduled_start).toISOString(), "2026-11-04T01:00:00.000Z");
+  await adminPage.getByLabel("Calendar date mode", { exact: true }).selectOption("deadline");
+  await calendarEvent.dragTo(newCalendar.getByRole("group", { name: "Calendar day 2026-11-06", exact: true }));
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Confirm reschedule", exact: true }).click();
+  await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).waitFor({ state: "hidden" });
+  const deadlineMoved = (await pool.query("SELECT version,due_date::text AS due,scheduled_start FROM tm_task WHERE id=$1", [persisted.id])).rows[0];
+  assert.equal(deadlineMoved.due, "2026-11-06"); assert.equal(new Date(deadlineMoved.scheduled_start).toISOString(), "2026-11-04T01:00:00.000Z");
+  assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${persisted.id}`, { headers: { Origin: origin }, data: { version: deadlineMoved.version, scheduledStart: "2026-11-02T01:00:00.000Z", scheduledEnd: "2026-11-02T02:00:00.000Z", dueDate: "2026-11-03" } })).status(), 200);
+  console.log("Current-month Table, unfinished carryover, Daily defaults/PDF, fixed modal regions, confirmed calendar moves and deadline isolation: passed");
 
   // Read-only layout and interaction audit, using the isolated records above.
   const uiWrites = [];
@@ -458,7 +546,7 @@ try {
       assert.ok(await projectDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/project-modal-${suffix}.png`, fullPage: true });
       if (width === 390) await adminPage.keyboard.press("Escape");
-      else await projectDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      else await projectDialog.getByRole("button", { name: /^Close / }).click();
       await projectDialog.waitFor({ state: "hidden" });
       await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("New project"));
 
@@ -566,7 +654,7 @@ try {
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/task-modal-${suffix}.png`, fullPage: true });
       const createBox = await taskDialog.getByRole("button", { name: "Create task", exact: true }).boundingBox();
       assert.ok(createBox.height >= 36 && createBox.height <= 40 && createBox.width < 180);
-      await taskDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await taskDialog.getByRole("button", { name: /^Close / }).click();
       await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
       if (width < 640) {
         const agenda = adminPage.getByRole("region", { name: "Task agenda", exact: true });
@@ -576,7 +664,7 @@ try {
         const scheduledTask = agenda.getByRole("button", { name: "Shared inspection", exact: true }).first();
         await scheduledTask.click();
         await adminPage.getByRole("dialog").waitFor();
-        await adminPage.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+        await adminPage.getByRole("dialog").getByRole("button", { name: /^Close / }).click();
         assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await adminPage.screenshot({ path: `.artifacts/tasks-agenda-${suffix}.png`, fullPage: true, animations: "disabled" });
         await adminPage.getByRole("button", { name: "Month", exact: true }).click();
@@ -652,7 +740,7 @@ try {
       await adminPage.getByRole("button", { name: "Holiday types and sources", exact: true }).click();
       const infoDialog = adminPage.getByRole("dialog", { name: "Holiday types and sources", exact: true });
       await infoDialog.getByRole("link", { name: "Office Holidays", exact: true }).waitFor();
-      await infoDialog.getByRole("button", { name: "Close", exact: true }).click();
+      await infoDialog.getByRole("button", { name: /^Close / }).click();
       await adminPage.evaluate(() => window.scrollTo(0, 600));
       await adminPage.waitForFunction(() => document.querySelector(".page-heading")?.getBoundingClientRect().top === 72);
       const headingBounds = await adminPage.locator(".page-heading").boundingBox();
@@ -674,12 +762,14 @@ try {
       await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       await adminPage.getByRole("button", { name: "New task", exact: true }).click();
-      await adminPage.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+      await adminPage.getByRole("dialog").getByRole("button", { name: /^Close / }).click();
       await adminPage.evaluate(() => window.scrollTo(0, 0));
       await adminPage.screenshot({ path: `.artifacts/calendar-sunday-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-02");
       assert.equal(await cellColor("2026-02-25"), await cellColor("2026-02-26"), "Special working holidays remain working days");
+      await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.getByRole("button", { name: "Board", exact: true }).click();
+      await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.goto(`${origin}/reports?date=2026-11-02&view=planned`); await ready(adminPage);
       await adminPage.getByRole("button", { name: /Shared inspection/ }).waitFor();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -835,7 +925,11 @@ try {
   await adminPage.getByText("Workspace settings saved for the team.", { exact: true }).waitFor();
   await memberPage.goto(`${origin}/calendar`); await ready(memberPage);
   assert.match(await memberPage.locator("body").innerText(), /Shared company/);
-  await memberPage.getByRole("button", { name: /^View report for/ }).first().click();
+  await memberPage.getByLabel("Calendar month", { exact: true }).waitFor();
+  await memberPage.screenshot({ path: ".artifacts/member-calendar-before-month.png", fullPage: true });
+  const monthChoice = memberPage.getByRole("button", { name: "Month", exact: true });
+  if (await monthChoice.isVisible()) await monthChoice.click();
+  await memberPage.getByRole("region", { name: "Task calendar", exact: true }).getByRole("button", { name: /^View report for/ }).first().click();
   await memberPage.waitForURL("**/reports?date=*"); await ready(memberPage);
   assert.ok(new URL(memberPage.url()).searchParams.has("date"));
   assert.equal(await memberPage.locator('#report-date').inputValue(), new URL(memberPage.url()).searchParams.get("date"));
@@ -898,20 +992,22 @@ try {
   await dialog.getByRole("button", { name: "Confirm archive", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   await adminPage.reload(); await ready(adminPage);
   assert.equal(await adminPage.locator(".task-card").filter({ hasText: "Unscheduled review" }).count(), 0);
-  await adminPage.locator(".archived-tasks > summary").click();
+  await adminPage.getByRole("button", { name: /^Filters/ }).click();
+  await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).click();
   await adminPage.locator(".archived-tasks li").filter({ hasText: "Unscheduled review" }).waitFor();
   await adminPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await adminPage.screenshot({ animations: "disabled", path: ".artifacts/archived-tasks-mobile.png", fullPage: true });
   await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
   const restoreDialog = adminPage.getByRole("dialog", { name: "Restore task", exact: true });
-  await restoreDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await restoreDialog.getByRole("button", { name: /^Close / }).click();
   assert.ok((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at);
   await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
   await adminPage.screenshot({ path: ".artifacts/task-restore-mobile.png", animations: "disabled" });
   await adminPage.getByRole("button", { name: "Confirm restore", exact: true }).click();
   await adminPage.getByText("No archived tasks.", { exact: true }).waitFor();
-  await adminPage.waitForFunction(() => document.activeElement?.tagName === "SUMMARY");
+  await adminPage.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Refresh archived tasks");
+  await adminPage.getByRole("button", { name: "Close archived tasks", exact: true }).click();
   await adminPage.reload(); await ready(adminPage);
   await adminPage.getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
   assert.equal((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at, null);
@@ -964,7 +1060,7 @@ try {
   const memberRow = adminPage.getByRole("row").filter({ hasText: "Seed Member" });
   await memberRow.getByRole("button", { name: "Deactivate Seed Member", exact: true }).click();
   const deactivateDialog = adminPage.getByRole("dialog", { name: "Deactivate member", exact: true });
-  await deactivateDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await deactivateDialog.getByRole("button", { name: /^Close / }).click();
   assert.equal((await pool.query("SELECT active FROM tm_membership WHERE user_id=$1", [member.id])).rows[0].active, true);
   await memberRow.getByRole("button", { name: "Deactivate Seed Member", exact: true }).click();
   await deactivateDialog.getByRole("button", { name: "Confirm deactivation", exact: true }).click();
@@ -984,7 +1080,7 @@ try {
   await adminPage.getByRole("region", { name: "Task calendar", exact: true }).getByRole("button", { name: /Public demonstration/ }).click();
   const previewEventDialog = adminPage.getByRole("dialog", { name: "Task details", exact: true });
   assert.equal(await previewEventDialog.locator('input[name="title"]').inputValue(), "Public demonstration");
-  await previewEventDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await previewEventDialog.getByRole("button", { name: /^Close / }).click();
   console.log("Calendar events open the correct task without changing records: passed");
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Public demonstration"));

@@ -31,6 +31,46 @@ export function taskDeadline(task: Pick<Task, "status" | "dueDate">, today: stri
   return task.dueDate < today ? "overdue" : task.dueDate === today ? "today" : "upcoming";
 }
 
+/** Month navigation preserves unscheduled work and overdue carryover in the current month. */
+export function taskInMonth(task: Task, month: string, today: string, includeEarlierUnfinished = true) {
+  const period = month.slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return false;
+  if (!task.date) return true;
+  if (includeEarlierUnfinished && task.status !== "Done" && task.date < `${period}-01`) return true;
+  if (includeEarlierUnfinished && period === today.slice(0, 7) && taskDeadline(task, today) === "overdue") return true;
+  if (task.dueDate?.slice(0, 7) === period) return true;
+  const start = `${period}-01`;
+  const next = new Date(`${start}T12:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  const limit = next.toISOString().slice(0, 10);
+  const end = task.time ? task.endDate || task.date : task.date;
+  return task.date < limit && (end > start || (end === start && !(task.time && task.endTime === "00:00")));
+}
+
+export type CalendarDateMode = "start" | "duration" | "deadline";
+export function taskOnCalendarDate(task: Task, date: string, mode: CalendarDateMode) {
+  return mode === "deadline" ? task.dueDate === date : mode === "start" ? task.date === date : plannedOnDate(task, date);
+}
+export function rescheduleTask(task: Task, target: string, mode: CalendarDateMode, source = task.date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(target) || !Number.isFinite(Date.parse(target)) || new Date(target).toISOString().slice(0, 10) !== target) throw new Error("Choose a valid date.");
+  if (mode === "deadline") return { ...task, dueDate: target };
+  if (!task.date) return { ...task, date: target, time: "", endDate: "", endTime: "" };
+  const delta = (Date.parse(target) - Date.parse(source)) / 86400000;
+  const shift = (date: string) => new Date(Date.parse(date) + delta * 86400000).toISOString().slice(0, 10);
+  return { ...task, date: shift(task.date), endDate: task.endDate ? shift(task.endDate) : "" };
+}
+
+export type TaskSort = { key: "priority" | "deadline"; descending: boolean } | null;
+export function sortTaskRows(tasks: Task[], sort: TaskSort) {
+  if (!sort) return tasks;
+  const rank = { High: 0, Medium: 1, Low: 2 };
+  return [...tasks].sort((a, b) => {
+    if (sort.key === "deadline") { if (!a.dueDate && b.dueDate) return 1; if (a.dueDate && !b.dueDate) return -1; }
+    const comparison = sort.key === "priority" ? rank[a.priority] - rank[b.priority] : (a.dueDate || "").localeCompare(b.dueDate || "");
+    return comparison ? comparison * (sort.descending ? -1 : 1) : a.title.localeCompare(b.title);
+  });
+}
+
 function zonedParts(instant: string | Date, timezone: string) {
   return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",

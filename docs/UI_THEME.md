@@ -93,8 +93,8 @@ Completed foundation:
 - Tasks board/table, filters, calendar navigation, and archived-task list.
   Board cards stack on phones; table actions remain visible during horizontal scrolling.
 - Task status selects and drag/drop preserve the same save and permission paths.
-- Task restoration uses a shared confirmation dialog and restores focus to the
-  archive summary after the restored row disappears.
+- Task restoration uses a shared confirmation dialog in Filters → Archived tasks;
+  focus returns to the archive refresh action after a restored row disappears.
 - Calendar Today brings the current date into view. Deadline shortcuts clear
   the other filters so their results agree with their displayed counts.
 - Removed obsolete task board/table/calendar CSS after migration.
@@ -248,6 +248,32 @@ Local component customizations to preserve when updating registry components:
   guidance when a blank value, existing account or password affects behavior.
 - Auth pages omit generic taglines and unavailable provider controls. Public
   marketing content, recovery results and actionable access/error states remain.
+
+### Portal-aligned work views and modal layout
+
+- Authenticated workspaces default to Table. Table, Calendar and Daily are the
+  primary view choices; Board remains a secondary choice inside Filters.
+- Table/Board open at the current company month. Scheduled spans and due dates
+  place tasks in a month. Include earlier unfinished defaults on and retains
+  earlier To do, In progress and On Hold work, including work without a deadline.
+  Unscheduled tasks remain available. Completed older work stays in its month.
+- Month/date navigation, view switches and filters do not mutate tasks. Keep
+  current selections during saves and view changes. Deadline shortcuts return
+  to the current month and switch Calendar to Table so all matches are visible.
+- Daily uses the shared TasksTable grouped by assignee, with independent retained
+  sorting. Admin Add task defaults to the selected date/person. Role permissions
+  remain server enforced; members can update status only.
+- Daily PDF exports load code/fonts on demand, preserve each person's table
+  order, wrap long notes and paginate with repeated identity/headers and page
+  numbers. Per-person and combined exports use the selected date/filters.
+- Calendar offers Start dates, Duration and Deadlines. A drag opens confirmation
+  before saving and retains loaded version, status and clock times. Scheduling
+  shifts its existing duration; dragging a deadline only changes the due date.
+  Task details remain the keyboard/touch alternative. Add actions use the day.
+- Shared FormDialog fixes the blue header/X and footer; only its body scrolls.
+  Portaled footer controls retain native form ownership, validation and disabled
+  state. No generic Cancel/Close footer buttons; X/Escape dismiss when not saving.
+  Preserve meaningful confirmations, draft failures and focus restoration.
 
 ## Verification
 

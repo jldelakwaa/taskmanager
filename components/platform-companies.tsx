@@ -349,14 +349,7 @@ export function PlatformCompanies({
             </p>
           )}
           <FormDialogFooter>
-            <Button
-              variant="outline"
-              type="button"
-              disabled={busy}
-              onClick={() => setConfirm(null)}
-            >
-              Cancel
-            </Button>
+
             <Button
               type="button"
               variant={confirm.suspended ? "default" : "destructive"}

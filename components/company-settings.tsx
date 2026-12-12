@@ -162,7 +162,7 @@ export function CompanySettings({
       {revoking && <FormDialog title="Revoke invitation" closeLabel="Close invitation revocation" busy={busy} onClose={() => setRevoking(null)}>
         <p className="text-sm leading-relaxed wrap-anywhere">Revoke the invitation for <strong>{revoking.email}</strong>? This link will no longer grant access.</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <FormDialogFooter><Button variant="outline" disabled={busy} onClick={() => setRevoking(null)}>Cancel</Button><Button variant="destructive" disabled={busy} aria-busy={busy} onClick={async () => { if (await action(`/invitations/${revoking.id}/revoke`, {})) setRevoking(null); }}>Confirm revocation</Button></FormDialogFooter>
+        <FormDialogFooter><Button variant="destructive" disabled={busy} aria-busy={busy} onClick={async () => { if (await action(`/invitations/${revoking.id}/revoke`, {})) setRevoking(null); }}>Confirm revocation</Button></FormDialogFooter>
       </FormDialog>}
     </section>
   );

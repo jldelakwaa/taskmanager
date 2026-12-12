@@ -367,9 +367,7 @@ function MemberDialog({
         )}
         {conflict && <Button variant="outline" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+
           <Button type="submit" disabled={saving} aria-busy={saving}>
             <UserCheck size={16} />
             Save member
@@ -420,7 +418,7 @@ function ProjectDialog({
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>
-          <Button variant="outline" type="button" onClick={onClose} disabled={saving}>Cancel</Button>
+
           <Button type="submit" disabled={saving} aria-busy={saving}><Check aria-hidden="true" />Save project</Button>
         </FormDialogFooter>
       </form>

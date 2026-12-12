@@ -73,13 +73,7 @@ export function CreateCompanyDialog({
             </p>
           )}
           <FormDialogFooter>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
+
             <Button type="submit" aria-busy={busy}>
               {busy ? "Creating…" : "Create company"}
             </Button>

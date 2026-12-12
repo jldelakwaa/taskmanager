@@ -1,12 +1,15 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { Children, createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+
+const FooterHost = createContext<{ host: HTMLElement | null; busy: boolean }>({ host: null, busy: false });
 
 /** Shared form modal: preserve drafts and prevent dismissal during a save. */
 export function FormDialog({ title, closeLabel, busy = false, onClose, children, className }: {
@@ -18,30 +21,44 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
   className?: string;
 }) {
   const previousFocus = useRef<HTMLElement | null>(null);
+  const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
         aria-busy={busy}
-        className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto border-border bg-card text-card-foreground", className)}
+        className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-border bg-card p-0 text-card-foreground", className)}
         onOpenAutoFocus={() => { previousFocus.current = document.activeElement as HTMLElement; }}
         onCloseAutoFocus={(event) => { event.preventDefault(); previousFocus.current?.focus(); }}
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
-        <DialogHeader className="pr-10 text-left">
+        <DialogHeader className="relative shrink-0 border-b border-border bg-secondary px-6 py-4 pr-16 text-left text-secondary-foreground">
           <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
         <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
-        {children}
+        </DialogHeader>
+        <FooterHost value={{ host: footerHost, busy }}><div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">{children}</div></FooterHost>
+        <div ref={setFooterHost} data-slot="dialog-footer-host" className="shrink-0 empty:hidden" />
       </DialogContent>
     </Dialog>
   );
 }
 
-export function FormDialogFooter({ children }: { children: ReactNode }) {
-  return <DialogFooter className="flex-row flex-wrap justify-end border-t border-border pt-4">{children}</DialogFooter>;
+export function FormDialogFooter({ children }: { children?: ReactNode }) {
+  const { host, busy } = useContext(FooterHost);
+  const marker = useRef<HTMLSpanElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const generatedId = useId();
+  // Portaled submit buttons retain their original native form owner and validation.
+  useLayoutEffect(() => {
+    const form = marker.current?.closest("form");
+    if (!form || !footer.current) return;
+    if (!form.id) form.id = `dialog-form-${generatedId}`;
+    footer.current.querySelectorAll("button, input, select, textarea").forEach(control => control.setAttribute("form", form.id));
+  });
+  if (!Children.count(children)) return null;
+  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className="flex min-w-0 flex-wrap justify-end gap-2">{children}</fieldset></DialogFooter>, host)}</>;
 }

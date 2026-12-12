@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline } from "../lib/workspace-client.ts";
+import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate } from "../lib/workspace-client.ts";
 
 test("deadlines use due dates, include held work, and exclude completed or undated tasks", () => {
   const today = "2026-12-02";
@@ -18,6 +18,23 @@ test("planned work includes overnight intervals and excludes the midnight end da
   assert.equal(plannedOnDate(task, "2026-11-03"), true);
   assert.equal(plannedOnDate({ ...task, endTime: "00:00" }, "2026-11-03"), false);
   assert.equal(plannedOnDate({ ...task, time: "" }, "2026-11-03"), false);
+});
+
+test("monthly tasks include scheduled spans, due work, carryover and unscheduled tasks without mixing historical completion", () => {
+  const today = "2026-12-12";
+  const task = { date: "2026-11-02", time: "", status: "Done", dueDate: "2026-11-03" };
+  assert.equal(taskInMonth(task, "2026-12", today), false);
+  assert.equal(taskInMonth(task, "2026-11", today), true);
+  assert.equal(taskInMonth({ ...task, status: "On Hold" }, "2026-12", today), true);
+  assert.equal(taskInMonth({ ...task, status: "On Hold" }, "2027-01", today), true);
+  assert.equal(taskInMonth({ ...task, status: "On Hold", dueDate: "" }, "2027-01", today, false), false);
+  assert.equal(taskInMonth({ ...task, status: "To do", dueDate: "2026-12-20" }, "2026-12", today), true);
+  assert.equal(taskInMonth({ ...task, date: "", dueDate: "2027-02-01" }, "2026-12", today), true);
+  assert.equal(taskInMonth({ ...task, date: "2027-01-10", dueDate: "" }, "2026-12", today), false);
+  const span = { ...task, date: "2026-11-30", time: "23:00", endDate: "2026-12-01", endTime: "01:00", dueDate: "" };
+  assert.equal(taskInMonth(span, "2026-12", today), true);
+  assert.equal(taskInMonth({ ...span, endTime: "00:00" }, "2026-12", today), false);
+  assert.equal(taskInMonth(span, "2026-13", today), false);
 });
 
 test("scheduling uses workspace timezone and rejects nonexistent local times", () => {
@@ -63,4 +80,17 @@ test("client loads one complete snapshot, maps real IDs, and ignores archived ta
   assert.equal(result.tasks[100].dueDate, "2026-11-03");
   assert.equal(result.directory.members[0].email, "");
   assert.deepEqual(requests, ["/api/workspace/snapshot"]);
+});
+
+test("calendar modes and rescheduling preserve status, duration, version and independent deadline", () => {
+  const task = { id: "timed", version: 9, date: "2026-12-31", time: "23:00", endDate: "2027-01-01", endTime: "01:00", dueDate: "2027-01-05", status: "Done" };
+  assert.equal(taskOnCalendarDate(task, "2027-01-01", "start"), false);
+  assert.equal(taskOnCalendarDate(task, "2027-01-01", "duration"), true);
+  assert.equal(taskOnCalendarDate(task, "2027-01-05", "deadline"), true);
+  const moved = rescheduleTask(task, "2027-01-03", "duration", "2027-01-01");
+  assert.equal(moved.date, "2027-01-02"); assert.equal(moved.endDate, "2027-01-03");
+  assert.equal(moved.time, "23:00"); assert.equal(moved.endTime, "01:00");
+  assert.equal(moved.status, "Done"); assert.equal(moved.version, 9); assert.equal(moved.dueDate, task.dueDate);
+  assert.deepEqual(rescheduleTask(task, "2027-02-01", "deadline"), { ...task, dueDate: "2027-02-01" });
+  assert.throws(() => rescheduleTask(task, "2027-02-30", "start"));
 });

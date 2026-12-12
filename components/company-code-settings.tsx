@@ -133,13 +133,7 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
                 </Button>
               )}
               <FormDialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDraft(null)}
-                >
-                  Cancel
-                </Button>
+
                 <Button type="submit" aria-busy={busy}>
                   {busy ? "Saving…" : "Save code"}
                 </Button>

@@ -37,13 +37,7 @@ export function PlatformCompanyStatus({
           </p>
           {error && <p role="alert" className="text-destructive">{error}</p>}
           <FormDialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirm(false)}
-            >
-              Cancel
-            </Button>
+
             <Button
               variant={company.suspended ? "default" : "destructive"}
               disabled={busy}

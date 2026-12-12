@@ -204,13 +204,7 @@ export function Companies({
                 </p>
               )}
               <FormDialogFooter>
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => setForm(null)}
-                >
-                  Cancel
-                </Button>
+
                 <Button type="submit" aria-busy={busy}>
                   {busy ? "Sending…" : "Request access"}
                 </Button>
