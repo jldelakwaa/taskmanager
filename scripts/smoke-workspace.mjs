@@ -1222,7 +1222,7 @@ try {
           await question.click(); await nextQuestion.click();
           await publicPage.evaluate(() => window.scrollTo(0, 0));
         }
-        if(path==="/preview")assert.equal(await publicPage.getByText("Demo", {exact:true}).isVisible(),true);
+        if(path==="/preview")assert.equal(await publicPage.getByText(width < 640 ? "Demo data stays in this browser." : "Demo", {exact:true}).isVisible(),true);
         if(["/","/preview","/sign-up","/verify-email"].includes(path))await publicPage.screenshot({ animations: "disabled",path:`.artifacts/ui-public-${path==="/"?"home":path.slice(1)}-${theme}-${width}.png`,fullPage:false});
       }
     }
