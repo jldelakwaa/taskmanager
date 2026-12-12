@@ -542,6 +542,7 @@ try {
   assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "false");
   await adminPage.mouse.move(800, 100);
   assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "true");
+  await adminPage.locator(".workspace-sidebar").evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
   assert.ok((await adminPage.locator(".workspace-sidebar").boundingBox()).width <= 72);
   await adminPage.locator(".sidebar-nav button").first().focus();
   await adminPage.keyboard.press("Tab");

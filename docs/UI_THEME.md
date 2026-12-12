@@ -294,6 +294,11 @@ Local component customizations to preserve when updating registry components:
   tooltips, active/focus states and the full mobile navigation sheet.
 - Animate sidebar width over 300ms with ease-in-out. Clip horizontal content
   during the transition and respect the system reduced-motion preference.
+- Keep desktop sidebar content at its full 232px layout width. Icons retain
+  their positions and labels never reflow during resizing. Fade labels in over
+  100ms after a 150ms opening delay; fade out immediately, then start collapsing
+  after that 100ms fade completes. Mobile
+  navigation stays fully visible, and reduced motion removes these effects.
 - Calendar includes a filtered unfinished-task list for scheduling. Admins can
   drag tasks onto dates or back to the list to clear the schedule (only the due
   date in Deadlines mode). Confirm changes, preserve status/duration and version
