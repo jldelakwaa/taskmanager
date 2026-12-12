@@ -181,6 +181,7 @@ try {
     await page.getByRole("button", { name: "New task", exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.locator('input[name="title"]').fill(title);
+    await dialog.locator('select[name="project"]').selectOption({ label: `${title} project` });
     await dialog.locator('input[name="date"]').fill("");
     if (title === "Alpha private task")
       await dialog

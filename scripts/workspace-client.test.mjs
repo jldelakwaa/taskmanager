@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
+import { parseTasks } from "../lib/preview-tasks.ts";
+
+test("standalone unscheduled preview tasks survive reload without sample fallback", () => {
+  const task = { id: "standalone", title: "Standalone", description: "", project: "No project", assignee: "alex", date: "", time: "", status: "To do", priority: "Medium", endDate: "", dueDate: "" };
+  assert.deepEqual(parseTasks(JSON.stringify([task])), [task]);
+});
 
 test("member checklist payloads preserve identity and history describes recorded checks", () => {
   const subtasks = [{ id: "first", title: "Inspect equipment", done: false }];
@@ -30,7 +36,21 @@ test("planned work includes overnight intervals and excludes the midnight end da
   assert.equal(plannedOnDate(task, "2026-11-02"), true);
   assert.equal(plannedOnDate(task, "2026-11-03"), true);
   assert.equal(plannedOnDate({ ...task, endTime: "00:00" }, "2026-11-03"), false);
-  assert.equal(plannedOnDate({ ...task, time: "" }, "2026-11-03"), false);
+  assert.equal(plannedOnDate({ ...task, time: "" }, "2026-11-03"), true);
+});
+
+test("one end date supports all-day ranges and linked calendar scheduling", () => {
+  const allDay = { date: "2026-12-10", time: "", endDate: "2026-12-12", dueDate: "2026-12-12", status: "To do" };
+  assert.equal(plannedOnDate(allDay, "2026-12-11"), true);
+  assert.equal(plannedOnDate(allDay, "2026-12-12"), true);
+  assert.equal(plannedOnDate(allDay, "2026-12-13"), false);
+  const moved = rescheduleTask(allDay, "2026-12-15", "duration");
+  assert.equal(moved.endDate, "2026-12-17"); assert.equal(moved.dueDate, moved.endDate);
+  const payload = taskMutation(moved, allDay, "Asia/Manila", "Admin");
+  assert.equal(payload.projectId, null); assert.equal(payload.endDate, "2026-12-17"); assert.ok(!Object.hasOwn(payload, "dueDate"));
+  const resized = rescheduleTask(allDay, "2026-12-14", "deadline");
+  assert.equal(resized.endDate, resized.dueDate); assert.equal(resized.date, allDay.date);
+  assert.throws(() => rescheduleTask(allDay, "2026-12-09", "deadline"), /End must/);
 });
 
 test("monthly tasks include scheduled spans, due work, carryover and unscheduled tasks without mixing historical completion", () => {

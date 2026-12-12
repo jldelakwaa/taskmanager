@@ -277,6 +277,17 @@ Local component customizations to preserve when updating registry components:
 
 ## Verification
 
+- All FormDialog headers use the primary blue background and its foreground
+  token, including the close control. Keep the header/footer fixed.
+- Task create/edit uses a wider shared dialog. Project defaults to None and is
+  optional even when no projects exist. New tasks always start To do; Status is
+  available in task details rather than creation.
+- Task forms use Start date/End date in the date column and Start time/End time
+  in the time column. One End date drives new schedules, all-day ranges and end-date
+  summaries; there is no separate Due date input. Keep time/zone help in the End
+  time information tooltip and accessible input description. Preserve historical
+  date values on unrelated edits and keep member progress permissions unchanged.
+
 - All workspace and management page titles belong in their top header, inline
   with the account name and Sign out. Keep one h1, accessible full titles when
   truncated, and compact account controls on phones. Actions stay in the content

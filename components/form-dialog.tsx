@@ -34,9 +34,9 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
-        <DialogHeader className="relative shrink-0 border-b border-border bg-secondary px-6 py-4 pr-16 text-left text-secondary-foreground">
+        <DialogHeader className="relative shrink-0 border-b border-primary/30 bg-primary px-6 py-4 pr-16 text-left text-primary-foreground">
           <DialogTitle>{title}</DialogTitle>
-        <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
+        <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
         </DialogHeader>

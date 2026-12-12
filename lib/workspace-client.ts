@@ -21,7 +21,7 @@ export async function workspaceRequest<T>(path = "", method = "GET", body?: unkn
 
 export function plannedOnDate(task: Task, date: string) {
   if (!task.date) return false;
-  if (!task.time) return task.date === date;
+  if (!task.time) return task.date <= date && date <= (task.endDate || task.date);
   const end = task.endDate || task.date;
   return task.date <= date && date <= end && !(date === end && task.endTime === "00:00");
 }
@@ -43,7 +43,7 @@ export function taskInMonth(task: Task, month: string, today: string, includeEar
   const next = new Date(`${start}T12:00:00Z`);
   next.setUTCMonth(next.getUTCMonth() + 1);
   const limit = next.toISOString().slice(0, 10);
-  const end = task.time ? task.endDate || task.date : task.date;
+  const end = task.endDate || task.date;
   return task.date < limit && (end > start || (end === start && !(task.time && task.endTime === "00:00")));
 }
 
@@ -53,11 +53,15 @@ export function taskOnCalendarDate(task: Task, date: string, mode: CalendarDateM
 }
 export function rescheduleTask(task: Task, target: string, mode: CalendarDateMode, source = task.date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(target) || !Number.isFinite(Date.parse(target)) || new Date(target).toISOString().slice(0, 10) !== target) throw new Error("Choose a valid date.");
-  if (mode === "deadline") return { ...task, dueDate: target };
+  const linkedEnd = !!task.endDate && task.endDate === task.dueDate;
+  if (mode === "deadline") {
+    if (linkedEnd && task.date && (target < task.date || (target === task.date && task.time && task.endTime && task.endTime <= task.time))) throw new Error("End must be after start.");
+    return { ...task, dueDate: target, ...(linkedEnd ? { endDate: target } : {}) };
+  }
   if (!task.date) return { ...task, date: target, time: "", endDate: "", endTime: "" };
   const delta = (Date.parse(target) - Date.parse(source)) / 86400000;
   const shift = (date: string) => new Date(Date.parse(date) + delta * 86400000).toISOString().slice(0, 10);
-  return { ...task, date: shift(task.date), endDate: task.endDate ? shift(task.endDate) : "" };
+  return { ...task, date: shift(task.date), endDate: task.endDate ? shift(task.endDate) : "", ...(linkedEnd ? { dueDate: shift(task.endDate!) } : {}) };
 }
 
 export type TaskSort = { key: "priority" | "deadline"; descending: boolean } | null;
@@ -92,7 +96,7 @@ export function zonedInstant(date: string, time: string, timezone: string) {
 type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
-type TaskRow = { id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
+type TaskRow = { id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[] };
 
@@ -111,8 +115,8 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
     const start = row.scheduled_start ? zonedParts(row.scheduled_start, workspace.timezone) : null;
     const end = row.scheduled_end ? zonedParts(row.scheduled_end, workspace.timezone) : null;
     return { id: row.id, title: row.title, description: row.description, subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
-      assignee: row.assignee_id ?? "", projectId: row.project_id, project: projects.find(project => project.id === row.project_id)?.name ?? "Project",
-      date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : "",
+      assignee: row.assignee_id ?? "", projectId: row.project_id ?? undefined, project: row.project_id ? projects.find(project => project.id === row.project_id)?.name ?? "Project" : "No project",
+      date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : row.due_date ?? "",
       dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
   });
   return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId };
@@ -126,6 +130,9 @@ export function taskMutation(task: Task, old: Task | undefined, timezone: string
     scheduledStart: zonedInstant(task.date, task.time, timezone),
     scheduledEnd: zonedInstant(task.endDate || task.date, task.endTime || task.time, timezone), allDayDate: null,
   } : { scheduledStart: null, scheduledEnd: null, allDayDate: task.date || null };
+  const finishChanged = !old || task.endDate !== old.endDate || task.dueDate !== old.dueDate;
+  const finish = !finishChanged ? {} : task.endDate === task.dueDate || task.dueDate === undefined
+    ? { endDate: task.endDate || null } : { dueDate: task.dueDate || null };
   return { version: task.version, title: task.title, description: task.description, status: task.status, priority: task.priority,
-    projectId: task.projectId, assigneeId: task.assignee || null, dueDate: task.dueDate || null, ...schedule, ...checklist };
+    projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };
 }

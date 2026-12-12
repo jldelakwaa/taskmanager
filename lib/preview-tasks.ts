@@ -188,7 +188,7 @@ export function parseTasks(raw: string | null): Task[] {
           STATUSES.includes(task.status) &&
           ["High", "Medium", "Low"].includes(task.priority) &&
           task.assignee.trim().length > 0 &&
-          /^\d{4}-\d{2}-\d{2}$/.test(task.date),
+          (task.date === "" || /^\d{4}-\d{2}-\d{2}$/.test(task.date)),
       )
     )
       return SAMPLE_TASKS;

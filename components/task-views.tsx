@@ -127,9 +127,9 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
 export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
   tasks: Task[]; today: string; onEdit: (task: Task) => void; onNew: (status: Status) => void; onStatus: (id: string, status: Status) => void; onUpdate?: (task: Task) => Promise<boolean>;
 }) {
-  const { directory, saving, remote, role } = useWorkspaceData();
+  const { saving, remote, role } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
-  const newDisabled = saving || !directory.projects.some(project => !project.archived);
+  const newDisabled = saving;
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   return <div className="grid min-w-0 gap-4 bg-muted/50 p-4 sm:grid-cols-2 xl:grid-cols-4">
     {STATUSES.map(status => {
@@ -142,7 +142,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
         setDropTarget(null);
       }}>
         <div className="flex items-center gap-2"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><h3 className="text-sm font-medium">{status}</h3><Badge variant="outline">{items.length}</Badge>
-          {canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task to ${status}`} title={`Add task to ${status}`} disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" /></Button>}
+          {canManage && status === "To do" && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task to ${status}`} title={`Add task to ${status}`} disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" /></Button>}
         </div>
         {items.map(task => <article key={task.id} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", statusAccents[task.status])} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
           <div className="flex min-w-0 items-center justify-between gap-2"><Badge variant="secondary" className="project-tag min-w-0 max-w-full shrink truncate" title={task.project}>{task.project}</Badge><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></div>
@@ -154,7 +154,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
           {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{task.description}</p>}
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays aria-hidden="true" className="size-3" />{displayDate(task.date, today)}</span></div>
         </article>)}
-        {canManage && <Button variant="ghost" className="w-full" disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" />Add task</Button>}
+        {canManage && status === "To do" && <Button variant="ghost" className="w-full" disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" />Add task</Button>}
       </section>;
     })}
   </div>;
@@ -233,7 +233,8 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         event.preventDefault(); if (!canManage || saving) return;
         const task = tasks.find(item => item.id === event.dataTransfer.getData("text/plain"));
         if (!task || (dateMode === "deadline" ? !task.dueDate : !task.date)) return;
-        setMoveError(""); setMove({ before: task, after: dateMode === "deadline" ? { ...task, dueDate: "" } : { ...task, date: "", time: "", endDate: "", endTime: "" }, target: "", mode: dateMode });
+        if (dateMode === "deadline" && task.time && task.endDate === task.dueDate) { setMoveError("Timed tasks need an end date. Use Duration to clear their schedule."); return; }
+        setMoveError(""); setMove({ before: task, after: dateMode === "deadline" ? { ...task, dueDate: "", ...(task.endDate === task.dueDate ? { endDate: "" } : {}) } : { ...task, date: "", time: "", endDate: "", endTime: "" }, target: "", mode: dateMode });
       }}>
         <h3 className="font-semibold">Tasks</h3>
         <div className="max-h-80 space-y-2 overflow-y-auto xl:max-h-[65dvh]">
@@ -252,7 +253,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
         if (!items.length && !dayHolidays.length && day.date !== today) return null;
         return <section key={day.date} aria-label={`Agenda for ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
-          <div className="flex min-w-0 items-center gap-1"><h4 className="shrink-0 text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving || !directory.projects.some(project => !project.archived)} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
+          <div className="flex min-w-0 items-center gap-1"><h4 className="shrink-0 text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
           {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
@@ -276,7 +277,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
             <HolidaySummary date={day.date} holidays={dayHolidays} />
           </div>
           {(tasksByDay.get(day.date) || []).map(task => <Button key={task.id} variant="secondary" draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", day.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("block h-auto min-h-8 w-full border border-l-4 border-border px-2 py-1 text-left text-xs whitespace-normal wrap-anywhere", statusAccents[task.status])} title={task.title} onClick={() => onEdit(task)}>{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</Button>)}
-          {canManage && <div className="flex justify-end"><Button variant="ghost" size="icon" className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving || !directory.projects.some(project => !project.archived)} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button></div>}
+          {canManage && <div className="flex justify-end"><Button variant="ghost" size="icon" className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button></div>}
         </div>;})}
       </div>
     </div>

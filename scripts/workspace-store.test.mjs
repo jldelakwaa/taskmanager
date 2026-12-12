@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 8);
+      assert.equal((await migrateWorkspace(pool)).length, 9);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 8);
+      assert.equal((await migrateWorkspace(pool, true)).length, 9);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -264,6 +264,27 @@ test("workspace database integration", async t => {
       assert.deepEqual(item.subtasks, checked);
       await query("DELETE FROM tm_activity WHERE task_id=$1", [item.id]);
       await query("DELETE FROM tm_task WHERE id=$1", [item.id]);
+    });
+
+    await t.test("standalone tasks accept None and validate a single end date without losing tenant scope", async () => {
+      let row = await save("admin", "tasks", null, { title: "Standalone range", assigneeId: "member", allDayDate: "2026-12-10", endDate: "2026-12-12" });
+      assert.equal(row.project_id, null); assert.equal(row.status, "To do");
+      assert.equal(String(row.due_date), "2026-12-12");
+      assert.ok((await list("member", "tasks")).items.some(item => item.id === row.id));
+      await assert.rejects(save("admin", "tasks", row.id, { version: row.version, endDate: "2026-12-09" }), rejected(400));
+      await assert.rejects(save("admin", "tasks", row.id, { version: row.version, projectId: "11111111-1111-4111-8111-111111111111" }), rejected(400));
+      await assert.rejects(save("member", "tasks", row.id, { version: row.version, projectId: null }), rejected(403));
+      const standaloneProject = await save("admin", "projects", null, { name: "Optional project fixture" });
+      row = await save("admin", "tasks", row.id, { version: row.version, projectId: standaloneProject.id });
+      row = await save("admin", "tasks", row.id, { version: row.version, projectId: null });
+      assert.equal(row.project_id, null);
+      row = await save("admin", "tasks", row.id, { version: row.version, allDayDate: null, scheduledStart: "2026-12-10T01:00:00Z", scheduledEnd: "2026-12-11T02:00:00Z", endDate: "2026-12-11" });
+      await assert.rejects(save("admin", "tasks", row.id, { version: row.version, endDate: "2026-12-12" }), rejected(400));
+      await assert.rejects(save("admin", "tasks", row.id, { version: row.version, endDate: null }), rejected(400));
+      const unchanged = await save("admin", "tasks", row.id, { version: row.version, title: "Metadata only" });
+      assert.equal(String(unchanged.due_date), "2026-12-11"); assert.equal(unchanged.project_id, null);
+      await query("DELETE FROM tm_activity WHERE task_id=$1", [row.id]); await query("DELETE FROM tm_task WHERE id=$1", [row.id]);
+      await query("DELETE FROM tm_project WHERE id=$1", [standaloneProject.id]);
     });
 
     await t.test("deactivation revokes sessions, preserves tasks, and blocks new assignments", async () => {

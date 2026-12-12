@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { companyLanding, companyNavigation } from "@/lib/role-navigation.mjs";
 import { redirect, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -43,6 +42,7 @@ import {
   Check,
   Clock3,
   FolderClosed,
+  Info,
   LayoutDashboard,
   Search,
   ListTodo,
@@ -94,7 +94,7 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
+  const { saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   const router = useRouter();
   const pathname = usePathname();
@@ -119,7 +119,6 @@ function WorkspaceContent({
   const [newDefaults, setNewDefaults] = useState<{date?: string; assignee?: string}>({});
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
-  const [newTaskStatus, setNewTaskStatus] = useState<Status>("To do");
   const [notice, setNotice] = useState("");
   const [completion, setCompletion] = useState<{ task: Task; resolve: (value: boolean) => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -182,10 +181,9 @@ function WorkspaceContent({
     }
   }
 
-  function openNew(nextStatus: Status = "To do", defaults: { date?: string; assignee?: string } = {}) {
-    if (!canManage || saving || !directory.projects.some(project => !project.archived)) return;
+  function openNew(defaults: { date?: string; assignee?: string } = {}) {
+    if (!canManage || saving) return;
     setNewDefaults(defaults);
-    setNewTaskStatus(nextStatus);
     setEditing(null);
   }
 
@@ -246,7 +244,7 @@ function WorkspaceContent({
               <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
             </>}
             {isTaskPage && canManage && (
-              <Button onClick={() => openNew("To do", view === "daily" ? { date: dailyDate } : {})} disabled={saving || !directory.projects.some(project => !project.archived)} title={!directory.projects.some(project => !project.archived) ? "Create a project in Projects first" : undefined}>
+              <Button onClick={() => openNew(view === "daily" ? { date: dailyDate } : {})} disabled={saving}>
                 <Plus size={18} />
                 New task
               </Button>
@@ -255,10 +253,7 @@ function WorkspaceContent({
             </div>
           </PageHeading>
           {remote && page === "tasks" && <>
-            {canManage && !directory.projects.some(project => !project.archived) ? <section aria-label="Task setup" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
-              <div className="min-w-0 space-y-1"><h2 className="font-semibold">Start with an active project</h2><p className="leading-relaxed text-muted-foreground">Create a project, or restore an archived one, before adding tasks.</p></div>
-              <Button variant="outline" asChild><Link href="/admin/projects">Open Projects</Link></Button>
-            </section> : !canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
+            {!canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <h2 className="font-semibold">No tasks assigned yet</h2>
               <p className="leading-relaxed text-muted-foreground">Your Company Admin assigns tasks to you. Use Refresh data to check for new assignments, or contact your administrator.</p>
             </section>}
@@ -285,10 +280,10 @@ function WorkspaceContent({
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className="min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
             <TaskFilters assignmentActions={assignmentActions} sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew("To do", { date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
-              : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew("To do", { date, assignee })} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew({ date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+              : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
-              : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={openNew} onStatus={changeStatus} onUpdate={updateTask} />}
+              : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}
 
           {page === "overview" && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={setEditing} />}
@@ -298,7 +293,6 @@ function WorkspaceContent({
           task={editing}
           initialAssignee={newDefaults.assignee}
           initialDate={newDefaults.date ?? (page === "reports" ? selectedDate && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : reportDate : (page === "tasks" || page === "calendar") && month.slice(0, 7) !== today.slice(0, 7) ? month : today)}
-          initialStatus={newTaskStatus}
           onClose={() => setEditing(undefined)}
           onSave={async (task) => {
             if (
@@ -326,14 +320,12 @@ function WorkspaceContent({
 function TaskDialog({
   task,
   initialDate,
-  initialStatus,
   initialAssignee,
   onClose,
   onSave,
 }: {
   task: Task | null;
   initialDate: string;
-  initialStatus: Status;
   initialAssignee?: string;
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
@@ -342,6 +334,11 @@ function TaskDialog({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
   const progressOnly = remote && role === "Member";
+  const initialEndDate = task?.endDate || task?.dueDate || "";
+  const [startDate, setStartDate] = useState(task?.date ?? initialDate);
+  const [endDate, setEndDate] = useState(task ? initialEndDate : initialDate);
+  const timeHint = `All day if blank · ${directory.settings.timezone || "Asia/Manila"}`;
+
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
@@ -365,26 +362,37 @@ function TaskDialog({
       reportFieldError(namedField(event.currentTarget,"title"),"Enter a task title.");
       return;
     }
-    const projectValue = String(form.get("project"));
+    const date = String(form.get("date") || "");
+    const finish = String(form.get("endDate") || "");
+    const time = String(form.get("time") || "");
+    const endTime = String(form.get("endTime") || "");
+    if (date && finish && finish < date) { reportFieldError(namedField(event.currentTarget, "endDate"), "End date must be on or after start date."); return; }
+    if (date && time && endTime && `${finish || date}T${endTime}` <= `${date}T${time}`) { reportFieldError(namedField(event.currentTarget, "endTime"), "End must be after start."); return; }
+    const projectValue = String(form.get("project") || "");
     await onSave({
       ...task,
       id: task?.id ?? localId(),
       title,
       description: String(form.get("description") ?? "").trim(),
       subtasks: subtasks.map(item => ({ ...item, title: item.title.trim() })),
-      status: form.get("status") as Status,
+      status: task ? form.get("status") as Status : "To do",
       priority: form.get("priority") as Task["priority"],
       assignee: String(form.get("assignee")),
-      project: remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue,
+      project: projectValue ? remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue : "No project",
       projectId: remote ? projectValue : undefined,
-      date: String(form.get("date")),
-      time: String(form.get("time")),
-      ...(remote ? { dueDate: String(form.get("dueDate") || ""), endTime: String(form.get("endTime") || ""), endDate: String(form.get("endDate") || form.get("date") || "") } : {}),
+      date, time, endTime, endDate: finish,
+      dueDate: !task || finish !== initialEndDate ? finish : task.dueDate || "",
     });
   }
-  const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? initialStatus}>
+  const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? "To do"}>
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
+  const priorityField = <FormField label="Priority"><NativeSelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
+              {["High", "Medium", "Low"].map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </NativeSelect>
+          </FormField>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -406,7 +414,7 @@ function TaskDialog({
             placeholder="Add a little context for your team…"
           />
         </FormField>
-        <div className="grid gap-4 min-[380px]:grid-cols-2">
+        <div className={task ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-3"}>
           <FormField label="Assignee"><NativeSelect
               name="assignee"
               disabled={progressOnly}
@@ -423,9 +431,9 @@ function TaskDialog({
           <FormField label="Project"><NativeSelect
               name="project"
               disabled={progressOnly}
-              required
-              defaultValue={remote ? task?.projectId ?? projects[0]?.id ?? "" : task?.project ?? projects[0]?.name ?? ""}
+              defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""}
             >
+              <option value="">None</option>
               {projects.map((project) => (
                 <option key={project.id} value={remote ? project.id : project.name}>
                   {project.name}
@@ -433,48 +441,35 @@ function TaskDialog({
               ))}
             </NativeSelect>
           </FormField>
+          {!task && priorityField}
         </div>
-        <div className="grid gap-4 min-[380px]:grid-cols-2">
-          {!progressOnly && statusField}
-          <FormField label="Priority"><NativeSelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"}>
-              {["High", "Medium", "Low"].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </NativeSelect>
-          </FormField>
-        </div>
-        <div className="grid gap-4 min-[380px]:grid-cols-2">
-          <FormField label="Scheduled date"><Input
-              name="date"
-              data-required-with={remote ? "time,endTime" : undefined}
-              data-required-message="Choose a scheduled date for the task times."
-              disabled={progressOnly}
-              type="date"
-              required={!remote}
-              defaultValue={task?.date ?? initialDate}
-            />
-          </FormField>
-          <FormField label="Time"><Input
-              name="time"
-              data-required-with={remote ? "endTime" : undefined}
-              data-required-message="Choose a start time."
-              disabled={progressOnly}
-              type="time"
-              defaultValue={task?.time ?? (remote ? "" : "09:00")}
-            />
-          </FormField>
-        </div>
-        {remote && <>
-          <p className="text-xs leading-relaxed text-muted-foreground">All day if blank · {directory.settings.timezone}</p>
-          <div className="grid gap-4 min-[380px]:grid-cols-2">
-            <FormField label="End time"><Input name="endTime" type="time" data-required-with="time" data-required-message="Choose an end time." disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></FormField>
-            <FormField label="End date (if different)"><Input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></FormField>
+        {task && <div className="grid gap-4 sm:grid-cols-2">{!progressOnly && statusField}{priorityField}</div>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-4">
+          <FormField label="Start date"><Input
+              name="date" type="date" disabled={progressOnly}
+              data-required-with="time,endTime" data-required-message="Choose a start date for the task times."
+              value={startDate} onChange={event => { const next = event.target.value; if (endDate === startDate) setEndDate(next); setStartDate(next); }}
+            /></FormField>
+          <FormField label="End date"><Input name="endDate" type="date" disabled={progressOnly} data-revalidate-with="date"
+              data-required-with="time,endTime" data-required-message="Choose an end date for the task times."
+              value={endDate} onChange={event => setEndDate(event.target.value)}
+            /></FormField>
           </div>
-          <FormField label="Due date"><Input name="dueDate" type="date" disabled={progressOnly} defaultValue={task?.dueDate ?? ""} /></FormField>
-        </>}
+          <div className="space-y-4">
+          <FormField label="Start time"><Input name="time" type="time" disabled={progressOnly}
+              data-required-with="endTime" data-required-message="Choose a start time."
+              defaultValue={task?.time ?? ""} aria-description={timeHint}
+            /></FormField>
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><Input name="endTime" type="time" disabled={progressOnly} data-revalidate-with="date,endDate,time"
+              data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
+              defaultValue={task?.endTime ?? ""}
+            /></FormField>
+          </div>
+        </div>
   </>;
   return (
-    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-xl">
+    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-4xl">
       <form onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>

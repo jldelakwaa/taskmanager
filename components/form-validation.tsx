@@ -25,6 +25,7 @@ export function FormValidation() {
           if (
             isFormField(dependent) &&
             (dependent.dataset.matchField === field.name ||
+              dependent.dataset.revalidateWith?.split(",").includes(field.name) ||
               dependent.dataset.requiredWith?.split(",").includes(field.name))
           )
             clearFieldError(dependent);
