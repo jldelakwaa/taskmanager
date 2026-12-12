@@ -292,6 +292,8 @@ Local component customizations to preserve when updating registry components:
 - Both desktop sidebars show navigation/account icons by default, expand while
   hovered, and shrink on pointer exit. Keep expanded for keyboard focus; retain
   tooltips, active/focus states and the full mobile navigation sheet.
+- Animate sidebar width over 300ms with ease-in-out. Clip horizontal content
+  during the transition and respect the system reduced-motion preference.
 - Calendar includes a filtered unfinished-task list for scheduling. Admins can
   drag tasks onto dates or back to the list to clear the schedule (only the due
   date in Deadlines mode). Confirm changes, preserve status/duration and version
