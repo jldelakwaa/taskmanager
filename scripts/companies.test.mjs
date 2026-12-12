@@ -88,11 +88,11 @@ test("company migration preserves the existing company, business records and rol
       INSERT INTO tm_task(id,workspace_id,project_id,title,created_by) VALUES ('22222222-2222-4222-8222-222222222222','coliconstruct','11111111-1111-4111-8111-111111111111','Existing task','alice');`);
     const prior = (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t"))
       .rows;
-    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
-    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql", "008_task_subtasks.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool, true), ["003_companies.sql", "004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql", "008_task_subtasks.sql"]);
     assert.deepEqual(
       (await db.query("SELECT to_jsonb(t) AS data FROM tm_task t")).rows,
-      prior,
+      prior.map(row => ({ data: { ...row.data, subtasks: [] } })),
     );
     const company = (
       await db.query("SELECT id,slug,owner_user_id,logo_url FROM tm_workspace")
@@ -597,9 +597,9 @@ test("role constraint upgrade refuses ambiguous legacy managers without changing
     await db.exec("INSERT INTO tm_workspace(id,name,slug) VALUES ('legacy','Legacy','legacy'); INSERT INTO tm_membership(workspace_id,user_id,role) VALUES ('legacy','bob','Manager')");
     await assert.rejects(migrateWorkspace(pool,true),/Convert legacy Manager/);
     assert.equal((await db.query("SELECT role FROM tm_membership WHERE user_id='bob'")).rows[0].role,"Manager");
-    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql", "008_task_subtasks.sql"]);
     await db.query("UPDATE tm_membership SET role='Member' WHERE user_id='bob'");
-    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql"]);
+    assert.deepEqual(await migrateWorkspace(pool,true),["004_company_roles.sql", "005_identity_email.sql", "006_password_setup.sql", "007_single_administrators.sql", "008_task_subtasks.sql"]);
     await assert.rejects(db.query("UPDATE tm_membership SET role='Manager' WHERE user_id='bob'"),error=>error.code==="23514");
   } finally { await db.close(); }
 });

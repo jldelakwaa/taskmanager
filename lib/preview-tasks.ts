@@ -1,7 +1,9 @@
 export const STATUSES = ["To do", "In progress", "Done", "On Hold"] as const;
 export type Status = (typeof STATUSES)[number];
 export type Priority = "High" | "Medium" | "Low";
+export type Subtask = { id: string; title: string; done: boolean };
 export type Task = {
+  subtasks?: Subtask[];
   version?: number;
   projectId?: string;
   dueDate?: string;

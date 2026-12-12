@@ -92,7 +92,7 @@ export function zonedInstant(date: string, time: string, timezone: string) {
 type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
-type TaskRow = { id: string; title: string; description: string; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
+type TaskRow = { id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[] };
 
@@ -110,7 +110,7 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
   const tasks = rows.filter(row => !row.archived_at).map(row => {
     const start = row.scheduled_start ? zonedParts(row.scheduled_start, workspace.timezone) : null;
     const end = row.scheduled_end ? zonedParts(row.scheduled_end, workspace.timezone) : null;
-    return { id: row.id, title: row.title, description: row.description, status: row.status, priority: row.priority,
+    return { id: row.id, title: row.title, description: row.description, subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
       assignee: row.assignee_id ?? "", projectId: row.project_id, project: projects.find(project => project.id === row.project_id)?.name ?? "Project",
       date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : "",
       dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
@@ -119,12 +119,13 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
 }
 
 export function taskMutation(task: Task, old: Task | undefined, timezone: string, role: AccessRole) {
-  if (role === "Member") return { version: task.version, status: task.status };
+  const checklist = JSON.stringify(task.subtasks ?? []) !== JSON.stringify(old?.subtasks ?? []) ? { subtasks: task.subtasks ?? [] } : {};
+  if (role === "Member") return { version: task.version, status: task.status, ...checklist };
   const scheduleChanged = !old || old.date !== task.date || old.time !== task.time || old.endTime !== task.endTime || old.endDate !== task.endDate;
   const schedule = !scheduleChanged ? {} : task.date && task.time ? {
     scheduledStart: zonedInstant(task.date, task.time, timezone),
     scheduledEnd: zonedInstant(task.endDate || task.date, task.endTime || task.time, timezone), allDayDate: null,
   } : { scheduledStart: null, scheduledEnd: null, allDayDate: task.date || null };
   return { version: task.version, title: task.title, description: task.description, status: task.status, priority: task.priority,
-    projectId: task.projectId, assigneeId: task.assignee || null, dueDate: task.dueDate || null, ...schedule };
+    projectId: task.projectId, assigneeId: task.assignee || null, dueDate: task.dueDate || null, ...schedule, ...checklist };
 }

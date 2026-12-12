@@ -25,7 +25,7 @@ export async function buildDailyPdf(company: string, date: string, timezone: str
     if (index) doc.addPage();
     autoTable(doc, {
       head: [["Task", "Project", "Status", "Priority", "Schedule", "Deadline", "Notes"]],
-      body: group.tasks.map(task => [task.title, task.project, task.status, task.priority,
+      body: group.tasks.map(task => [task.title + (task.subtasks?.length ? `\nSubtasks: ${task.subtasks.filter(item => item.done).length}/${task.subtasks.length}\n` + task.subtasks.map(item => `${item.done ? "[x]" : "[ ]"} ${item.title}`).join("\n") : ""), task.project, task.status, task.priority,
         `${task.date || "Unscheduled"}${task.time ? ` ${task.time} – ${task.endDate || task.date} ${task.endTime}` : " · All day"}`, task.dueDate || "—", task.description]),
       margin: { top: 102, bottom: 42, left: 28, right: 28 },
       styles: { font: "NotoSans", fontSize: 8, cellPadding: 5, overflow: "linebreak", lineColor: [210, 220, 230], lineWidth: 0.4 },

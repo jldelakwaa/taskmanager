@@ -24,6 +24,7 @@ import { localId } from "@/lib/local-id";
 import { taskDeadline, taskInMonth } from "@/lib/workspace-client";
 import { TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
 import { TaskDaily } from "./task-daily";
+import { ChecklistEditor } from "./task-checklist";
 import { PageHeading } from "./page-heading";
 import { WorkspaceShell } from "./workspace-shell";
 import { TaskSummary, TaskOverviewPanels } from "./dashboard-overview";
@@ -43,6 +44,7 @@ import {
   Clock3,
   FolderClosed,
   LayoutDashboard,
+  Search,
   ListTodo,
   Plus,
   Users,
@@ -119,6 +121,7 @@ function WorkspaceContent({
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [newTaskStatus, setNewTaskStatus] = useState<Status>("To do");
   const [notice, setNotice] = useState("");
+  const [completion, setCompletion] = useState<{ task: Task; resolve: (value: boolean) => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const roleNav = companyNavigation(role);
   const currentNav = roleNav.find(item => item.href === pathname);
@@ -166,6 +169,8 @@ function WorkspaceContent({
 
   async function save(next: Task[]) {
     try {
+      const completing = next.find(task => task.status === "Done" && tasks.find(old => old.id === task.id)?.status !== "Done" && task.subtasks?.some(item => !item.done));
+      if (completing && !await new Promise<boolean>(resolve => setCompletion({ task: completing, resolve }))) return false;
       if (!await saveTasks(next)) return false;
       setNotice("");
       return true;
@@ -210,13 +215,7 @@ function WorkspaceContent({
     }
   }
 
-  function shiftMonth(direction: number) {
-    const date = new Date(month + "T12:00:00");
-    date.setMonth(date.getMonth() + direction);
-    setMonth(
-      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`,
-    );
-  }
+
 
   if (page === "admin" && routed && (remote ? role !== "Admin" : !access?.isAdmin)) {
     if (remote) redirect(companyLanding(role));
@@ -228,7 +227,7 @@ function WorkspaceContent({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => startNavigation(() => router.push(item.href)),
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={isTaskPage && page !== "reports"} query={query} onQuery={setQuery} searchRef={searchRef}>
+      stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           <PageHeading sticky={page === "tasks" || page === "calendar"}>
             <div>
               <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -237,9 +236,13 @@ function WorkspaceContent({
               </h1>
 
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex min-w-0 flex-1 basis-full items-center justify-end gap-2 sm:basis-auto">
+            {isTaskPage && page !== "reports" && <div className="relative min-w-0 max-w-64 flex-1 sm:mr-2">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => setQuery(event.target.value)} />
+            </div>}
             {remote && <>
-              <span className="sr-only text-xs text-muted-foreground sm:not-sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
+              <span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
               <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
             </>}
             {isTaskPage && canManage && (
@@ -285,10 +288,10 @@ function WorkspaceContent({
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className="min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
             <TaskFilters sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar tasks={filtered} today={today} month={month} onMonth={setMonth} onShift={shiftMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew("To do", { date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew("To do", { date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew("To do", { date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
-              : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={openNew} onStatus={changeStatus} />}
+              : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={openNew} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}
 
           {page === "overview" && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={setEditing} />}
@@ -312,6 +315,13 @@ function WorkspaceContent({
           }}
         />
       )}
+      {completion && <FormDialog title="Complete task?" closeLabel="Close completion confirmation" onClose={() => { completion.resolve(false); setCompletion(null); }}>
+        <p className="text-sm">{completion.task.subtasks!.filter(item => !item.done).length} subtasks remain unchecked in <strong>{completion.task.title}</strong>. Mark the task Done anyway?</p>
+        <FormDialogFooter>
+          <Button variant="outline" onClick={() => { completion.resolve(false); setCompletion(null); }}>Keep working</Button>
+          <Button onClick={() => { completion.resolve(true); setCompletion(null); }}>Mark task Done</Button>
+        </FormDialogFooter>
+      </FormDialog>}
     </WorkspaceShell>
   );
 }
@@ -333,6 +343,7 @@ function TaskDialog({
 }) {
   const { directory, remote, role, saving, error, conflict, refresh, setTaskArchived } = useWorkspaceData();
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
   const progressOnly = remote && role === "Member";
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
@@ -344,7 +355,12 @@ function TaskDialog({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (progressOnly && task) {
-      await onSave({ ...task, status: form.get("status") as Status });
+      await onSave({ ...task, subtasks, status: form.get("status") as Status });
+      return;
+    }
+    const blank = subtasks.findIndex(item => !item.title.trim());
+    if (blank >= 0) {
+      reportFieldError(event.currentTarget.querySelector<HTMLInputElement>(`[data-subtask-id="${subtasks[blank].id}"]`)!, "Enter a subtask title, or remove the empty item.");
       return;
     }
     const title = String(form.get("title") ?? "").trim();
@@ -358,6 +374,7 @@ function TaskDialog({
       id: task?.id ?? localId(),
       title,
       description: String(form.get("description") ?? "").trim(),
+      subtasks: subtasks.map(item => ({ ...item, title: item.title.trim() })),
       status: form.get("status") as Status,
       priority: form.get("priority") as Task["priority"],
       assignee: String(form.get("assignee")),
@@ -469,6 +486,7 @@ function TaskDialog({
         {progressOnly ? <Accordion type="single" collapsible className="rounded-lg border border-border px-4">
           <AccordionItem value="details"><AccordionTrigger>View task details and schedule</AccordionTrigger><AccordionContent className="space-y-5">{taskFields}</AccordionContent></AccordionItem>
         </Accordion> : taskFields}
+        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
         {remote && task && <TaskHistory taskId={task.id} version={task.version} />}
         {remote && task && !progressOnly && <div className="space-y-3 rounded-lg border border-border p-4 text-sm">
           {confirmArchive ? <>
@@ -485,7 +503,7 @@ function TaskDialog({
 
           <Button type="submit" disabled={saving} aria-busy={saving}>
             <Check size={16} />
-            {progressOnly ? "Save status" : task ? "Save changes" : "Create task"}
+            {progressOnly ? "Save progress" : task ? "Save changes" : "Create task"}
           </Button>
         </FormDialogFooter>
       </form>

@@ -337,8 +337,8 @@ try {
       await progressDialog.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
       assert.equal(await progressDialog.getByRole("combobox", { name: "Status", exact: true }).evaluate(el => el === document.activeElement), true);
       assert.equal(await progressDialog.getByRole("button", { name: "View task details and schedule", exact: true }).getAttribute("aria-expanded"), "false");
-      const submit = await progressDialog.getByRole("button", { name: "Save status", exact: true }).boundingBox();
-      assert.ok(submit.y >= 0 && submit.y + submit.height <= 844, "Member can reach Save status without scrolling through task details");
+      const submit = await progressDialog.getByRole("button", { name: "Save progress", exact: true }).boundingBox();
+      assert.ok(submit.y >= 0 && submit.y + submit.height <= 844, "Member can reach Save progress without scrolling through task details");
       assert.ok(await progressDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       await memberPage.screenshot({ path: `.artifacts/flow-member-status-${theme}-${width}.png`, animations: "disabled" });
       await progressDialog.getByRole("button", { name: "View task details and schedule", exact: true }).click();
@@ -361,7 +361,7 @@ try {
     await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary status save failure." }) });
   }, { times: 1 });
   await dialog.locator('select[name="status"]').selectOption("Done");
-  await dialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save progress", exact: true }).click();
   await memberPage.waitForFunction(() => document.querySelector('[role="dialog"] select[name="status"]')?.disabled);
   assert.equal(await dialog.getByRole("button", { name: /^Close / }).isDisabled(), true);
   await memberPage.keyboard.press("Escape"); assert.equal(await dialog.isVisible(), true);
@@ -379,7 +379,7 @@ try {
   await memberPage.evaluate(() => { for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("focus")); });
   await focusRead;
   const statusSaved = memberPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/workspace/tasks/${persisted.id}`);
-  await dialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save progress", exact: true }).click();
   await statusSaved;
   assert.equal(refreshReads, 1, "Repeated focus events share one in-flight refresh");
   releaseSnapshot();
@@ -485,6 +485,55 @@ try {
   assert.equal(deadlineMoved.due, "2026-11-06"); assert.equal(new Date(deadlineMoved.scheduled_start).toISOString(), "2026-11-04T01:00:00.000Z");
   assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${persisted.id}`, { headers: { Origin: origin }, data: { version: deadlineMoved.version, scheduledStart: "2026-11-02T01:00:00.000Z", scheduledEnd: "2026-11-02T02:00:00.000Z", dueDate: "2026-11-03" } })).status(), 200);
   console.log("Current-month Table, unfinished carryover, Daily defaults/PDF, fixed modal regions, confirmed calendar moves and deadline isolation: passed");
+
+  await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
+  await adminPage.getByRole("button", { name: "Table", exact: true }).click();
+  await adminPage.getByLabel("Task month", { exact: true }).fill("2026-11");
+  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  let checklistDialog = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
+  await checklistDialog.locator('[name="title"]').fill("Checklist verification");
+  await checklistDialog.locator('[name="date"]').fill("2026-11-02");
+  await checklistDialog.locator('[name="assignee"]').selectOption(member.id);
+  await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).click();
+  await checklistDialog.getByLabel("Subtask 1", { exact: true }).fill("Inspect equipment");
+  await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).click();
+  assert.equal(await checklistDialog.getByLabel("Subtask 2", { exact: true }).evaluate(el => el === document.activeElement), true);
+  await checklistDialog.getByLabel("Subtask 2", { exact: true }).fill("Submit report");
+  await checklistDialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await checklistDialog.waitFor({ state: "hidden" });
+  const checklistId = (await pool.query("SELECT id FROM tm_task WHERE title='Checklist verification'")).rows[0].id;
+  await memberPage.goto(`${origin}/tasks`); await ready(memberPage);
+  await memberPage.getByRole("button", { name: "Table", exact: true }).click();
+  const checklistRow = memberPage.getByRole("row").filter({ has: memberPage.getByRole("button", { name: "Checklist verification", exact: true }) });
+  await checklistRow.locator("summary").click();
+  const checklistSaved = memberPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/workspace/tasks/${checklistId}`);
+  await checklistRow.getByRole("checkbox", { name: "Complete Inspect equipment", exact: true }).click();
+  assert.equal((await checklistSaved).status(), 200);
+  await memberPage.waitForFunction(() => !document.querySelector('[aria-label="Refresh data"]').disabled);
+  assert.equal(await checklistRow.getByRole("checkbox", { name: "Complete Inspect equipment", exact: true }).isChecked(), true);
+  await memberPage.getByRole("button", { name: "Checklist verification", exact: true }).click();
+  checklistDialog = memberPage.getByRole("dialog", { name: "Task details", exact: true });
+  assert.equal(await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).count(), 0);
+  assert.equal(await checklistDialog.getByRole("checkbox", { name: /Complete subtask 1:/ }).isChecked(), true);
+  await checklistDialog.locator('[name="status"]').selectOption("Done");
+  await checklistDialog.getByRole("button", { name: "Save progress", exact: true }).click();
+  await memberPage.getByRole("dialog", { name: "Complete task?", exact: true }).getByRole("button", { name: "Keep working", exact: true }).click();
+  assert.equal(await checklistDialog.locator('[name="status"]').inputValue(), "Done");
+  assert.equal((await pool.query("SELECT status FROM tm_task WHERE id=$1", [checklistId])).rows[0].status, "To do");
+  await checklistDialog.getByRole("checkbox", { name: /Complete subtask 2:/ }).check();
+  await checklistDialog.getByRole("button", { name: "Save progress", exact: true }).click();
+  await checklistDialog.waitFor({ state: "hidden" });
+  const completedChecklist = (await pool.query("SELECT status,subtasks FROM tm_task WHERE id=$1", [checklistId])).rows[0];
+  assert.equal(completedChecklist.status, "Done"); assert.ok(completedChecklist.subtasks.every(item => item.done));
+  await memberPage.reload(); await ready(memberPage);
+  await memberPage.getByRole("button", { name: "Table", exact: true }).click();
+  await memberPage.getByRole("button", { name: "Checklist verification", exact: true }).click();
+  assert.equal(await memberPage.getByRole("checkbox", { name: /Complete subtask 2:/ }).isChecked(), true);
+  await memberPage.getByRole("button", { name: "Close task editor", exact: true }).click();
+  await pool.query("DELETE FROM tm_activity WHERE task_id=$1", [checklistId]);
+  await pool.query("DELETE FROM tm_task WHERE id=$1", [checklistId]);
+  await adminPage.reload(); await ready(adminPage);
+  console.log("Checklist create/focus, assigned-member completion, unfinished confirmation, cancellation drafts and reload persistence: passed");
 
   // Read-only layout and interaction audit, using the isolated records above.
   const uiWrites = [];
@@ -641,7 +690,7 @@ try {
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const editTaskBox = await taskTable.getByRole("button", { name: "Edit Unscheduled review", exact: true }).boundingBox();
       assert.ok(editTaskBox.x >= 0 && editTaskBox.x + editTaskBox.width <= width, "Task table actions stay visible on mobile");
-      await adminPage.getByRole("textbox", { name: "Search task list", exact: true }).fill("no matching task");
+      await adminPage.getByRole("textbox", { name: "Search tasks", exact: true }).fill("no matching task");
       await taskTable.getByRole("heading", { name: "No matching tasks", exact: true }).waitFor();
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-table-${suffix}.png`, fullPage: true });
@@ -707,9 +756,8 @@ try {
       assert.equal(await cellColor("2026-12-27"), await cellColor("2026-12-20"), "An observance does not turn Sunday into a nationwide holiday");
       assert.equal(await cellColor("2026-12-26"), await cellColor("2026-12-19"), "Local holidays do not imply a nationwide day off");
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).waitFor({ state: "visible" });
-      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("national");
-      assert.equal(await calendar.getByRole("button", { name: /Local planning day/ }).count(), 0);
-      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
+      assert.equal(await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).count(), 0);
+      assert.equal(await calendar.getByRole("button", { name: /Local planning day/ }).count(), 1);
       await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
       await calendar.getByRole("button", { name: /New holiday announcement/ }).waitFor();
       const readsBeforeMonth = holidayReads.length;
@@ -726,10 +774,6 @@ try {
       await adminPage.getByRole("status").filter({ hasText: "Holidays updated" }).waitFor();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/calendar-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
-      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("none");
-      assert.equal(await calendar.getByRole("button", { name: /Christmas Day/ }).count(), 0);
-      assert.notEqual(await cellColor("2026-12-25"), await cellColor("2026-12-20"));
-      await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).selectOption("all");
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
       assert.notEqual(await cellColor("2026-11-01"), await cellColor("2026-11-02"), "Sunday holidays get a stronger tint than weekday holidays");
       assert.notEqual(await cellColor("2026-11-01"), await cellColor("2026-11-08"));
@@ -1140,7 +1184,7 @@ try {
     if(path==="/preview"){
       assert.equal(await publicPage.locator(".global-search kbd").count(),0);
       await publicPage.keyboard.press("Control+k");
-      assert.equal(await publicPage.getByRole("textbox",{name:publicPage.viewportSize().width < 480 ? "Search task list" : "Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);
+      assert.equal(await publicPage.getByRole("textbox",{name:"Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);
     }
   }
   publicPage.off("request", trackPublicWrites);

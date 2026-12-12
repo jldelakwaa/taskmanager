@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { plannedOnDate, sortTaskRows, type TaskSort } from "@/lib/workspace-client";
 import type { Task } from "@/lib/preview-tasks";
 import { useWorkspaceData } from "./workspace-data";
 import { TasksTable } from "./task-views";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
+import { TaskDateNavigation } from "./task-date-navigation";
 
 export function TaskDaily({ tasks, today, date, onDate, onEdit, onUpdate, onNew }: {
   tasks: Task[]; today: string; date: string; onDate: (date: string) => void; onEdit: (task: Task) => void;
@@ -22,7 +22,6 @@ export function TaskDaily({ tasks, today, date, onDate, onEdit, onUpdate, onNew 
     const selected = tasks.filter(task => plannedOnDate(task, date));
     return [...new Set(selected.map(task => task.assignee))].map(id => ({ id, name: directory.members.find(member => member.id === id)?.name || "Unassigned", tasks: selected.filter(task => task.assignee === id) })).sort((a, b) => a.name.localeCompare(b.name));
   }, [tasks, date, directory.members]);
-  const shift = (delta: number) => { const next = new Date(date + "T12:00:00Z"); next.setUTCDate(next.getUTCDate() + delta); onDate(next.toISOString().slice(0, 10)); };
   async function exportPdf(id?: string) {
     setExporting(true); setError("");
     try {
@@ -35,13 +34,7 @@ export function TaskDaily({ tasks, today, date, onDate, onEdit, onUpdate, onNew 
     finally { setExporting(false); }
   }
   return <div className="space-y-4 p-4 sm:p-5">
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Daily navigation">
-      <Button variant="ghost" size="icon" aria-label="Previous day" title="Previous day" onClick={() => shift(-1)}><ChevronLeft aria-hidden="true" /></Button>
-      <Input type="date" className="w-40" aria-label="Daily date" value={date} onChange={event => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) onDate(event.target.value); }} />
-      <Button variant="ghost" size="icon" aria-label="Next day" title="Next day" onClick={() => shift(1)}><ChevronRight aria-hidden="true" /></Button>
-      <Button variant="outline" onClick={() => onDate(today)}>Today</Button>
-      <Button variant="outline" className="sm:ml-auto" disabled={exporting || !groups.length} aria-busy={exporting} onClick={() => void exportPdf()}><Download aria-hidden="true" />Export PDF</Button>
-    </div>
+    <TaskDateNavigation value={date} today={today} unit="date" label="Daily date" previousLabel="Previous day" nextLabel="Next day" onChange={onDate} actions={<Button variant="outline" disabled={exporting || !groups.length} aria-busy={exporting} onClick={() => void exportPdf()}><Download aria-hidden="true" /><span className="hidden sm:inline">Export PDF</span><span className="sr-only sm:hidden">Export PDF</span></Button>} />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!groups.length && <div className="space-y-3 py-8 text-center"><p className="text-sm text-muted-foreground">No tasks scheduled.</p>{canManage && <Button variant="outline" disabled={saving || !directory.projects.some(project => !project.archived)} onClick={() => onNew(date, "")}><Plus aria-hidden="true" />Add task</Button>}</div>}
     {groups.map(group => <section key={group.id || "unassigned"} className="min-w-0 overflow-hidden rounded-xl border border-border" aria-label={`Daily tasks for ${group.name}`}>

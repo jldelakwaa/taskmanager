@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate } from "../lib/workspace-client.ts";
+import { describeActivity } from "../lib/task-activity.mjs";
+
+test("member checklist payloads preserve identity and history describes recorded checks", () => {
+  const subtasks = [{ id: "first", title: "Inspect equipment", done: false }];
+  const old = { version: 2, status: "To do", subtasks };
+  const next = { ...old, subtasks: subtasks.map(item => ({ ...item, done: true })) };
+  assert.deepEqual(taskMutation(next, old, "Asia/Manila", "Member"), { version: 2, status: "To do", subtasks: next.subtasks });
+  assert.deepEqual(taskMutation(old, old, "Asia/Manila", "Member"), { version: 2, status: "To do" });
+  const event = describeActivity({ id: "event", before_value: old, after_value: next });
+  assert.equal(event.action, "Updated");
+  assert.deepEqual(event.changes, [{ field: "subtasks", label: "Subtasks", kind: "checklist", before: "[ ] Inspect equipment", after: "[x] Inspect equipment" }]);
+  assert.deepEqual(describeActivity({ id: "empty", before_value: {}, after_value: { subtasks: [] } }).changes, []);
+});
 
 test("deadlines use due dates, include held work, and exclude completed or undated tasks", () => {
   const today = "2026-12-02";

@@ -32,9 +32,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 7);
+      assert.equal((await migrateWorkspace(pool)).length, 8);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 7);
+      assert.equal((await migrateWorkspace(pool, true)).length, 8);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -238,6 +238,32 @@ test("workspace database integration", async t => {
       assert.equal(new Set([...first.items, ...second.items].map(item => item.id)).size, 3);
       assert.equal(second.nextCursor, null);
       await assert.rejects(list("admin", "tasks", { limit: 9999 }), rejected(400));
+    });
+
+    await t.test("subtasks persist with versioned history and members can change completion only", async () => {
+      let item = await save("admin", "tasks", null, { title: "Checklist", projectId: project.id, assigneeId: "member", subtasks: [{ id: "step-1", title: " Inspect equipment ", done: false }, { id: "step-2", title: "Submit report", done: false }] });
+      assert.equal(item.subtasks[0].title, "Inspect equipment");
+      assert.equal((await readWorkspaceSnapshot({ query }, "company", "member")).tasks.find(row => row.id === item.id).subtasks.length, 2);
+      const checked = item.subtasks.map(row => ({ ...row, done: true }));
+      for (const subtasks of [[], checked.slice(1), [...checked].reverse(), [...checked, { id: "new", title: "New", done: false }], checked.map(row => ({ ...row, title: "Renamed" }))]) {
+        await assert.rejects(save("member", "tasks", item.id, { version: item.version, subtasks }), rejected(403));
+      }
+      await assert.rejects(save("manager", "tasks", item.id, { version: item.version, subtasks: checked }), rejected(404));
+      for (const subtasks of [null, {}, [{ id: "x", title: " ", done: false }], [{ id: "x", title: "x".repeat(201), done: false }], [{ id: "x", title: "x", done: "false" }], [checked[0], checked[0]], Array.from({ length: 51 }, (_, i) => ({ id: `step-${i}`, title: "x", done: false }))]) {
+        await assert.rejects(save("admin", "tasks", item.id, { version: item.version, subtasks }), rejected(400));
+      }
+      const oldVersion = item.version;
+      item = await save("member", "tasks", item.id, { version: item.version, subtasks: checked });
+      assert.equal(item.status, "To do", "Checking all subtasks does not complete the parent");
+      assert.ok(item.subtasks.every(row => row.done));
+      await assert.rejects(save("admin", "tasks", item.id, { version: oldVersion, subtasks: [] }), rejected(409));
+      const history = (await query("SELECT * FROM tm_activity WHERE task_id=$1 ORDER BY id", [item.id])).rows;
+      assert.equal(history.length, 2); assert.equal(history[1].actor_id, "member");
+      assert.equal(history[1].before_value.subtasks[0].done, false); assert.equal(history[1].after_value.subtasks[0].done, true);
+      item = await save("admin", "tasks", item.id, { version: item.version, description: "Unrelated edit" });
+      assert.deepEqual(item.subtasks, checked);
+      await query("DELETE FROM tm_activity WHERE task_id=$1", [item.id]);
+      await query("DELETE FROM tm_task WHERE id=$1", [item.id]);
     });
 
     await t.test("deactivation revokes sessions, preserves tasks, and blocks new assignments", async () => {

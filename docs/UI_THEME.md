@@ -155,7 +155,7 @@ Local component customizations to preserve when updating registry components:
   and Open Projects link. Task creation remains disabled until a project is active.
 - An empty member task list explains that the Company Admin assigns work and
   identifies Refresh data as the way to check for new assignments.
-- Member task details put Status first and focus it when opened. Save status is
+- Member task details put Status first and focus it when opened. Save progress is
   the primary submission. Read-only details/schedule use the shared Accordion;
   history remains available. Admin task editing keeps its full form.
 - Preserve draft status after a failed save, prevent dismissal while saving,
@@ -262,7 +262,7 @@ Local component customizations to preserve when updating registry components:
   to the current month and switch Calendar to Table so all matches are visible.
 - Daily uses the shared TasksTable grouped by assignee, with independent retained
   sorting. Admin Add task defaults to the selected date/person. Role permissions
-  remain server enforced; members can update status only.
+  remain server enforced; members can update status and checklist completion only.
 - Daily PDF exports load code/fonts on demand, preserve each person's table
   order, wrap long notes and paginate with repeated identity/headers and page
   numbers. Per-person and combined exports use the selected date/filters.
@@ -276,6 +276,18 @@ Local component customizations to preserve when updating registry components:
   Preserve meaningful confirmations, draft failures and focus restoration.
 
 ## Verification
+
+- Tasks uses one compact search beside the right-aligned refresh/New task actions.
+  Keep this row sticky; do not repeat search in the top bar and filter panel.
+- Table, Board, Daily and Calendar share TaskDateNavigation: Today at the left,
+  date/month picker centered, optional export at the right. On phones the centered
+  picker gets its own row. Calendar always shows all holidays and observances;
+  adjacent-month cells use muted backgrounds and faded content.
+- Subtasks are a task-owned checklist (50 items, 200 characters per title).
+  Admins manage items; assigned members can update completion only. Drafts save
+  with the parent form; inline checks use the same versioned save path. Include
+  checklist changes in immutable history and PDF exports. Parent completion is
+  explicit and asks for confirmation when unchecked items remain.
 
 Run `pnpm lint`, `pnpm build`, and the relevant isolated browser suites
 (`pnpm test:workspace-ui`, `pnpm test:companies-ui`) when migrating shared UI.
