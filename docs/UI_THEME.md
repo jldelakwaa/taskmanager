@@ -219,12 +219,12 @@ Local component customizations to preserve when updating registry components:
 
 ### Sticky Tasks controls and concise calendar copy
 
-- On Tasks and Calendar, pin the workspace top bar, page heading/actions and
+- On Tasks and Calendar, pin the workspace top bar, action toolbar and
   view/filter row. Shared PageHeading measures wrapped content so lower sticky
   controls never overlap it. Modal/navigation overlays remain above these rows.
-- Keep advanced filters and search in the scrolling content. Opening Filters
+- Keep advanced filters in the scrolling content. Opening Filters
   from the pinned row brings the fields into view; avoid tall pinned panels on
-  phones. Keep heading refresh/New task together, with pending announcements
+  phones. Keep search and refresh/New task together, with pending announcements
   available to assistive technology and a visible refresh spinner.
 - Remove routine calendar usage instructions and the visible automatic-refresh
   timestamp. Keep source/type information behind the labeled info icon, retain
@@ -277,6 +277,11 @@ Local component customizations to preserve when updating registry components:
 
 ## Verification
 
+- All workspace and management page titles belong in their top header, inline
+  with the account name and Sign out. Keep one h1, accessible full titles when
+  truncated, and compact account controls on phones. Actions stay in the content
+  toolbar; task sticky offsets measure that toolbar rather than a second title.
+
 - Tasks places the deadline counts at the left of one sticky toolbar, with compact
   search and refresh/New task actions at the right.
   Keep this row sticky; do not repeat search in the top bar and filter panel.
@@ -284,16 +289,16 @@ Local component customizations to preserve when updating registry components:
   date/month picker centered, and Today plus optional export at the right. On phones the centered
   picker gets its own row. Calendar always shows all holidays and observances;
   adjacent-month cells use muted backgrounds and faded content.
-- The desktop sidebar collapses to accessible navigation/account icons. Persist
-  its preference, keep tooltips and active/focus states, and retain the full
-  mobile navigation sheet.
+- Both desktop sidebars show navigation/account icons by default, expand while
+  hovered, and shrink on pointer exit. Keep expanded for keyboard focus; retain
+  tooltips, active/focus states and the full mobile navigation sheet.
 - Calendar includes a filtered unfinished-task list for scheduling. Admins can
   drag tasks onto dates or back to the list to clear the schedule (only the due
   date in Deadlines mode). Confirm changes, preserve status/duration and version
   checks, and provide a Schedule action for keyboard/touch users.
-- Keep Duration immediately after the assignment shortcuts, then Unfinished task,
-  using the shared 36px control height. The centered picker gets a separate row
-  when these controls need space; Today remains right aligned. Unfinished task
+- Keep Duration after assignment shortcuts on the left, the date picker centered,
+  and Unfinished task immediately before Today on the right. Use the shared 36px
+  control height and one row on desktop; allow wrapping on small screens. Unfinished task
   retains earlier unfinished work in Table/Board and the Calendar task list.
 - Subtasks are a task-owned checklist (50 items, 200 characters per title).
   Admins manage items; assigned members can update completion only. Drafts save

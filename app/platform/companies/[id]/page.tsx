@@ -43,6 +43,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   }
   return (
     <ManagementShell
+      title={company.name}
       mode="platform"
       platformAdmin
       user={{ name: user.name, email: user.email }}
@@ -50,8 +51,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       <Link prefetch={false} href="/platform" className={buttonVariants({ variant: "outline" })}>
         Back to companies
       </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
-        <h1>{company.name}</h1>
+      <div className="flex flex-wrap items-center justify-end gap-4">
         <span
           className={
             "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground"

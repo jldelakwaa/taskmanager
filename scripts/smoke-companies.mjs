@@ -428,6 +428,7 @@ try {
   await bob
     .getByText("Workspace settings saved for the team.", { exact: true })
     .waitFor();
+  await bob.locator(".workspace-sidebar").hover();
   await bob.locator(".custom-company-logo").waitFor();
   assert.equal(
     (

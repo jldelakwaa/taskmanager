@@ -64,12 +64,12 @@ export function Companies({
   }
   return (
     <ManagementShell
+      title="Choose company"
       mode="companies"
       platformAdmin={data?.platformAdmin}
       user={user}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
-        <h1>Choose company</h1>
+      <div className="flex flex-wrap items-center justify-end gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"

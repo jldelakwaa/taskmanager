@@ -224,19 +224,12 @@ function WorkspaceContent({
 
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={setAssignee} /> : undefined;
   return (
-    <WorkspaceShell access={access} navigation={remote ? roleNav.map(item => ({
+    <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => startNavigation(() => router.push(item.href)),
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
       stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           <PageHeading sticky={page === "tasks" || page === "calendar"}>
-            <div className={page === "tasks" ? "basis-full" : undefined}>
-              <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-                {pageTitle}
-                {!remote && <Badge variant="outline">Demo</Badge>}
-              </h1>
-
-            </div>
             <div className={page === "tasks" ? "flex w-full flex-wrap items-center gap-3" : "ml-auto min-w-0 flex-1"}>
           {remote && page === "tasks" && <div className="flex flex-wrap gap-2" aria-label="Task deadlines">
             {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item => <Button key={item.id} variant={deadline === item.id ? "secondary" : "outline"} aria-pressed={deadline === item.id} onClick={() => {

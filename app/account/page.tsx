@@ -35,14 +35,12 @@ async function Content() {
   }
   return (
     <ManagementShell
+      title="Account settings"
       accountSettings
       mode={platformAdmin ? "platform" : "companies"}
       platformAdmin={platformAdmin}
       user={{ name: user.name, email: user.email }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
-        <h1>Account settings</h1>
-      </div>
       <div className="space-y-5">
         <AppearanceSettings />
         {hasPassword && <PasswordSettings />}

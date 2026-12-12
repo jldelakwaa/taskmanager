@@ -55,8 +55,8 @@ export function TaskAssignmentShortcuts({ assignee, onAssignee }: { assignee: st
   const { remote, role, userId } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   return <div className="flex flex-wrap gap-2" role="group" aria-label="Task assignment shortcuts">
-      {userId && <Button variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
-      {canManage && <Button variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
+      {userId && <Button className="px-3" variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
+      {canManage && <Button className="px-3" variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
     </div>;
 }
 
@@ -99,7 +99,7 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
     </div>
     <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
-    {month && onMonth && today && <TaskDateNavigation controlsRow leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}{onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />}</div>} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
+    {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
     {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
     <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
@@ -223,7 +223,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
 
   return <div className="space-y-4 p-4 sm:p-5">
     <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
-    <TaskDateNavigation controlsRow leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div><UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} /></div>} actions={<HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
+    <TaskDateNavigation beforeToday={<UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div></div>} actions={<HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
     <div role="group" aria-label="Mobile calendar view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:hidden">
       <Button variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" />Agenda</Button>
       <Button variant={mobileView === "month" ? "outline" : "ghost"} aria-pressed={mobileView === "month"} onClick={() => setMobileView("month")}><CalendarDays aria-hidden="true" />Month</Button>

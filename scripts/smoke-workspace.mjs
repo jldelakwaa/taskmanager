@@ -188,7 +188,7 @@ try {
   ]) {
     await adminPage.locator(".sidebar-nav").getByRole("button", { name: new RegExp(`^${label}(?:\\s*\\d+)?$`) }).click();
     await adminPage.waitForURL(`${origin}${path}`);
-    assert.equal(await adminPage.locator(".page-heading h1").innerText(), heading);
+    assert.equal(await adminPage.locator(".workspace-topbar h1").innerText(), heading);
     assert.equal(await adminPage.evaluate(() => window.testSidebar === document.querySelector(".workspace-sidebar")), true);
     assert.equal(await adminPage.locator(".access-screen, .workspace-data-state").count(), 0);
   }
@@ -537,9 +537,18 @@ try {
 
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
-  await adminPage.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await adminPage.mouse.move(800, 100);
+  await adminPage.locator(".workspace-sidebar").hover();
+  assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "false");
+  await adminPage.mouse.move(800, 100);
   assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "true");
   assert.ok((await adminPage.locator(".workspace-sidebar").boundingBox()).width <= 72);
+  await adminPage.locator(".sidebar-nav button").first().focus();
+  await adminPage.keyboard.press("Tab");
+  await adminPage.mouse.move(800, 100);
+  assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "false", "Keyboard focus keeps navigation expanded");
+  await adminPage.locator(".workspace-topbar h1").click();
+  assert.equal(await adminPage.locator(".workspace-sidebar").getAttribute("data-collapsed"), "true");
   await adminPage.locator(".sidebar-nav").getByRole("button", { name: "Projects", exact: true }).click();
   await adminPage.waitForURL(`${origin}/admin/projects`); await ready(adminPage, false);
   await adminPage.reload(); await ready(adminPage, false);
@@ -567,8 +576,8 @@ try {
   await adminPage.getByRole("dialog", { name: "Schedule task", exact: true }).getByLabel("Schedule date", { exact: true }).fill("2026-11-08");
   await adminPage.getByRole("button", { name: "Review schedule", exact: true }).click();
   await adminPage.getByRole("dialog", { name: "Reschedule task", exact: true }).getByRole("button", { name: "Close rescheduling", exact: true }).click();
-  await adminPage.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  console.log("Icon sidebar persistence/navigation, calendar task list drag/drop, cancellation, unscheduling and keyboard scheduling: passed");
+  await adminPage.mouse.move(800, 100);
+  console.log("Automatic sidebar hover/navigation, calendar task list drag/drop, cancellation, unscheduling and keyboard scheduling: passed");
 
   // Read-only layout and interaction audit, using the isolated records above.
   const uiWrites = [];
@@ -820,6 +829,8 @@ try {
       const infoDialog = adminPage.getByRole("dialog", { name: "Holiday types and sources", exact: true });
       await infoDialog.getByRole("link", { name: "Office Holidays", exact: true }).waitFor();
       await infoDialog.getByRole("button", { name: /^Close / }).click();
+      await infoDialog.waitFor({ state: "hidden" });
+      await adminPage.waitForFunction(() => !document.body.hasAttribute("data-scroll-locked"));
       await adminPage.evaluate(() => window.scrollTo(0, 600));
       await adminPage.waitForFunction(() => document.querySelector(".page-heading")?.getBoundingClientRect().top === 72);
       const headingBounds = await adminPage.locator(".page-heading").boundingBox();
@@ -928,6 +939,8 @@ try {
   await nestedInfoButton.click();
   const nestedInfo = memberPage.getByRole("dialog", { name: "Activity information", exact: true });
   await nestedInfo.getByText(/Times use/).waitFor();
+  await nestedInfo.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
+  await memberPage.waitForFunction(el => el.contains(document.activeElement), await nestedInfo.elementHandle());
   await memberPage.keyboard.press("Escape"); await nestedInfo.waitFor({ state: "hidden" });
   await memberPage.waitForFunction(el => document.activeElement === el, await nestedInfoButton.elementHandle());
   assert.equal(await historyDialog.isVisible(), true, "Closing activity information preserves the underlying task-history dialog");
@@ -1003,7 +1016,9 @@ try {
   await adminPage.getByRole("button", { name: "Save settings", exact: true }).click();
   await adminPage.getByText("Workspace settings saved for the team.", { exact: true }).waitFor();
   await memberPage.goto(`${origin}/calendar`); await ready(memberPage);
-  assert.match(await memberPage.locator("body").innerText(), /Shared company/);
+  await memberPage.getByRole("button", { name: "Open navigation", exact: true }).click();
+  assert.match(await memberPage.getByRole("dialog", { name: "Workspace navigation", exact: true }).innerText(), /Shared company/);
+  await memberPage.getByRole("button", { name: "Close navigation", exact: true }).click();
   await memberPage.getByLabel("Calendar month", { exact: true }).waitFor();
   await memberPage.screenshot({ path: ".artifacts/member-calendar-before-month.png", fullPage: true });
   const monthChoice = memberPage.getByRole("button", { name: "Month", exact: true });

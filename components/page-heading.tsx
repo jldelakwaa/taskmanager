@@ -3,7 +3,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Measure wrapped headings so sticky controls below them never overlap. */
+export function PageHeaderTitle({ title }: { title: string }) {
+  return <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl" title={title}>{title}</h1>;
+}
+
+/** Measure wrapped page controls so sticky rows below them never overlap. */
 export function PageHeading({ children, sticky = false }: { children: ReactNode; sticky?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

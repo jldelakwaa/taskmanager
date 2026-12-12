@@ -157,9 +157,8 @@ export function PlatformCompanies({
     }
   }
   return (
-    <ManagementShell mode="platform" platformAdmin user={user}>
-      <div className="flex flex-wrap items-center justify-between gap-4 [&>h1]:min-w-0 [&>h1]:text-2xl [&>h1]:font-semibold [&>h1]:wrap-anywhere">
-        <h1>Companies</h1>
+    <ManagementShell title="Companies" mode="platform" platformAdmin user={user}>
+      <div className="flex flex-wrap items-center justify-end gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
