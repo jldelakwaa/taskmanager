@@ -690,6 +690,13 @@ try {
       await adminPage.getByRole("tab", { name: "Activity", exact: true }).click();
       await adminPage.waitForURL("**view=activity*");
       await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
+      const activityInfoButton = adminPage.getByRole("button", { name: "Activity information", exact: true });
+      await activityInfoButton.click();
+      const activityInfo = adminPage.getByRole("dialog", { name: "Activity information", exact: true });
+      await activityInfo.getByText(/A task can appear in several status counts/).waitFor();
+      assert.ok(await activityInfo.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await adminPage.keyboard.press("Escape"); await activityInfo.waitFor({ state: "hidden" });
+      await adminPage.waitForFunction(el => document.activeElement === el, await activityInfoButton.elementHandle());
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/report-activity-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
@@ -748,6 +755,13 @@ try {
   await historyDialog.locator(".activity-event").first().waitFor();
   assert.equal(await historyDialog.locator(".activity-event").count(), 1);
   assert.ok(!(await historyDialog.innerText()).includes("Reassigned inspection"));
+  const nestedInfoButton = historyDialog.getByRole("button", { name: "Activity information", exact: true });
+  await nestedInfoButton.click();
+  const nestedInfo = memberPage.getByRole("dialog", { name: "Activity information", exact: true });
+  await nestedInfo.getByText(/Times use/).waitFor();
+  await memberPage.keyboard.press("Escape"); await nestedInfo.waitFor({ state: "hidden" });
+  await memberPage.waitForFunction(el => document.activeElement === el, await nestedInfoButton.elementHandle());
+  assert.equal(await historyDialog.isVisible(), true, "Closing activity information preserves the underlying task-history dialog");
   await historyDialog.getByRole("button", { name: "Close task history", exact: true }).click();
   const forbiddenReport = await memberPage.request.get(`${origin}/api/workspace/report?date=${activityDate}&userId=${admin.id}`);
   assert.equal(forbiddenReport.status(), 403);
@@ -1044,7 +1058,7 @@ try {
   await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>publicPage.getByRole("button",{name:"Create account",exact:true}).click(),publicPage.locator("form:visible"));
   assert.equal(await publicPage.locator('p[role="alert"]').count(),0);
   const google=publicPage.getByRole("button",{name:"Continue with Google",exact:true});
-  if(await google.isEnabled()) await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>google.click(),publicPage.locator("form:visible"),/company code/);
+  if(await google.count() && await google.isEnabled()) await fieldPopup(publicPage.locator('input[name="companyCode"]:visible'),()=>google.click(),publicPage.locator("form:visible"),/company code/);
   await publicPage.locator('input[name="companyCode"]').fill("smoke-company");
   await publicPage.locator('input[name="name"]').fill("New Company User");
   await publicPage.locator('input[name="email"]').fill("onboarding@example.test");

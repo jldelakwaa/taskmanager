@@ -428,7 +428,7 @@ function TaskDialog({
           </FormField>
         </div>
         {remote && <>
-          <p className="text-xs leading-relaxed text-muted-foreground">Times use {directory.settings.timezone}. Leave the time blank for an all-day task.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">All day if blank · {directory.settings.timezone}</p>
           <div className="grid gap-4 min-[380px]:grid-cols-2">
             <FormField label="End time"><Input name="endTime" type="time" data-required-with="time" data-required-message="Choose an end time." disabled={progressOnly} defaultValue={task?.endTime ?? ""} /></FormField>
             <FormField label="End date (if different)"><Input name="endDate" type="date" disabled={progressOnly} defaultValue={task?.endDate && task.endDate !== task.date ? task.endDate : ""} /></FormField>
@@ -441,7 +441,6 @@ function TaskDialog({
       <form onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>
-          <p className="text-sm leading-relaxed text-muted-foreground">Update your task status here. Your Company Admin manages the task details, assignment, and schedule.</p>
           {statusField}
         </div>}
         {progressOnly ? <Accordion type="single" collapsible className="rounded-lg border border-border px-4">

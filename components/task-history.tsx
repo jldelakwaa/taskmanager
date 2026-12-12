@@ -4,7 +4,7 @@ import { FormDialog } from "./form-dialog";
 import { Button } from "./ui/button";
 
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/workspace-client";
 import type { ActivityPage, TaskActivity } from "@/lib/activity-types";
 import { useWorkspaceData } from "./workspace-data";
@@ -21,6 +21,7 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [infoOpen, setInfoOpen] = useState(false);
   const displayTimezone = data?.timezone || timezone;
   const params = new URLSearchParams({ ...query, limit: "50" }).toString();
   useEffect(() => {
@@ -46,8 +47,8 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
     } finally { setLoading(false); }
   }
   return <section className="mt-4 min-w-0 space-y-4 text-sm text-foreground" aria-label={kind === "report" ? "Daily activity" : "Task history events"} aria-busy={loading}>
-    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-      <span>Times shown in {displayTimezone}. Newest changes first.</span>
+    <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
+      <Button type="button" variant="ghost" size="icon" aria-label="Activity information" title="Activity information" onClick={() => setInfoOpen(true)}><Info aria-hidden="true" /></Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Refresh activity" title="Refresh activity" disabled={loading} onClick={reload}><RefreshCw aria-hidden="true" /></Button>
     </div>
     {data?.summary && <>
@@ -55,11 +56,10 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
         {([ ["Tasks touched", data.summary.tasks], ["Completed", data.summary.completed], ["Started", data.summary.started], ["On hold", data.summary.on_hold], ["Reopened", data.summary.reopened], ["Recorded changes", data.summary.events] ] as const).map(([label, value]) =>
           <div className="grid gap-2 rounded-lg border border-border bg-muted p-4" key={label}><span className="text-xs text-muted-foreground">{label}</span><strong className="text-2xl tabular-nums">{value}</strong></div>)}
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">Status counts are unique tasks, including their initial status when created. A task may appear in several counts. Every completion and reopen remains in the log.</p>
     </>}
     {error && <div role="alert" className="space-y-3 rounded-lg border border-destructive/30 p-4 text-destructive">{error} <Button type="button" variant="outline" onClick={reload} disabled={loading}>Retry activity</Button></div>}
     {loading && !data && <ContentLoading label="Loading activity…" />}
-    {data && !data.items.length && <div className="py-8 text-center"><h3 className="font-medium">No recorded activity</h3><p className="mt-2 text-sm text-muted-foreground">{kind === "report" ? "No changes match this date and these filters." : "There are no changes visible to your account yet."}</p></div>}
+    {data && !data.items.length && <div className="py-8 text-center"><h3 className="font-medium">No recorded activity</h3></div>}
     <ol className="grid list-none gap-3">
       {data?.items.map(event => <li key={event.id} className="activity-event min-w-0 space-y-2 rounded-lg border border-border bg-card p-4 wrap-anywhere" data-event-id={event.id}>
         <div className="flex flex-col justify-between gap-2 text-xs sm:flex-row"><strong className="text-primary">{event.action}</strong><time className="text-muted-foreground" dateTime={event.at}>{localTimestamp(event.at, displayTimezone)}</time></div>
@@ -78,6 +78,10 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
         {onHistory && <Button type="button" variant="link" className="h-auto px-0 py-2" onClick={() => onHistory(event)}>View task history</Button>}
       </li>)}
     </ol>
+    {infoOpen && <FormDialog title="Activity information" closeLabel="Close activity information" onClose={() => setInfoOpen(false)}>
+      <p className="text-sm text-muted-foreground">Times use {displayTimezone}. Newest changes appear first.</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">Counts include each task’s initial status. A task can appear in several status counts; every completion and reopening stays in the log.</p>
+    </FormDialog>}
     {data?.nextCursor && <Button type="button" variant="outline" disabled={loading} onClick={() => void more()}>{loading ? "Loading…" : "Load more activity"}</Button>}
   </section>;
 }

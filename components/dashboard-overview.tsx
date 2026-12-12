@@ -6,7 +6,6 @@ import type { Task } from "@/lib/preview-tasks";
 import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { TaskStatus } from "./task-views";
 import { Avatar, AvatarFallback } from "./ui/avatar";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Progress } from "./ui/progress";
 
@@ -74,6 +73,5 @@ export function AdminOverview() {
     <section className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground"><h2 className="text-base font-semibold">Manage your team</h2>
       <div className="grid gap-3 sm:grid-cols-3">{[{ label: "Team", href: "/admin/users", icon: Users }, { label: "Projects", href: "/admin/projects", icon: FolderClosed }, { label: "Settings", href: "/admin/settings", icon: Settings2 }].map(item => <Button key={item.href} variant="outline" className="h-auto justify-start gap-3 p-4" asChild><Link prefetch={false} href={item.href}><item.icon aria-hidden="true" /><span>{item.label}</span><ArrowUpRight aria-hidden="true" className="ml-auto" /></Link></Button>)}</div>
     </section>
-    <section className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground"><h2 className="text-base font-semibold">Team roles</h2><div className="flex flex-wrap gap-4">{["Admin", "Member"].map(role => <div key={role} className="flex items-center gap-3"><Badge variant="secondary">{role === "Admin" ? "Company Admin" : "Member"}</Badge><strong className="text-lg tabular-nums">{directory.members.filter(member => member.accessRole === role).length}</strong></div>)}</div></section>
   </div>;
 }

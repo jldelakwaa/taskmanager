@@ -140,7 +140,6 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus }: {
           {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{task.description}</p>}
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays aria-hidden="true" className="size-3" />{displayDate(task.date, today)}</span></div>
         </article>)}
-        {!items.length && <p className="py-5 text-center text-xs text-muted-foreground">No tasks in this status.</p>}
         {canManage && <Button variant="ghost" className="w-full" disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" />Add task</Button>}
       </section>;
     })}
@@ -165,7 +164,6 @@ export function TasksTable({ tasks, today, onEdit }: { tasks: Task[]; today: str
   }, [tasks, sort]);
   const toggleSort = (key: "priority" | "deadline") => setSort(previous => ({ key, descending: previous?.key === key ? !previous.descending : false }));
   return <div>
-    <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground sm:hidden">Swipe for task details. Actions stay on the right.</p>
     <Table className="min-w-[850px]" containerProps={{ role: "region", "aria-label": "Tasks table", tabIndex: 0 }}>
       <TableHeader className="bg-muted/50"><TableRow className="border-border">
         {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className="px-4 text-muted-foreground">{label}</TableHead>)}
@@ -185,7 +183,7 @@ export function TasksTable({ tasks, today, onEdit }: { tasks: Task[]; today: str
         <TableCell className="p-4">{displayDate(task.date, today)}</TableCell>
         <TableCell className="sticky right-0 bg-card p-3"><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
       </TableRow>)}
-      {!tasks.length && <TableRow><TableCell colSpan={7} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3><p className="mt-1 text-muted-foreground">Try a different search or clear your filters.</p></TableCell></TableRow>}
+      {!tasks.length && <TableRow><TableCell colSpan={7} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3></TableCell></TableRow>}
       </TableBody>
     </Table>
   </div>;
@@ -231,14 +229,13 @@ export function TaskCalendar({ tasks, today, month, onMonth, onShift, onEdit, on
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
             <Assignee id={task.assignee} nameVisible /><TaskStatus status={task.status} />{task.dueDate && <Deadline task={task} today={today} />}
           </div>)}
-          {!items.length && <p className="text-xs text-muted-foreground">No tasks scheduled.</p>}
+          {!items.length && day.date === today && <p className="text-xs text-muted-foreground">No tasks scheduled.</p>}
         </section>;
       })}
       {!days.some(day => !day.outside && ((tasksByDay.get(day.date)?.length || 0) > 0 || (holidayScope !== "none" && holidays.holidays.some(holiday => holiday.date === day.date && (holidayScope === "all" || ["regular", "special", "working"].includes(holiday.kind)))) || day.date === today)) && <p className="py-5 text-center text-sm text-muted-foreground">No scheduled tasks or visible holidays this month.</p>}
       {tasks.some(task => !task.date) && <section aria-label="Unscheduled tasks" className="space-y-2 rounded-lg border border-border p-3"><h4 className="font-semibold">Unscheduled tasks</h4>{tasks.filter(task => !task.date).map(task => <Button key={task.id} variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>)}</section>}
     </div>
     <div className={cn("space-y-4 sm:block", mobileView !== "month" && "hidden")}>
-    <p className="text-xs text-muted-foreground sm:hidden">Swipe to see the full week.</p>
     <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
       <div className="grid min-w-[700px] grid-cols-7">
         {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}

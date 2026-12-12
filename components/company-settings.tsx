@@ -105,7 +105,7 @@ export function CompanySettings({
     <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-6" aria-label={section === "ownership" ? "Company ownership" : "Company invitations"} aria-busy={busy || loading}>
       {section === "invitations" && <>
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-2"><h2 className="text-lg font-semibold">Invitations</h2><p className="leading-relaxed text-muted-foreground">Company code: <strong className="text-foreground wrap-anywhere">{directory.settings.slug}</strong>. Share it for access requests, or create a private invitation link. Links expire after seven days.</p></div>
+          <div className="space-y-2"><h2 className="sr-only">Invitations</h2><p className="leading-relaxed text-muted-foreground">Company code: <strong className="text-foreground wrap-anywhere">{directory.settings.slug}</strong> · Links expire in 7 days.</p></div>
           <Button type="button" variant="ghost" size="icon" aria-label="Refresh invitations" title="Refresh invitations" disabled={busy || loading} onClick={async () => {
             setBusy(true); setError("");
             try { await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load invitations."); }
@@ -127,7 +127,6 @@ export function CompanySettings({
         </div>}
         {loading ? <ContentLoading label="Loading invitations…" /> : !page.items.length ? <p className="py-6 text-center text-muted-foreground">No invitations yet.</p> :
           <div className="overflow-hidden rounded-lg border border-border">
-            <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground sm:hidden">Swipe for invitation details. Actions stay on the right.</p>
             <Table className="min-w-[560px]" containerProps={{ role: "region", "aria-label": "Invitations table", tabIndex: 0 }}>
               <TableHeader className="bg-muted/50"><TableRow className="border-border"><TableHead scope="col" className="px-4">Invited email</TableHead><TableHead scope="col" className="px-4">Role</TableHead><TableHead scope="col" className="px-4">Status</TableHead><TableHead scope="col" className="sticky right-0 bg-card px-4">Actions</TableHead></TableRow></TableHeader>
               <TableBody>{page.items.map(invitation => {
@@ -149,7 +148,7 @@ export function CompanySettings({
       </>}
       {section === "ownership" && directory.settings.ownerUserId === userId && <div className="space-y-4">
         <h2 className="text-lg font-semibold">Company ownership</h2>
-        <p className="leading-relaxed text-muted-foreground">Hand over administration to an active member. They become the sole Company Admin and you become a Member.</p>
+        <p className="leading-relaxed text-muted-foreground">Transfer administration to an active member.</p>
         {error && <p role="alert" className="text-destructive">{error}</p>}
         <FormField label="New company owner"><NativeSelect aria-label="New company owner" value={owner} disabled={busy} onChange={event => { setOwner(event.target.value); setConfirm(false); }}>
           <option value="">Choose an active member</option>

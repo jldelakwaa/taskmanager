@@ -79,8 +79,7 @@ export function CompanyInvitation() {
       <main className="mx-auto w-full max-w-lg px-4 py-8"><section className="mx-auto w-full min-w-0 max-w-md space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8 [&_a]:text-primary [&_a:hover]:underline [&>p]:leading-relaxed" aria-labelledby="invitation-title">
         <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground"><h1 id="invitation-title">Company invitation</h1></div>
         <p>
-          Sign in using the email address that received this invitation.
-          Invitations expire after seven days and can be used once.
+          Use the invited email address. This link expires in 7 days and works once.
         </p>
         {error && <p role="alert">{error}</p>}
         {loading ? (

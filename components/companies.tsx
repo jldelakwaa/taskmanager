@@ -185,10 +185,9 @@ export function Companies({
             setError("");
           }}
         >
-          <p>Enter the company code provided by its administrator.</p>
           <form onSubmit={submit}>
             <fieldset disabled={busy} className="grid min-w-0 gap-5">
-              <FormField label="Company code" description="For example, coliconstruct."><Input
+              <FormField label="Company code"><Input
                   name="slug"
                   required
                   minLength={3}

@@ -112,18 +112,10 @@ export function PreferencesContent() {
             <dt>Time zone</dt>
             <dd>{directory.settings.timezone || "Asia/Manila"}</dd>
           </div>
-          <div>
-            <dt>Workspace data</dt>
-            <dd>{remote ? "Shared tasks and members, saved to your company database" : "Sample tasks and members, stored in this browser"}</dd>
-          </div>
-          <div>
-            <dt>Task statuses</dt>
-            <dd>To do · In progress · Done · On Hold</dd>
-          </div>
         </dl>
-        <Button variant="link" className="h-auto whitespace-normal px-0" asChild><Link href="/">
+        {!remote && <Button variant="link" className="h-auto whitespace-normal px-0" asChild><Link href="/">
           Back to the public page <ArrowUpRight size={15} />
-        </Link></Button>
+        </Link></Button>}
       </section>
     </div>
   );

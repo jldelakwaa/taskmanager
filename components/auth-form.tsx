@@ -242,11 +242,6 @@ function AuthFormContent({
             <h1 id="auth-title">
               {signingUp ? "Create your account" : "Sign in"}
             </h1>
-            <p>
-              {signingUp
-                ? "Use one account to join your companies."
-                : "Access your companies and tasks."}
-            </p>
           </div>
           <Suspense fallback={null}>
             <CallbackMessage />
@@ -285,6 +280,7 @@ function AuthFormContent({
                 </small>
               </Label>
             )}
+            {googleEnabled && <>
             <Button variant="outline"
               type="button"
               onClick={signInWithGoogle}
@@ -294,16 +290,12 @@ function AuthFormContent({
               <GoogleMark />
               Continue with Google
             </Button>
-            {!googleEnabled && (
-              <p className="mt-2 text-center text-xs text-muted-foreground">
-                Google sign-in is being set up.
-              </p>
-            )}
             <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground [&>span]:h-px [&>span]:flex-1 [&>span]:bg-border">
               <span />
               or continue with email
               <span />
             </div>
+            </>}
             <fieldset className="grid min-w-0 gap-4" disabled={pending}>
               {signingUp && (
                 <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-name`}>

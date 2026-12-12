@@ -61,29 +61,18 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         </span>
       </div>
       <section className="space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground [&>h2]:text-lg [&>h2]:font-semibold [&_dl]:grid [&_dl]:gap-3 sm:[&_dl]:grid-cols-[150px_minmax(0,1fr)] [&_dt]:text-muted-foreground [&_dd]:min-w-0 [&_dd]:wrap-anywhere [&_li]:wrap-anywhere [&_li>span]:block [&_dd>span]:block [&_ul]:space-y-3">
-        <h2>Company details</h2>
+        <h2 className="sr-only">Company details</h2>
         <dl>
           <dt>Company code</dt>
           <dd>
             <CompanyCodeSettings company={company} />
           </dd>
-          <dt>Owner</dt>
+          <dt>Company Admin</dt>
           <dd>
             {company.owner_name || "Unassigned"}
             {company.owner_email && <span>{company.owner_email}</span>}
           </dd>
         </dl>
-        <h2>Company administrators</h2>
-        <ul>
-          {company.administrators.map(
-            (admin: { name: string; email: string }) => (
-              <li key={admin.email}>
-                <strong>{admin.name}</strong>
-                <span>{admin.email}</span>
-              </li>
-            ),
-          )}
-        </ul>
         {!company.administrators.length && (
           <p>No active company administrators.</p>
         )}

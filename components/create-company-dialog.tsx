@@ -56,7 +56,7 @@ export function CreateCompanyDialog({
               autoComplete="off"
             />
           </FormField>
-          <FormField label="Company email" description="Used to sign in as Company Admin."><Input
+          <FormField label="Company email" description="Company Admin sign-in."><Input
               name="email"
               type="email"
               required
@@ -65,8 +65,7 @@ export function CreateCompanyDialog({
             />
           </FormField>
           <p>
-            A company code is generated automatically. New accounts use the
-            configured default password; existing accounts keep their password.
+            New accounts use the default password. Existing passwords stay unchanged.
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">

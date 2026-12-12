@@ -121,8 +121,7 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
             </Label>
           ))}
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Use at least 12 characters. Other sessions will be signed out after
-            the change.
+            12+ characters. Changing it signs out your other sessions.
           </p>
           {error && (
             <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

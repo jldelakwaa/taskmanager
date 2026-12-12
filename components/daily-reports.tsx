@@ -66,14 +66,13 @@ export function DailyReports({ initialDate, routed, onDateChange, onOpenTask }: 
     <Tabs value={mode} onValueChange={mode => update({ mode })} className="min-w-0 gap-4">
       <TabsList aria-label="Report view" className="h-10"><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="planned">Planned tasks</TabsTrigger></TabsList>
       <TabsContent value="activity" className="min-w-0 space-y-3">
-        <h2 className="text-base font-semibold">Activity on this day</h2>
-        {remote && role === "Member" && <p className="text-xs text-muted-foreground">Only your own recorded activity is shown.</p>}
+        <h2 className="sr-only">Activity on this day</h2>
         {remote ? <ActivityFeed key={`${new URLSearchParams(query)}-${revision}`} kind="report" query={query} timezone={timezone} onHistory={setHistory} />
           : <div className="rounded-lg border border-border p-6 text-center"><h3 className="font-medium">History belongs to the shared workspace</h3><p className="mt-2 text-muted-foreground">Sign in to see recorded activity. Sample tasks do not have historical work records.</p></div>}
       </TabsContent>
       <TabsContent value="planned" className="min-w-0 space-y-4">
-        <h2 className="text-base font-semibold">Planned tasks for this day</h2>
-        {!plan.length && <div className="py-8 text-center"><h3 className="font-medium">No tasks scheduled</h3><p className="mt-2 text-muted-foreground">No scheduled tasks match these filters.</p></div>}
+        <h2 className="sr-only">Planned tasks for this day</h2>
+        {!plan.length && <div className="py-8 text-center"><h3 className="font-medium">No tasks scheduled</h3></div>}
         <div className="grid min-w-0 gap-4 lg:grid-cols-2">{groups.map(group => {
           const rows = plan.filter(task => task.assignee === group.id).sort((a, b) => a.time.localeCompare(b.time));
           if (!rows.length) return null;

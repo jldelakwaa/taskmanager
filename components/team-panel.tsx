@@ -49,7 +49,6 @@ export function TeamPanel({ onEdit, onToggle, error }: {
       </NativeSelect></div>
     </div>
     <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-      <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground sm:hidden">Swipe the table to see more details. Actions stay on the right.</p>
       <Table className="min-w-[740px]" containerProps={{ role: "region", "aria-label": "Members table", tabIndex: 0 }}>
         <TableHeader className="bg-muted/50"><TableRow className="border-border">
           {["Member", "Role", "Status", "Assigned tasks"].map(label => <TableHead key={label} scope="col" className="px-4 text-muted-foreground">{label}</TableHead>)}
@@ -74,11 +73,11 @@ export function TeamPanel({ onEdit, onToggle, error }: {
               }}>{member.active ? <UserRoundMinus aria-hidden="true" /> : <UserRoundCheck aria-hidden="true" />}</Button>
             </div></TableCell>
           </TableRow>)}
-          {!members.length && <TableRow><TableCell colSpan={5} className="h-40 p-6 text-center"><Users aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching members</h3><p className="mt-1 text-muted-foreground">Try another search or role filter.</p></TableCell></TableRow>}
+          {!members.length && <TableRow><TableCell colSpan={5} className="h-40 p-6 text-center"><Users aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching members</h3></TableCell></TableRow>}
         </TableBody>
       </Table>
     </div>
-    {directory.members.some(member => member.accessRole === "Admin") && <p className="text-xs text-muted-foreground">Hand over company administration in Settings before deactivating the Company Admin.</p>}
+    {directory.members.some(member => member.accessRole === "Admin") && <p className="text-xs text-muted-foreground">Change the Company Admin in Settings.</p>}
   </section>;
 
   return <>

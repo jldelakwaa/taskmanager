@@ -91,8 +91,7 @@ export function CompanyCodeSettings({ company }: { company: Code }) {
           onClose={() => setDraft(null)}
         >
           <p>
-            Share the new code with people signing up. Existing members keep
-            their access.
+            Existing members keep their access.
           </p>
           <form onSubmit={submit}>
             <fieldset disabled={busy} className="grid min-w-0 gap-5">

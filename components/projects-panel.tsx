@@ -43,7 +43,6 @@ export function ProjectsPanel({ onEdit, onToggle }: {
         </Label>
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-        <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground sm:hidden">Swipe the table to see more details. Actions stay on the right.</p>
         <Table className="min-w-[720px]" containerProps={{ role: "region", "aria-label": "Projects table", tabIndex: 0 }}>
           <TableHeader className="bg-muted/50">
             <TableRow className="border-border">
@@ -63,7 +62,7 @@ export function ProjectsPanel({ onEdit, onToggle }: {
                 <TableRow key={project.id} className="border-border">
                   <TableCell className="min-w-60 max-w-sm whitespace-normal p-4 wrap-anywhere">
                     <strong className="font-medium">{project.name}</strong>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{project.description || "No description"}</p>
+                    {project.description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{project.description}</p>}
                   </TableCell>
                   <TableCell className="p-4"><Badge variant={project.archived ? "outline" : "secondary"}>{project.archived ? "Archived" : "Active"}</Badge></TableCell>
                   <TableCell className="p-4 tabular-nums">{assigned.length}</TableCell>
@@ -85,7 +84,6 @@ export function ProjectsPanel({ onEdit, onToggle }: {
             {!projects.length && <TableRow><TableCell colSpan={5} className="h-40 p-6 text-center">
               <FolderClosed aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" />
               <h3 className="font-medium">No matching projects</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{query || archived ? "Try another search or include archived projects." : "Create a project to organize your team's tasks."}</p>
             </TableCell></TableRow>}
           </TableBody>
         </Table>

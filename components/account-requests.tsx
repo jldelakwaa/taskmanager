@@ -95,7 +95,7 @@ export function AccountRequests() {
   if (!remote) return <section className="rounded-xl border border-border bg-card p-6 text-sm"><h2 className="text-lg font-semibold">Account requests</h2><p className="mt-2 text-muted-foreground">Registered accounts appear here when you’re signed in as an administrator.</p></section>;
   return <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-6" aria-labelledby="account-requests-title">
     <div className="flex items-start justify-between gap-3">
-      <div><h2 id="account-requests-title" className="text-lg font-semibold">Account requests</h2><p className="mt-2 text-muted-foreground">Review requests to join this company.</p></div>
+      <div><h2 id="account-requests-title" className="text-lg font-semibold">Account requests</h2></div>
       <Button type="button" variant="ghost" size="icon" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button>
     </div>
     <div className="flex flex-wrap gap-3">
@@ -110,7 +110,7 @@ export function AccountRequests() {
     {message && <p className="rounded-lg bg-secondary p-3 text-secondary-foreground" role="status">{message}</p>}
     {error && <p className="text-destructive" role="alert">{error}</p>}
     {loading ? <ContentLoading label="Loading registered accounts…" />
-      : !accounts.length && !error ? <div className="py-8 text-center"><UserCheck aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3><p className="mt-2 leading-relaxed text-muted-foreground">Only requests and memberships for your company appear here. Refresh to check for new requests.</p></div> : null}
+      : !accounts.length && !error ? <div className="py-8 text-center"><UserCheck aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">{status === "pending" ? "No accounts awaiting access" : "No matching accounts"}</h3></div> : null}
     {!loading && accounts.length > 0 && <div className="grid gap-3">{accounts.map(account => <article className="account-request-card grid min-w-0 gap-4 rounded-lg border border-border p-4 sm:grid-cols-[minmax(0,1fr)_auto]" key={account.id}>
       <div className="min-w-0 space-y-2 wrap-anywhere"><h3 className="font-medium">{account.name}</h3><p>{account.email}</p><p className="text-xs leading-relaxed text-muted-foreground">Registered {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(account.created_at))}</p></div>
       <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">

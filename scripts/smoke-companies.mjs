@@ -563,7 +563,8 @@ try {
   assert.deepEqual(await platform.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies"]);
   await platform.getByRole("link", {name:"Beta Company",exact:true}).click();
   await platform.waitForURL("**/platform/companies/" + betaId);
-  await platform.getByRole("heading",{name:"Company administrators",exact:true}).waitFor();
+  await platform.locator("dt").filter({hasText:/^Company Admin$/}).waitFor();
+  assert.equal(await platform.getByRole("heading",{name:"Company administrators",exact:true}).count(),0);
   assert.equal(await platform.getByRole("button",{name:"Open company administration",exact:true}).count(),0);
   await bob.goto(`${origin}/platform/companies/${betaId}`);
   await bob.getByRole("heading",{name:"Platform access required",exact:true}).waitFor();

@@ -20,13 +20,11 @@ export function AppearanceSettings() {
             {
               id: "light",
               name: "Light",
-              text: "Clean surfaces and clear blue accents.",
               icon: Sun,
             },
             {
               id: "dark",
               name: "Dark",
-              text: "Deep navy tones for a quieter workspace.",
               icon: Moon,
             },
           ] as const
@@ -40,15 +38,10 @@ export function AppearanceSettings() {
             <span className="flex w-full flex-wrap items-center gap-2">
               <option.icon size={17} />
               <strong>{option.name}</strong>
-              {theme === option.id && (
-                <span className="ml-auto text-xs text-primary">Selected</span>
-              )}
             </span>
-            <span className="text-xs font-normal leading-relaxed text-muted-foreground">{option.text}</span>
           </Button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">Saved on this browser.</p>
     </section>
   );
 }

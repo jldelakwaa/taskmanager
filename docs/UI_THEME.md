@@ -230,6 +230,25 @@ Local component customizations to preserve when updating registry components:
   timestamp. Keep source/type information behind the labeled info icon, retain
   refresh and loading announcements, and show actionable source/coverage errors.
 
+### Concise labels across pages and dialogs
+
+- Use one visible heading per context. Do not repeat a tab name as an extra
+  visible heading, describe an obvious form action, or add empty metadata such
+  as “No description.” Keep field labels, record identity, real values and errors.
+- Remove repeated swipe/scroll paragraphs, decorative theme descriptions,
+  selected-state prose and backend/storage explanations from ordinary workflows.
+  Preserve labelled scroll regions, keyboard access and aria-pressed state.
+- Reports/history expose timezone and count semantics through the shared
+  Activity information dialog. Retain historical records and the existing filters.
+- Company management shows the sole Company Admin once, rather than repeating
+  the owner in an administrator list. Keep account requests, invited identity,
+  expiry, password rules and consequential confirmations readable.
+- Task/member/project/company forms retain native validation, pending protection
+  and required instructions. Remove boilerplate around the fields; retain short
+  guidance when a blank value, existing account or password affects behavior.
+- Auth pages omit generic taglines and unavailable provider controls. Public
+  marketing content, recovery results and actionable access/error states remain.
+
 ## Verification
 
 Run `pnpm lint`, `pnpm build`, and the relevant isolated browser suites

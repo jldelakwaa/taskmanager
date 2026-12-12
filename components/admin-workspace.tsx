@@ -217,9 +217,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
             </span>
             <div>
               <h2>Company settings</h2>
-              <p>
-                {remote ? "Applies to everyone on your team." : "Saved in this browser for the demo."}
-              </p>
+              {!remote && <p>Demo settings</p>}
             </div>
           </header>
           <form aria-busy={saving} onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="grid min-w-0 gap-5"><fieldset disabled={saving} className="grid min-w-0 gap-5">
@@ -341,7 +339,7 @@ function MemberDialog({
             autoFocus
           />
         </FormField>}
-        <FormField label={remote ? "Registered email" : "Email (demo)"}>
+        <FormField label={remote ? "Registered email" : "Email (demo)"} description={remote && !member ? "Existing account; no invitation email." : undefined}>
           <Input
             name="email"
             readOnly={remote && Boolean(member)}
@@ -367,10 +365,6 @@ function MemberDialog({
             {error}
           </p>
         )}
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {remote ? "Use an existing account. No invitation is sent."
-            : "Demo entry only."}
-        </p>
         {conflict && <Button variant="outline" type="button" onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>

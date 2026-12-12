@@ -118,15 +118,7 @@ function RecoveryForm({
           <div className="space-y-2 [&>h1]:text-2xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-muted-foreground">
             {done && <CheckCircle2 className="text-primary" size={30} />}
             <h1 id="recovery-title">{title}</h1>
-            {ready && !done && (
-              <p>
-                {mode === "reset"
-                  ? "Use 12–128 characters for your new password."
-                  : mode === "verify"
-                    ? "Enter your account email to request a verification link."
-                    : "Enter your account email to request a reset link."}
-              </p>
-            )}
+            {ready && !done && mode === "reset" && <p>Use 12–128 characters for your new password.</p>}
           </div>
           {done ? (
             <div>

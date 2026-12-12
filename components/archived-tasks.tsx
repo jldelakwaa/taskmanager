@@ -32,7 +32,7 @@ export function ArchivedTasks() {
   return <>
     <details className="archived-tasks space-y-4 border-t border-border p-4 text-sm sm:p-5" onToggle={event => { if (event.currentTarget.open) void load(); }}>
       <summary ref={summary} className="cursor-pointer py-1 font-medium">Archived tasks</summary>
-      <div className="flex items-start justify-between gap-3"><p className="text-xs leading-relaxed text-muted-foreground">Archived tasks keep their history. Restore a task to show it in active views again.</p><Button type="button" variant="ghost" size="icon" aria-label="Refresh archived tasks" title="Refresh archived tasks" disabled={loading || saving} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button></div>
+      <div className="flex items-start justify-between gap-3"><Button type="button" variant="ghost" size="icon" aria-label="Refresh archived tasks" title="Refresh archived tasks" disabled={loading || saving} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button></div>
       {(error || saveError) && !selected && <p role="alert" className="text-destructive">{error || saveError}</p>}
       {loading && <ContentLoading label="Loading archived tasks…" />}
       {!loading && !error && !page.items.length && <p className="py-5 text-center text-muted-foreground">No archived tasks.</p>}
