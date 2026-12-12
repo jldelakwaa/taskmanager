@@ -334,3 +334,9 @@ Use the suites' temporary databases; do not write production data for a UI check
   width, searchable project picker with None, colored priority indicators, and
   an admin-only assignee control at the left of the fixed footer. Members can
   create tasks assigned to themselves; existing progress permissions remain.
+
+- Priority uses the shared Radix Select, with red/blue/green circles in both
+  trigger and menu. The footer assignee select has an accessible label without
+  visible label text. Calendar cells open a day dialog with Table/Timeline tabs,
+  date navigation, holiday details, task links, and date-prefilled creation.
+  Timeline lanes separate overlaps and clip overnight work to the selected day.

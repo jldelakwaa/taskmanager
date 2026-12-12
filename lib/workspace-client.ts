@@ -136,3 +136,33 @@ export function taskMutation(task: Task, old: Task | undefined, timezone: string
   return { version: task.version, title: task.title, description: task.description, status: task.status, priority: task.priority,
     projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };
 }
+
+/** Clip timed work to a local calendar day and allocate lanes by visible overlap. */
+export function dayTimeline(tasks: Task[], date: string) {
+  const minutes = (time: string) => { const [hours, mins] = time.split(":").map(Number); return hours * 60 + mins; };
+  const slots = tasks.filter(task => task.time && plannedOnDate(task, date)).map(task => {
+    const start = task.date === date ? minutes(task.time) : 0;
+    const end = (task.endDate || task.date) === date ? minutes(task.endTime || task.time) : 1440;
+    const top = Math.min(start, 1410);
+    return { task, start, end, top, height: Math.max(end - top, 30), column: 0, columns: 1 };
+  }).filter(slot => slot.end > slot.start).sort((a, b) => a.top - b.top || b.end - a.end || a.task.id.localeCompare(b.task.id));
+  let group: typeof slots = [], lanes: number[] = [], groupEnd = -1;
+  const finish = () => { for (const slot of group) slot.columns = lanes.length; group = []; lanes = []; };
+  for (const slot of slots) {
+    if (slot.top >= groupEnd) finish();
+    let lane = lanes.findIndex(end => end <= slot.top);
+    if (lane < 0) lane = lanes.length;
+    slot.column = lane;
+    lanes[lane] = slot.top + slot.height;
+    groupEnd = Math.max(...lanes);
+    group.push(slot);
+  }
+  finish();
+  return slots;
+}
+
+export function dayTaskTime(task: Task, date: string) {
+  if (!plannedOnDate(task, date)) return "Due today";
+  if (!task.time) return "All day";
+  return `${task.date === date ? task.time : "00:00"}–${(task.endDate || task.date) === date ? task.endTime || task.time : "24:00"}`;
+}

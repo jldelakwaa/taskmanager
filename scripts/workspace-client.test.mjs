@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate } from "../lib/workspace-client.ts";
+import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks } from "../lib/preview-tasks.ts";
 
@@ -135,4 +135,30 @@ test("Member creation serializes task details while existing changes remain prog
   assert.equal(result.assigneeId, "member");
   assert.equal(result.projectId, null);
   assert.equal(result.allDayDate, "2026-12-12");
+});
+
+const timed = (id, time, endTime, date = "2026-12-12", endDate = date) => ({ id, title: id, date, time, endTime, endDate, status: "To do", priority: "Medium" });
+test("day timeline places overlapping tasks in separate lanes and reuses lanes at boundaries", () => {
+  const slots = dayTimeline([timed("long", "09:00", "11:00"), timed("a", "09:30", "10:00"), timed("b", "10:00", "10:30"), timed("later", "12:00", "13:00")], "2026-12-12");
+  assert.equal(slots[0].columns, 2);
+  assert.notEqual(slots[0].column, slots[1].column);
+  assert.equal(slots[1].column, slots[2].column);
+  assert.equal(slots[3].columns, 1);
+  assert.equal(slots[0].top, 540);
+  assert.equal(slots[0].height, 120);
+});
+test("day timeline clips overnight work and excludes exclusive midnight endings and all-day tasks", () => {
+  const tasks = [timed("overnight", "22:00", "02:00", "2026-12-11", "2026-12-12"), timed("midnight", "22:00", "00:00", "2026-12-11", "2026-12-12"), { ...timed("all", "", ""), endDate: "2026-12-14" }];
+  const slots = dayTimeline(tasks, "2026-12-12");
+  assert.equal(slots.length, 1);
+  assert.equal(slots[0].start, 0); assert.equal(slots[0].end, 120);
+  assert.equal(dayTaskTime(tasks[0], "2026-12-12"), "00:00–02:00");
+  assert.equal(dayTaskTime(tasks[2], "2026-12-12"), "All day");
+  assert.equal(dayTaskTime({ ...tasks[2], date: "" }, "2026-12-12"), "Due today");
+});
+test("short timeline tasks remain clickable without drawing over adjacent events", () => {
+  const slots = dayTimeline([timed("short", "09:00", "09:05"), timed("next", "09:10", "09:15"), timed("late", "23:59", "00:00", "2026-12-12", "2026-12-13")], "2026-12-12");
+  assert.equal(slots[0].height, 30);
+  assert.notEqual(slots[0].column, slots[1].column);
+  assert.ok(slots.every(slot => slot.top + slot.height <= 1440));
 });

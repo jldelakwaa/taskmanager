@@ -391,10 +391,10 @@ function TaskDialog({
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><FormField label="Assignee"><NativeSelect name="assignee" defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""}>
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><NativeSelect aria-label="Assignee" title="Assignee" name="assignee" defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""}>
     {remote && <option value="">Unassigned</option>}
     {members.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-  </NativeSelect></FormField></div>;
+  </NativeSelect></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"

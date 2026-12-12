@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type ReactNode, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Clock3, Flag, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
@@ -16,8 +16,12 @@ import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { PrioritySelect, PriorityLabel } from "./ui/priority-select";
+import dynamic from "next/dynamic";
 import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+
+const CalendarDayDialog = dynamic(() => import("./calendar-day-dialog").then(module => module.CalendarDayDialog));
 
 export type TaskView = "board" | "table" | "calendar" | "daily";
 const statusIcons = { "To do": Circle, "In progress": Clock3, Done: CheckCheck, "On Hold": Pause };
@@ -31,7 +35,7 @@ export function TaskStatus({ status }: { status: Status }) {
 }
 
 function Priority({ task }: { task: Task }) {
-  return <Badge variant="outline" className={task.priority === "High" ? "text-destructive" : undefined}><Flag aria-hidden="true" />{task.priority}</Badge>;
+  return <Badge variant="outline"><PriorityLabel priority={task.priority} /></Badge>;
 }
 
 function Assignee({ id, nameVisible = false }: { id: string; nameVisible?: boolean }) {
@@ -181,10 +185,10 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
         <TableHead scope="col" className="px-4 text-muted-foreground">Scheduled date</TableHead>
         <TableHead scope="col" className="sticky right-0 bg-card px-4 text-muted-foreground">Actions</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{sorted.map(task => <TableRow key={task.id} className="cursor-pointer border-border focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} onClick={event => { if (!(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
+      <TableBody>{sorted.map(task => <TableRow key={task.id} className="cursor-pointer border-border focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
         <TableCell className="min-w-52 max-w-sm whitespace-normal p-4 wrap-anywhere"><Button variant="link" className="block h-auto min-h-9 w-full px-0 text-left font-medium whitespace-normal text-foreground" onClick={() => onEdit(task)}>{task.title}</Button><p className="mt-1 text-xs text-muted-foreground">{task.project}</p><TaskChecklist task={task} disabled={saving} onUpdate={onUpdate} /></TableCell>
         <TableCell className="min-w-36 p-4"><Assignee id={task.assignee} nameVisible /></TableCell>
-        <TableCell className="min-w-44 p-4">{onUpdate ? <NativeSelect size="sm" aria-label={`Status for ${task.title}`} disabled={saving} value={task.status} onChange={event => void onUpdate({ ...task, status: event.target.value as Status })}>{STATUSES.map(status => <option key={status}>{status}</option>)}</NativeSelect> : <TaskStatus status={task.status} />}</TableCell><TableCell className="min-w-36 p-4">{onUpdate && (!remote || role === "Admin") ? <NativeSelect size="sm" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onChange={event => void onUpdate({ ...task, priority: event.target.value as Task["priority"] })}>{["High", "Medium", "Low"].map(priority => <option key={priority}>{priority}</option>)}</NativeSelect> : <Priority task={task} />}</TableCell>
+        <TableCell className="min-w-44 p-4">{onUpdate ? <NativeSelect size="sm" aria-label={`Status for ${task.title}`} disabled={saving} value={task.status} onChange={event => void onUpdate({ ...task, status: event.target.value as Status })}>{STATUSES.map(status => <option key={status}>{status}</option>)}</NativeSelect> : <TaskStatus status={task.status} />}</TableCell><TableCell className="min-w-36 p-4">{onUpdate && (!remote || role === "Admin") ? <PrioritySelect className="h-8" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onValueChange={priority => void onUpdate({ ...task, priority })} /> : <Priority task={task} />}</TableCell>
         <TableCell className="min-w-36 p-4">{task.dueDate ? <Deadline task={task} today={today} /> : <span className="text-xs text-muted-foreground">No deadline</span>}</TableCell>
         <TableCell className="p-4">{displayDate(task.date, today)}</TableCell>
         <TableCell className="sticky right-0 bg-card p-3"><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
@@ -201,6 +205,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
 }) {
   const { directory, remote, role, saving, error: saveError } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [dateMode, setDateMode] = useState<CalendarDateMode>("duration");
   const [move, setMove] = useState<{ before: Task; after: Task; target: string; mode: CalendarDateMode } | null>(null);
   const [moveError, setMoveError] = useState("");
@@ -210,7 +215,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
   const [mobileView, setMobileView] = useState<"agenda" | "month">("agenda");
   const monday = directory.settings.weekStartsOn === "Monday";
   const days = useMemo(() => calendarDays(month, monday), [month, monday]);
-  const years = [...new Set(days.map(day => day.date.slice(0, 4)))].sort().join(",");
+  const years = [...new Set([...days.map(day => day.date.slice(0, 4)), ...(selectedDay ? [selectedDay.slice(0, 4)] : [])])].sort().join(",");
   const holidays = usePhilippineHolidays(years);
   const tasksByDay = useMemo(() => new Map(days.map(day => [day.date, tasks.filter(task => taskOnCalendarDate(task, day.date, dateMode))])), [days, tasks, dateMode]);
   function dropOnDate(event: DragEvent<HTMLElement>, date: string) {
@@ -252,8 +257,8 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         const items = tasksByDay.get(day.date) || [];
         const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
         if (!items.length && !dayHolidays.length && day.date !== today) return null;
-        return <section key={day.date} aria-label={`Agenda for ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
-          <div className="flex min-w-0 items-center gap-1"><h4 className="shrink-0 text-sm font-semibold">{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
+        return <section key={day.date} aria-label={`Agenda for ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
+          <div className="flex min-w-0 items-center gap-1"><h4 className="min-w-0 text-sm font-semibold"><Button variant="ghost" className="h-auto px-1 py-2 whitespace-normal text-left" aria-label={`View tasks for ${day.date}`} onClick={() => setSelectedDay(day.date)}>{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</Button></h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
           {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
@@ -271,9 +276,9 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}
         {days.map(day => {
           const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
-          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("group relative min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>*]:opacity-40")}>
+          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("group relative min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>*]:opacity-40")}>
           <div className="flex min-w-0 items-center gap-1">
-            <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => onReport(day.date)}>{day.day}</Button>
+            <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View tasks for ${day.date}`} title={`View tasks for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => setSelectedDay(day.date)}>{day.day}</Button>
             <HolidaySummary date={day.date} holidays={dayHolidays} />
           </div>
           {(tasksByDay.get(day.date) || []).map(task => <Button key={task.id} variant="secondary" draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", day.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("block h-auto min-h-8 w-full border border-l-4 border-border px-2 py-1 text-left text-xs whitespace-normal wrap-anywhere", statusAccents[task.status])} title={task.title} onClick={() => onEdit(task)}>{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</Button>)}
@@ -284,6 +289,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
     </div>
       </div>
     </div>
+    {selectedDay && <CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} />}
     {scheduling && <FormDialog title="Schedule task" closeLabel="Close scheduling" onClose={() => setScheduling(null)}>
       <p className="font-semibold wrap-anywhere">{scheduling.title}</p>
       <FormField label={dateMode === "deadline" ? "Deadline" : "Start date"}><Input type="date" aria-label="Schedule date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} /></FormField>
