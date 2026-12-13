@@ -235,7 +235,8 @@ focus events share one refresh while a committed save still receives a newer
 snapshot afterward. Production and development route profiles completed; no
 production data was changed by the profiling fixtures.
 
-Task presentation uses an allowlisted seven-color key (default blue) and optional
+Task presentation accepts the seven legacy preset keys (default blue) or a six-digit
+`#RRGGBB` color, enforced by the API and a database check. It also stores an optional
 validated rich-text document. `description` remains canonical plain text for
 reports, exports, and legacy clients. Unsupported nodes, arbitrary HTML
 attributes, links, excessive nesting and overlong descriptions are rejected.

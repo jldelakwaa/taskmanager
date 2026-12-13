@@ -396,3 +396,15 @@ Use the suites' temporary databases; do not write production data for a UI check
   filters so hidden controls cannot hide calendar work. Assignment shortcuts remain.
   Table keeps New task at the right of its search/refresh row. Omit the separate
   deadline-count and New task strip from every task view.
+
+- Task modes share the same full-width page gutters and fixed-height view toolbar.
+  Keep mode tabs in the same position; Table search, Refresh, Filters and New task
+  occupy a separate row, with Filters immediately before New task. On phones the
+  search field spans its own row so it remains usable.
+- Shared shell tokens add logo-blue headers, pale-blue sidebars and blue-tinted
+  toolbars in light mode, with matching dark surfaces. Keep content cards neutral
+  and preserve readable text/focus states; use these tokens across all app pages.
+- Task colors support existing named presets and validated six-digit hex values.
+  The shared popover offers swatches, a native custom picker and hex entry.
+  Custom event/card fills mix the selected color with the current theme surface
+  and use the normal foreground for contrast. Preserve legacy preset values.

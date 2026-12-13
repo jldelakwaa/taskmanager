@@ -33,9 +33,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 11);
+      assert.equal((await migrateWorkspace(pool)).length, 12);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 11);
+      assert.equal((await migrateWorkspace(pool, true)).length, 12);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -292,9 +292,15 @@ test("workspace database integration", async t => {
       const doc = {type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Important",marks:[{type:"bold"}]}]},{type:"bulletList",content:[{type:"listItem",content:[{type:"paragraph",content:[{type:"text",text:"Follow up"}]}]}]}]};
       const row = await save("admin", "tasks", null, {title:"Rich notes",color:"purple",descriptionDoc:doc,description:"untrusted plain text",assigneeId:"member"});
       assert.equal(row.color,"purple");assert.equal(row.description,"Important\nFollow up");assert.deepEqual(row.description_doc,doc);
-      for(const body of [{color:"#ffffff"},{descriptionDoc:{type:"doc",content:[{type:"image",attrs:{src:"javascript:alert(1)"}}]}},{descriptionDoc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"X",marks:[{type:"link",attrs:{href:"javascript:alert(1)"}}]}]}]}}])await assert.rejects(save("admin","tasks",row.id,{version:row.version,...body}),rejected(400));
+      for(const body of [{color:"#ffzzzz"},{descriptionDoc:{type:"doc",content:[{type:"image",attrs:{src:"javascript:alert(1)"}}]}},{descriptionDoc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"X",marks:[{type:"link",attrs:{href:"javascript:alert(1)"}}]}]}]}}])await assert.rejects(save("admin","tasks",row.id,{version:row.version,...body}),rejected(400));
       await assert.rejects(save("member","tasks",row.id,{version:row.version,color:"red"}),rejected(403));
+
       const done=await save("member","tasks",row.id,{version:row.version,status:"Done"});assert.deepEqual(done.description_doc,doc);assert.equal(done.color,"purple");
+      const custom = await save("admin","tasks",row.id,{version:done.version,color:"#19a7ce"});
+      assert.equal(custom.color,"#19a7ce");
+      for (const color of ["#fff","#12345678","red; background:url(x)","var(--primary)",123]) {
+        await assert.rejects(save("admin","tasks",row.id,{version:custom.version,color}),rejected(400));
+      }
     });
     await t.test("birthdays expose only shared month/day for active members in the selected company", async () => {
       const profilePool = { ...pool, query };

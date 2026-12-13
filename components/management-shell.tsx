@@ -42,12 +42,12 @@ export function ManagementShell({
       <SidebarLabel className="block w-full shrink whitespace-normal"><BrandLogo priority /></SidebarLabel>
     </Link>
     <nav aria-label="Management pages" className="grid gap-2">
-      <Button variant={accountSettings ? "ghost" : "secondary"} className={desktop ? sidebarItemClass : "h-11 justify-start px-4"} asChild>
+      <Button variant={accountSettings ? "ghost" : "default"} className={desktop ? sidebarItemClass : "h-11 justify-start px-4"} asChild>
         <Link prefetch={false} href={mode === "platform" ? "/platform" : "/companies?switch=1"} title={mode === "platform" ? "Companies" : "Choose company"} aria-current={accountSettings ? undefined : "page"} onClick={() => setOpen(false)}>
           {mode === "platform" ? <ShieldCheck aria-hidden="true" /> : <Building2 aria-hidden="true" />}<SidebarLabel>{mode === "platform" ? "Companies" : "Choose company"}</SidebarLabel>
         </Link>
       </Button>
-      <Button variant={accountSettings ? "secondary" : "ghost"} className={desktop ? sidebarItemClass : "h-11 justify-start px-4"} asChild><Link prefetch={false} href="/account" title="Account settings" aria-label="Account settings" aria-current={accountSettings ? "page" : undefined} onClick={() => setOpen(false)}><Settings aria-hidden="true" /><SidebarLabel>Account settings</SidebarLabel></Link></Button>
+      <Button variant={accountSettings ? "default" : "ghost"} className={desktop ? sidebarItemClass : "h-11 justify-start px-4"} asChild><Link prefetch={false} href="/account" title="Account settings" aria-label="Account settings" aria-current={accountSettings ? "page" : undefined} onClick={() => setOpen(false)}><Settings aria-hidden="true" /><SidebarLabel>Account settings</SidebarLabel></Link></Button>
     </nav>
     {user && <div className="mt-auto flex items-center gap-3 border-t border-border pt-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"><UserRound size={18} aria-hidden="true" /></span>

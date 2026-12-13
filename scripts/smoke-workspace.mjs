@@ -351,7 +351,7 @@ try {
     await changeTheme(memberPage, theme);
     for (const width of [390, 320]) {
       await memberPage.setViewportSize({ width, height: 844 });
-      await memberPage.getByRole("heading", { name: "No tasks assigned yet", exact: true }).waitFor();
+      assert.equal(await memberPage.getByRole("heading", { name: "No tasks assigned yet", exact: true }).count(),0);
       assert.equal(await memberPage.getByRole("link", { name: "Open Projects", exact: true }).count(), 0);
       assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await memberPage.screenshot({ path: `.artifacts/flow-member-no-assignments-${theme}-${width}.png`, animations: "disabled", fullPage: true });
@@ -1392,7 +1392,7 @@ try {
   await rangeEditor.getByRole("textbox", { name: "Description", exact: true }).fill("Important description");
   await rangeEditor.getByRole("textbox", { name: "Description", exact: true }).press("ControlOrMeta+a");
   await rangeEditor.getByRole("button", { name: "Bold", exact: true }).click();
-  await rangeEditor.getByRole("combobox", { name: "Task color", exact: true }).click(); await adminPage.getByRole("option", { name: "Purple", exact: true }).click();
+  await rangeEditor.getByRole("button", { name: "Task color", exact: true }).click(); await adminPage.getByRole("button", { name: "Purple", exact: true }).click();
   await rangeEditor.getByRole("button", { name: "Create task", exact: true }).click(); await rangeEditor.waitFor({ state: "hidden" });
   const richRow = (await pool.query("SELECT color,description,description_doc,all_day_date::text AS start,due_date::text AS finish FROM tm_task WHERE title='Rich color range verification'")).rows[0];
   assert.equal(richRow.color,"purple");assert.equal(richRow.description,"Important description");assert.equal(richRow.start,"2026-12-16");assert.equal(richRow.finish,"2026-12-18");assert.ok(richRow.description_doc.content[0].content[0].marks.some(mark=>mark.type==="bold"));

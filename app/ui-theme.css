@@ -6,6 +6,11 @@
 }
 
 :root {
+  --shell-header: #184d7c;
+  --shell-header-foreground: #f5faff;
+  --shell-sidebar: #e7f1fb;
+  --surface-toolbar: #eaf3fc;
+  --task-color-tint: 14%;
   --task-blue-bg: #e7f1ff;
   --task-blue-fg: #143e70;
   --task-blue-border: #93b8e6;
@@ -66,6 +71,11 @@
 }
 
 html[data-theme="dark"] {
+  --shell-header: #123957;
+  --shell-header-foreground: #e8f4ff;
+  --shell-sidebar: #142b40;
+  --surface-toolbar: #1a344d;
+  --task-color-tint: 22%;
   --task-blue-bg: #183858;
   --task-blue-fg: #d5e7ff;
   --task-blue-border: #456c96;
@@ -125,6 +135,10 @@ html[data-theme="dark"] {
 }
 
 @theme inline {
+  --color-shell-header: var(--shell-header);
+  --color-shell-header-foreground: var(--shell-header-foreground);
+  --color-shell-sidebar: var(--shell-sidebar);
+  --color-surface-toolbar: var(--surface-toolbar);
   --color-task-blue-bg: var(--task-blue-bg);
   --color-task-blue-fg: var(--task-blue-fg);
   --color-task-blue-border: var(--task-blue-border);

@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import { isTaskColor } from "./task-color-values.mjs";
 import type { Task } from "./preview-tasks";
 export const TASK_COLORS = [
   { value: "blue", label: "Blue", classes: "bg-task-blue-bg text-task-blue-fg border-task-blue-border border-l-task-blue-solid", dot: "bg-task-blue-solid" },
@@ -8,4 +10,7 @@ export const TASK_COLORS = [
   { value: "teal", label: "Teal", classes: "bg-task-teal-bg text-task-teal-fg border-task-teal-border border-l-task-teal-solid", dot: "bg-task-teal-solid" },
   { value: "gray", label: "Gray", classes: "bg-task-gray-bg text-task-gray-fg border-task-gray-border border-l-task-gray-solid", dot: "bg-task-gray-solid" },
 ] as const;
-export const taskColor = (task: Pick<Task, "color">) => TASK_COLORS.find(item => item.value === task.color) || TASK_COLORS[0];
+export function taskColor(task: Pick<Task, "color">): { classes: string; style?: CSSProperties } {
+  if (task.color?.startsWith("#") && isTaskColor(task.color)) return { classes: "", style: { "--task-custom": task.color, backgroundColor: "color-mix(in srgb, var(--task-custom) var(--task-color-tint), var(--card))", color: "var(--foreground)", borderColor: "color-mix(in srgb, var(--task-custom) 55%, var(--border))", borderLeftColor: task.color } as CSSProperties };
+  return TASK_COLORS.find(item => item.value === task.color) || TASK_COLORS[0];
+}

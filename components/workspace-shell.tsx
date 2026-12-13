@@ -21,7 +21,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/
 
 export type WorkspaceNavItem = { id: string; label: string; icon: LucideIcon; active: boolean; href?: string; count?: number; select: () => void };
 
-export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, calendarMode = false, headerActions, children }: {
+export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, calendarMode = false, headerActions, taskMode = false, children }: {
   title: string; badge?: ReactNode; access?: WorkspaceAccess;
   navigation: WorkspaceNavItem[];
   navigating: boolean;
@@ -30,6 +30,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   calendarMode?: boolean;
+  taskMode?: boolean;
   headerActions?: ReactNode;
   children: ReactNode;
 }) {
@@ -51,7 +52,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
     </Link>
     <SidebarLabel className="block truncate text-xs font-medium text-muted-foreground">{remote ? companyRoleLabel(role) : directory.settings.name}</SidebarLabel>
     <nav className="sidebar-nav grid w-full gap-1" aria-label="Workspace pages">
-      {navigation.map(item => <Button key={item.id} variant={item.active ? "secondary" : "ghost"} className={desktop ? sidebarItemClass : "h-11 w-full justify-start px-4"} aria-label={item.label} title={item.label} aria-current={item.active ? "page" : undefined} onClick={() => { item.select(); setOpen(false); }}>
+      {navigation.map(item => <Button key={item.id} variant={item.active ? "default" : "ghost"} className={desktop ? sidebarItemClass : "h-11 w-full justify-start px-4"} aria-label={item.label} title={item.label} aria-current={item.active ? "page" : undefined} onClick={() => { item.select(); setOpen(false); }}>
         <item.icon aria-hidden="true" /><SidebarLabel>{item.label}</SidebarLabel>{item.count !== undefined && <SidebarLabel className="ml-auto"><Badge variant="outline">{item.count}</Badge></SidebarLabel>}
       </Button>)}
     </nav>
@@ -82,7 +83,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
           actions={<>{headerActions}{access?.mode === "authenticated" ? <HeaderSettingsMenu workspaceSettings={role === "Admin" ? "/admin/settings" : undefined} platformAdmin={access.platformAdmin} /> : <><ThemeToggle className="shrink-0" /><Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button></>}</>}>
           {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>}
         </AppHeader>
-        <main id="main-content" tabIndex={-1} className={cn("workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8", calendarMode && "flex w-full min-h-0 max-w-none flex-1 flex-col space-y-0 overflow-hidden p-2 sm:p-2 lg:p-2")}>{children}</main>
+        <main id="main-content" tabIndex={-1} className={cn("workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8", taskMode && "w-full max-w-none p-2 sm:p-2 lg:p-2", calendarMode && "flex w-full min-h-0 max-w-none flex-1 flex-col space-y-0 overflow-hidden p-2 sm:p-2 lg:p-2")}>{children}</main>
       </div>
     </div>
   </Sheet>;

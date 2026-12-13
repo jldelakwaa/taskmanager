@@ -72,9 +72,9 @@ function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChan
   return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
 }
 
-export function TaskFilters({ actions, searchRef, assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
+export function TaskFilters({ refreshAction, actions, searchRef, assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
   searchRef?: RefObject<HTMLInputElement | null>;
-  actions?: ReactNode; assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
+  refreshAction?: ReactNode; actions?: ReactNode; assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
   month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
   query: string; onQuery: (value: string) => void; project: string; onProject: (value: string) => void;
@@ -92,12 +92,14 @@ export function TaskFilters({ actions, searchRef, assignmentActions, heading, co
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
   const showAssignment = !month && view !== "calendar" && view !== "daily" && !!assignmentActions;
   return <>
-    <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-card px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
+    <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-surface-toolbar px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
-      {!calendarOnly && <div role="group" aria-label="Task view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:ml-auto">
-        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "outline" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
+      {!calendarOnly && <div role="group" aria-label="Task view" className="flex gap-1 rounded-lg bg-secondary p-1 ml-auto">
+        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
-    {tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
+    </div>
+    {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
+      <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
       if (!filtersOpen) requestAnimationFrame(() => {
         const panel = filtersRef.current;
@@ -106,10 +108,7 @@ export function TaskFilters({ actions, searchRef, assignmentActions, heading, co
         const gap = panel.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - 12;
         if (gap < 0 || panel.getBoundingClientRect().bottom > innerHeight) window.scrollBy({ top: gap, behavior: "smooth" });
       });
-    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}
-    </div>
-    {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
-      <div className="relative min-w-0 max-w-64 flex-1"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{actions}
+    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}{actions}
     </div>}
     {!calendarOnly && (view === "table" || view === "board") && <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
     {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
@@ -157,7 +156,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
         <div className="flex items-center gap-2"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><h3 className="text-sm font-medium">{status}</h3><Badge variant="outline">{items.length}</Badge>
           {canManage && status === "To do" && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task to ${status}`} title={`Add task to ${status}`} disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" /></Button>}
         </div>
-        {items.map(task => <article key={task.id} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", taskColor(task).classes)} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
+        {items.map(task => <article key={task.id} style={taskColor(task).style} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", taskColor(task).classes)} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
           <div className="flex min-w-0 items-center justify-between gap-2"><Badge variant="secondary" className="project-tag min-w-0 max-w-full shrink truncate" title={task.project}>{task.project}</Badge><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></div>
           <Button variant="link" className={cn("block h-auto min-h-9 w-full px-0 py-0 text-left text-sm font-semibold whitespace-normal text-foreground wrap-anywhere", task.status === "Done" && "text-muted-foreground")} onClick={() => onEdit(task)}>{task.title}</Button>
           <Assignee id={task.assignee} nameVisible />
@@ -274,7 +273,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
       draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", segmentDate(segment, event)); event.dataTransfer.effectAllowed = "move"; }}
       onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => { event.stopPropagation(); dropOnDate(event, segmentDate(segment, event)); }}
       className={cn("z-10 flex h-6 min-w-0 justify-start gap-1 overflow-hidden border border-l-4 border-border px-2 py-1 text-left text-xs font-medium", taskColor(task).classes, floating ? "mx-1 self-start" : "absolute right-1 left-1", segment.continuesBefore && "rounded-l-none", segment.continuesAfter && "rounded-r-none", segment.dates.every(date => !date.startsWith(month.slice(0, 7))) && "opacity-40")}
-      style={floating ? { gridColumn: `${segment.start + 1} / span ${segment.length}`, gridRow: segment.lane + offset + 2 } : { top: `calc(2rem - 2px + ${segment.lane + offset} * 1.625rem)` }} title={`${task.title} · ${task.date || task.dueDate}${task.endDate && task.endDate !== task.date ? ` – ${task.endDate}` : ""}`} onClick={() => onEdit(task)}>
+      style={{ ...taskColor(task).style, ...(floating ? { gridColumn: `${segment.start + 1} / span ${segment.length}`, gridRow: segment.lane + offset + 2 } : { top: `calc(2rem - 2px + ${segment.lane + offset} * 1.625rem)` }) }} title={`${task.title} · ${task.date || task.dueDate}${task.endDate && task.endDate !== task.date ? ` – ${task.endDate}` : ""}`} onClick={() => onEdit(task)}>
       {segment.continuesBefore && <ChevronLeft aria-hidden="true" className="size-3 shrink-0" />}<span className="min-w-0 truncate">{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</span>{segment.continuesAfter && <ChevronRight aria-hidden="true" className="ml-auto size-3 shrink-0" />}
     </Button>;
   }
@@ -294,7 +293,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
       }}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">To do</h3><Button variant="ghost" size="icon" disabled={saving} aria-label="Add task to To do" title="Add task to To do" onClick={() => { setPoolOpen(false); onNew(today); }}><Plus aria-hidden="true" /></Button></div>
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
-          {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
+          {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} style={taskColor(task).style} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
             <Button variant="link" className="h-auto w-full justify-start px-0 py-0 text-left text-sm whitespace-normal text-foreground wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project} · {task.date || "Unscheduled"}</p>
             <div className="flex flex-wrap items-center justify-between gap-1"><TaskStatus status={task.status} />{canManage && <Button variant="ghost" size="icon" disabled={saving} aria-label={`Schedule ${task.title}`} title={`Schedule ${task.title}`} onClick={() => { setPoolOpen(false); setScheduling(task); setMoveError(""); setScheduleDate(dateMode === "deadline" ? task.dueDate || today : task.date || today); }}><CalendarDays aria-hidden="true" /></Button>}</div>
@@ -321,7 +320,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         return <section key={day.date} aria-label={`Agenda for ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
           <div className="flex min-w-0 items-center gap-1"><h4 className="min-w-0 text-sm font-semibold"><Button variant="ghost" className="h-auto px-1 py-2 whitespace-normal text-left" aria-label={`View tasks for ${day.date}`} onClick={() => setSelectedDay(day.date)}>{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</Button></h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
           <BirthdaySummary members={birthdaysOnDate(directory.members, day.date)} date={day.date} />
-          {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
+          {items.map(task => <div key={task.id} style={taskColor(task).style} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
             <Assignee id={task.assignee} nameVisible /><TaskStatus status={task.status} />{task.dueDate && <Deadline task={task} today={today} />}
