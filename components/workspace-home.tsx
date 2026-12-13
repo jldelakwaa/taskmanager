@@ -46,6 +46,7 @@ import {
   FolderClosed,
   Info,
   History,
+  UserRound,
   LayoutDashboard,
   Search,
   ListTodo,
@@ -392,7 +393,8 @@ function TaskDialog({
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Low"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><SearchPicker aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
+  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -414,10 +416,7 @@ function TaskDialog({
             placeholder="Add a little context for your team…"
           />
         </FormField>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Project"><SearchPicker name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>
-          {!task && priorityField}
-        </div>
+        {!task && <div className="max-w-48">{priorityField}</div>}
         {task && <div className="grid gap-4 sm:grid-cols-2">{!progressOnly && statusField}{priorityField}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-4">
@@ -456,11 +455,11 @@ function TaskDialog({
         {(!progressOnly || subtasks.length > 0) && <ChecklistEditor items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
-        <FormDialogFooter spread={canAssign}>
-          {assigneeField}
-          <Button type="submit" pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>
+        <FormDialogFooter spread controlsClassName="gap-2">
+          <div className={task || !canAssign ? "flex min-w-0 flex-1 items-center gap-1.5" : "flex min-w-0 flex-1 basis-full items-center gap-1.5 min-[380px]:basis-0"}>{assigneeField}{projectField}</div>
+          <Button type="submit" className="ml-auto" pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>
             <Check size={16} />
-            {progressOnly ? "Save progress" : task ? "Save changes" : "Create task"}
+            {progressOnly ? "Save progress" : task ? "Save" : "Create task"}
           </Button>
         </FormDialogFooter>
       </form>

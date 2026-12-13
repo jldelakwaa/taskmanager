@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type ReactNode, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
+import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
@@ -221,6 +222,26 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
   const years = [...new Set([...days.map(day => day.date.slice(0, 4)), ...(selectedDay ? [selectedDay.slice(0, 4)] : [])])].sort().join(",");
   const holidays = usePhilippineHolidays(years);
   const tasksByDay = useMemo(() => new Map(days.map(day => [day.date, tasks.filter(task => taskOnCalendarDate(task, day.date, dateMode))])), [days, tasks, dateMode]);
+  const weeks = useMemo(() => Array.from({ length: days.length / 7 }, (_, index) => {
+    const week = days.slice(index * 7, index * 7 + 7);
+    const segments = calendarWeekLayout(tasks, week.map(day => day.date), (task, date) => taskOnCalendarDate(task, date, dateMode));
+    return { days: week, segments, lanes: Math.max(2, ...segments.map(segment => segment.lane + 1)) };
+  }), [days, tasks, dateMode]);
+  function segmentDate(segment: CalendarSegment, event: DragEvent<HTMLElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const index = Math.max(0, Math.min(segment.length - 1, Math.floor((event.clientX - bounds.left) / (bounds.width / segment.length))));
+    return segment.dates[index];
+  }
+  function eventBar(segment: CalendarSegment, floating: boolean) {
+    const { task } = segment;
+    return <Button key={task.id} variant="secondary" data-calendar-task={task.id} data-segment-start={segment.dates[0]} data-segment-end={segment.dates[segment.length - 1]} data-continuation-before={segment.continuesBefore || undefined} data-continuation-after={segment.continuesAfter || undefined}
+      draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", segmentDate(segment, event)); event.dataTransfer.effectAllowed = "move"; }}
+      onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => { event.stopPropagation(); dropOnDate(event, segmentDate(segment, event)); }}
+      className={cn("z-10 flex h-8 min-w-0 justify-start gap-1 overflow-hidden border border-l-4 border-border px-2 py-1 text-left text-xs font-medium", statusAccents[task.status], floating ? "mx-1 self-start" : "absolute right-1 left-1", segment.continuesBefore && "rounded-l-none", segment.continuesAfter && "rounded-r-none", segment.dates.every(date => !date.startsWith(month.slice(0, 7))) && "opacity-40")}
+      style={floating ? { gridColumn: `${segment.start + 1} / span ${segment.length}`, gridRow: segment.lane + 2 } : { top: `calc(3.25rem + ${segment.lane} * 2.25rem)` }} title={`${task.title} · ${task.date || task.dueDate}${task.endDate && task.endDate !== task.date ? ` – ${task.endDate}` : ""}`} onClick={() => onEdit(task)}>
+      {segment.continuesBefore && <ChevronLeft aria-hidden="true" className="size-3 shrink-0" />}<span className="min-w-0 truncate">{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</span>{segment.continuesAfter && <ChevronRight aria-hidden="true" className="ml-auto size-3 shrink-0" />}
+    </Button>;
+  }
   function dropOnDate(event: DragEvent<HTMLElement>, date: string) {
     event.preventDefault(); if (!canManage || saving) return;
     const task = tasks.find(task => task.id === event.dataTransfer.getData("text/plain"));
@@ -243,7 +264,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
         if (!task || (!task.date && !task.time && task.status === "To do")) return;
         setMoveError(""); setMove({ before: task, after: returnTaskToTodo(task), target: "", mode: "duration" });
       }}>
-        <h3 className="font-semibold">To do</h3>
+        <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">To do</h3><Button variant="ghost" size="icon" disabled={saving} aria-label="Add task to To do" title="Add task to To do" onClick={() => onNew(today)}><Plus aria-hidden="true" /></Button></div>
         <div className="max-h-80 space-y-2 overflow-y-auto xl:max-h-[65dvh]">
           {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto w-full justify-start px-0 py-0 text-left text-sm whitespace-normal text-foreground wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
@@ -276,17 +297,21 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
     <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
       <div className="grid min-w-[700px] grid-cols-7">
         {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}
-        {days.map(day => {
-          const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
-          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("group relative min-h-36 space-y-2 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>*]:opacity-40")}>
-          <div className="flex min-w-0 items-center gap-1">
-            <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View tasks for ${day.date}`} title={`View tasks for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => setSelectedDay(day.date)}>{day.day}</Button>
-            <HolidaySummary date={day.date} holidays={dayHolidays} />
-          </div>
-          {(tasksByDay.get(day.date) || []).map(task => <Button key={task.id} variant="secondary" draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", day.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("block h-auto min-h-8 w-full border border-l-4 border-border px-2 py-1 text-left text-xs whitespace-normal wrap-anywhere", statusAccents[task.status])} title={task.title} onClick={() => onEdit(task)}>{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</Button>)}
-          {canManage && <div className="flex justify-end"><Button variant="ghost" size="icon" className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button></div>}
-        </div>;})}
       </div>
+      {weeks.map(week => <div key={week.days[0].date} role="group" aria-label={`Week of ${week.days[0].date}`} className="relative grid min-w-[700px] grid-cols-7" style={{ gridTemplateRows: `3.25rem repeat(${week.lanes}, 2.25rem) 2.5rem` }}>
+        {week.days.map((day, index) => {
+          const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
+          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} style={{ gridColumn: index + 1, gridRow: "1 / -1" }} className={cn("group relative min-w-0 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>[data-date-heading]]:opacity-40")}>
+            <div data-date-heading className="flex min-w-0 items-center gap-1">
+              <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View tasks for ${day.date}`} title={`View tasks for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => setSelectedDay(day.date)}>{day.day}</Button>
+              <HolidaySummary date={day.date} holidays={dayHolidays} />
+            </div>
+            {week.segments.filter(segment => !segment.spanning && segment.start === index).map(segment => eventBar(segment, false))}
+            {canManage && <div className="absolute right-1 bottom-1 flex justify-end"><Button variant="ghost" size="icon" className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button></div>}
+          </div>;
+        })}
+        {week.segments.filter(segment => segment.spanning).map(segment => eventBar(segment, true))}
+      </div>)}
     </div>
     </div>
       </div>

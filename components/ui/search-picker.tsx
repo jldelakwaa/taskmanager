@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Check, Search } from "lucide-react";
 import { FormDialog } from "@/components/form-dialog";
 import { Button } from "./button";
 import { Input } from "./input";
+import { cn } from "@/lib/utils";
 
 /** Searchable single selection; the native control keeps form serialization intact. */
-export function SearchPicker({ id, name, title, searchLabel, options, defaultValue = "", disabled, noneLabel = "None", closeLabel = "Close selection", emptyMessage = "No results found.", "aria-label": label, "aria-describedby": describedBy }: {
+export function SearchPicker({ id, name, title, searchLabel, options, defaultValue = "", disabled, noneLabel = "None", closeLabel = "Close selection", emptyMessage = "No results found.", "aria-label": label, "aria-describedby": describedBy, icon, compact = false }: {
+  icon?: ReactNode; compact?: boolean;
   id?: string; name: string; title: string; searchLabel: string;
   options: { value: string; label: string }[]; defaultValue?: string; disabled?: boolean;
   "aria-describedby"?: string; "aria-label"?: string; noneLabel?: string; closeLabel?: string; emptyMessage?: string;
@@ -21,8 +23,8 @@ export function SearchPicker({ id, name, title, searchLabel, options, defaultVal
     <select hidden name={name} value={value} disabled={disabled} onChange={event => setValue(event.target.value)}>
       {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
-    <Button id={id} type="button" variant="outline" disabled={disabled} aria-label={label} aria-describedby={describedBy} aria-haspopup="dialog" aria-expanded={open} className="h-10 w-full min-w-0 justify-between font-normal" onClick={() => { setSearch(""); setOpen(true); }}>
-      <span className="truncate">{choices.find(option => option.value === value)?.label ?? noneLabel}</span><ChevronDown className="shrink-0 text-muted-foreground" aria-hidden="true" />
+    <Button id={id} type="button" variant="secondary" disabled={disabled} aria-label={label} aria-describedby={describedBy} aria-description={choices.find(option => option.value === value)?.label ?? noneLabel} title={`${label || title}: ${choices.find(option => option.value === value)?.label ?? noneLabel}`} aria-haspopup="dialog" aria-expanded={open} className={cn("h-9 w-full min-w-0 justify-start gap-1.5 rounded-full px-3 font-normal", compact && "h-8 px-2 has-[>svg]:px-2")} onClick={() => { setSearch(""); setOpen(true); }}>
+      {icon || <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}<span className="truncate">{choices.find(option => option.value === value)?.label ?? noneLabel}</span>
     </Button>
     {open && <FormDialog title={title} closeLabel={closeLabel} onClose={() => setOpen(false)}>
       <div className="space-y-4">

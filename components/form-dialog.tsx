@@ -52,7 +52,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
   );
 }
 
-export function FormDialogFooter({ children, spread = false }: { children?: ReactNode; spread?: boolean }) {
+export function FormDialogFooter({ children, spread = false, controlsClassName }: { children?: ReactNode; spread?: boolean; controlsClassName?: string }) {
   const { host, busy } = useContext(FooterHost);
   const marker = useRef<HTMLSpanElement>(null);
   const footer = useRef<HTMLDivElement>(null);
@@ -65,5 +65,5 @@ export function FormDialogFooter({ children, spread = false }: { children?: Reac
     footer.current.querySelectorAll("button, input, select, textarea").forEach(control => control.setAttribute("form", form.id));
   });
   if (!Children.count(children)) return null;
-  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className={cn("flex min-w-0 flex-wrap items-end justify-end gap-2", spread && "w-full justify-between gap-4")}>{children}</fieldset></DialogFooter>, host)}</>;
+  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className={cn("flex min-w-0 flex-wrap items-end justify-end gap-2", spread && "w-full justify-between gap-4", controlsClassName)}>{children}</fieldset></DialogFooter>, host)}</>;
 }

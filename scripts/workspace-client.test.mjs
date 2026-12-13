@@ -1,8 +1,9 @@
 import test from "node:test";
+import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
 import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
-import { parseTasks } from "../lib/preview-tasks.ts";
+import { parseTasks, calendarDays } from "../lib/preview-tasks.ts";
 
 test("standalone unscheduled preview tasks survive reload without sample fallback", () => {
   const task = { id: "standalone", title: "Standalone", description: "", project: "No project", assignee: "alex", date: "", time: "", status: "To do", priority: "Medium", endDate: "", dueDate: "" };
@@ -200,4 +201,41 @@ test("returning scheduled work to To do clears linked dates and preserves indepe
   assert.equal(task.status, "In progress");
   assert.equal(returnTaskToTodo({ ...task, dueDate: "2026-12-20" }).dueDate, "2026-12-20");
   assert.equal(returnTaskToTodo({ ...task, status: "Done" }).status, "To do");
+});
+
+const rangeTask = (id, date, endDate = date, time = "", endTime = "") => ({ id, title: id, date, endDate, time, endTime, dueDate: endDate, status: "To do", priority: "Low" });
+test("month calendar uses one continuous segment for five-day tasks", () => {
+  const week = calendarDays("2026-12-01").slice(0, 7).map(day => day.date);
+  const segments = calendarWeekLayout([rangeTask("five", "2026-12-01", "2026-12-05")], week, plannedOnDate);
+  assert.equal(segments.length, 1); assert.equal(segments[0].start, 2); assert.equal(segments[0].length, 5);
+  assert.equal(segments[0].continuesBefore, false); assert.equal(segments[0].continuesAfter, false);
+});
+test("month ranges wrap at Sunday and Monday week boundaries without duplicate days", () => {
+  for (const monday of [false, true]) {
+    const days = calendarDays("2026-12-01", monday).map(day => day.date);
+    const task = rangeTask("wrap", "2026-12-04", "2026-12-09");
+    const first = calendarWeekLayout([task], days.slice(0, 7), plannedOnDate)[0];
+    const second = calendarWeekLayout([task], days.slice(7, 14), plannedOnDate)[0];
+    assert.equal(first.continuesAfter, true); assert.equal(second.continuesBefore, true);
+    assert.equal(first.dates.length + second.dates.length, 6);
+    assert.equal(new Set([...first.dates, ...second.dates]).size, 6);
+  }
+});
+test("overlapping month bars occupy separate lanes while single-day tasks fill gaps", () => {
+  const week = calendarDays("2026-12-01").slice(0, 7).map(day => day.date);
+  const tasks = [rangeTask("a", "2026-12-01", "2026-12-05"), rangeTask("b", "2026-12-03", "2026-12-08"), rangeTask("single", "2026-12-01")];
+  const rows = calendarWeekLayout(tasks, week, plannedOnDate);
+  assert.notEqual(rows.find(row => row.task.id === "a").lane, rows.find(row => row.task.id === "b").lane);
+  assert.equal(rows.find(row => row.task.id === "single").lane, rows.find(row => row.task.id === "b").lane);
+  assert.deepEqual(calendarWeekLayout([...tasks].reverse(), week, plannedOnDate), rows);
+});
+test("month bars respect exclusive midnight endings and one-date calendar modes", () => {
+  const week = calendarDays("2026-12-01").slice(0, 7).map(day => day.date);
+  const midnight = rangeTask("midnight", "2026-12-02", "2026-12-03", "23:00", "00:00");
+  const slot = calendarWeekLayout([midnight], week, plannedOnDate)[0];
+  assert.deepEqual(slot.dates, ["2026-12-02"]); assert.equal(slot.spanning, false);
+  for (const mode of ["start", "deadline"]) {
+    const result = calendarWeekLayout([rangeTask("mode", "2026-12-01", "2026-12-05")], week, (task, date) => taskOnCalendarDate(task, date, mode));
+    assert.equal(result[0].length, 1); assert.equal(result[0].spanning, false);
+  }
 });

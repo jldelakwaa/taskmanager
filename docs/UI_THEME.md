@@ -361,3 +361,12 @@ Use the suites' temporary databases; do not write production data for a UI check
 - Dragging a calendar event back into the To do side list resets status to
   To do and clears its schedule after confirmation. Linked end dates clear
   with the schedule; historical independent deadlines and checklist state stay.
+
+- Task modal metadata lives in the footer: compact rounded Assignee then
+  Project picker buttons with person/folder icons, without dropdown chevrons.
+  Admin task detail submission reads Save. Very narrow create forms allow the
+  metadata row above the submit button so names remain readable.
+- Calendar To do has an inline Add task shortcut. Month duration view renders
+  multi-day tasks as one continuous bar per week, with continuation indicators
+  across week boundaries. Bars share collision-free lanes with single-day work;
+  dragging a bar preserves the grabbed date's position within its duration.
