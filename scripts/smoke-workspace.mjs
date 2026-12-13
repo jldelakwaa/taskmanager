@@ -13,6 +13,13 @@ import { bootstrapWorkspace } from "../lib/workspace-store.mjs";
 
 // Full browser -> Next.js -> Better Auth -> pg -> ephemeral PostgreSQL flow.
 // Never load .env or use production credentials. Build first with pnpm build.
+async function openTaskCreate(page) {
+  const primary = page.getByRole("button", { name: "New task", exact: true });
+  if (await primary.isVisible().catch(() => false)) return primary.click();
+  const shortcut = page.getByRole("button", { name: "Add task to To do", exact: true });
+  if (!await shortcut.isVisible().catch(() => false)) await page.getByRole("button", { name: "To do", exact: true }).click();
+  await shortcut.click();
+}
 const db = await PGlite.create();
 const socket = new PGLiteSocketServer({ db, host: "127.0.0.1", port: 0, maxConnections: 10 });
 let child, browser, pool;
@@ -211,7 +218,7 @@ try {
       await adminPage.setViewportSize({ width, height: 844 });
       await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
       assert.equal(await adminPage.getByRole("heading", { name: "Start with an active project", exact: true }).count(), 0);
-      await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+      await openTaskCreate(adminPage);
       const createLayout = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
       assert.equal(await createLayout.locator('[name="status"]').count(), 0);
       assert.equal(await createLayout.locator('[name="dueDate"]').count(), 0);
@@ -263,7 +270,7 @@ try {
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM tm_project")).rows[0].count, 0, "Onboarding guidance must not create records");
   await changeTheme(adminPage, "light"); await adminPage.setViewportSize({ width: 1280, height: 900 });
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
-  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(adminPage);
   const standaloneEditor = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
   await standaloneEditor.locator('[name="title"]').fill("Standalone schedule check");
   await standaloneEditor.locator('[name="date"]').fill("2026-11-02");
@@ -373,7 +380,7 @@ try {
   console.log("Failed save preserves draft; explicit retry creates one record: passed");
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   assert.equal(await adminPage.getByRole("heading", { name: "Ready for your first task", exact: true }).count(), 0);
-  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(adminPage);
   let dialog = adminPage.getByRole("dialog");
   await dialog.locator('input[name="title"]').fill("   ");
   await fieldPopup(dialog.locator('input[name="title"]'),()=>dialog.getByRole("button",{name:"Create task",exact:true}).click(),dialog,/required/);
@@ -487,7 +494,7 @@ try {
   console.log("Project/task CRUD, timezone, database persistence, second-browser progress: passed");
 
   await adminPage.reload(); await ready(adminPage);
-  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(adminPage);
   dialog = adminPage.getByRole("dialog");
   await dialog.locator('input[name="title"]').fill("Unscheduled review");
   await dialog.getByLabel("Project", { exact: true }).click();
@@ -597,7 +604,7 @@ try {
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
   await adminPage.getByRole("button", { name: "Table", exact: true }).click();
   await adminPage.getByLabel("Task month", { exact: true }).fill("2026-11");
-  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(adminPage);
   let checklistDialog = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
   await checklistDialog.locator('[name="title"]').fill("Checklist verification");
   await checklistDialog.locator('[name="date"]').fill("2026-11-02");
@@ -856,7 +863,7 @@ try {
       await taskTable.getByRole("heading", { name: "No matching tasks", exact: true }).waitFor();
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-table-${suffix}.png`, fullPage: true });
-      await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+      await openTaskCreate(adminPage);
       const taskDialog = adminPage.getByRole("dialog");
       await taskDialog.evaluate(async el => {
         await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
@@ -868,9 +875,12 @@ try {
       await taskDialog.getByRole("button", { name: /^Close / }).click();
       await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
       if (width < 640) {
+        await adminPage.getByRole("button", { name: "To do", exact: true }).click();
+        await adminPage.getByRole("region", { name: "Calendar tasks", exact: true }).getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
+        await adminPage.getByRole("button", { name: "Close To do tasks", exact: true }).click();
+        await adminPage.getByRole("button", { name: "Agenda", exact: true }).click();
         const agenda = adminPage.getByRole("region", { name: "Task agenda", exact: true });
         await agenda.waitFor();
-        await adminPage.getByRole("region", { name: "Calendar tasks", exact: true }).getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
         await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");
         const scheduledTask = agenda.getByRole("button", { name: "Shared inspection", exact: true }).first();
         await scheduledTask.click();
@@ -925,7 +935,8 @@ try {
       await calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ }).waitFor();
       await calendar.getByRole("button", { name: /Local planning day.*Cebu City/ }).waitFor();
       const holidayButton = calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ });
-      assert.match(await holidayButton.innerText(), /\+1/);
+      if (width >= 640) assert.match(await holidayButton.innerText(), /\+1/);
+      else assert.match(await holidayButton.getAttribute("aria-label"), /Community reminder/);
       const holidayBox = await holidayButton.boundingBox();
       const dateBox = await calendar.getByRole("button", { name: "View tasks for 2026-12-25", exact: true }).boundingBox();
       assert.equal(holidayBox.y, dateBox.y, "Holiday text stays beside the date instead of taking task rows");
@@ -975,16 +986,10 @@ try {
       await infoDialog.getByRole("button", { name: /^Close / }).click();
       await infoDialog.waitFor({ state: "hidden" });
       await adminPage.waitForFunction(() => !document.body.hasAttribute("data-scroll-locked"));
-      await adminPage.evaluate(() => window.scrollTo(0, 600));
-      await adminPage.waitForFunction(() => document.querySelector(".page-heading")?.getBoundingClientRect().top === 72);
-      const headingBounds = await adminPage.locator(".page-heading").boundingBox();
-      const pinnedFilters = await adminPage.getByRole("button", { name: /^Filters/ }).boundingBox();
-      const pinnedNew = await adminPage.getByRole("button", { name: "New task", exact: true }).boundingBox();
-      const pinnedRefresh = await adminPage.getByRole("button", { name: "Refresh data", exact: true }).boundingBox();
-      assert.ok(pinnedNew.y >= headingBounds.y && pinnedNew.y + pinnedNew.height <= headingBounds.y + headingBounds.height);
-      assert.ok(pinnedRefresh.y >= headingBounds.y && pinnedRefresh.y + pinnedRefresh.height <= headingBounds.y + headingBounds.height);
-      assert.ok(pinnedFilters.y >= headingBounds.y + headingBounds.height, "Pinned view/filter controls must not overlap the page heading");
-      assert.ok(pinnedFilters.y + pinnedFilters.height < (width < 640 ? 300 : 250), "Sticky controls allow the mobile deadline/search row without overlapping content");
+      assert.equal(await adminPage.locator(".page-heading").count(), 0);
+      assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
+      const calendarDaysVisible = await calendar.getByRole("group", { name: /^Calendar day / }).evaluateAll(elements => elements.every(element => { const rect=element.getBoundingClientRect(); return rect.top>=0 && rect.bottom<=innerHeight+1; }));
+      assert.equal(calendarDaysVisible, true);
       await adminPage.screenshot({ path: `.artifacts/tasks-sticky-${suffix}.png`, fullPage: false, animations: "disabled" });
       await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.waitForFunction(() => {
@@ -995,7 +1000,7 @@ try {
       await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
       await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
-      await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+      await openTaskCreate(adminPage);
       await adminPage.getByRole("dialog").getByRole("button", { name: /^Close / }).click();
       await adminPage.evaluate(() => window.scrollTo(0, 0));
       await adminPage.screenshot({ path: `.artifacts/calendar-sunday-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
@@ -1299,7 +1304,7 @@ try {
   await memberPage.locator('button[type="submit"]').click(); await memberPage.waitForURL("**/tasks"); await ready(memberPage);
   await recoveryContext.close();
   console.log("Recovery setup state, invalid/replayed links, independent visibility controls, actual reset and new-password login: passed");
-  await memberPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(memberPage);
   const selfEditor = memberPage.getByRole("dialog", { name: "Create a task", exact: true });
   assert.equal(await selfEditor.locator('[name="assignee"]').count(), 0);
   assert.equal(await selfEditor.locator('[name="status"]').count(), 0);
@@ -1373,6 +1378,42 @@ try {
   const returnedRow = (await pool.query("SELECT status,all_day_date,scheduled_start,scheduled_end,due_date FROM tm_task WHERE id=$1", [completionFixture.id])).rows[0];
   assert.equal(returnedRow.status, "To do"); assert.equal(returnedRow.all_day_date, null); assert.equal(returnedRow.scheduled_start, null); assert.equal(returnedRow.scheduled_end, null); assert.equal(returnedRow.due_date, null);
   console.log("Completion checkboxes across views, today's drag starts work, and drag-back cancellation/return to unscheduled To do: passed");
+  // Exercise range creation and rich/color persistence through the real task API.
+  await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
+  const rangeCalendar = adminPage.getByRole("region", { name: "Task calendar", exact: true });
+  const startBox = await rangeCalendar.getByRole("group", { name: "Calendar day 2026-12-16", exact: true }).boundingBox();
+  const endBox = await rangeCalendar.getByRole("group", { name: "Calendar day 2026-12-18", exact: true }).boundingBox();
+  await adminPage.mouse.move(startBox.x + startBox.width / 2, startBox.y + 40); await adminPage.mouse.down();
+  await adminPage.mouse.move(endBox.x + endBox.width / 2, endBox.y + 40, { steps: 12 }); await adminPage.mouse.up();
+  const rangeEditor = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
+  assert.equal(await rangeEditor.getByLabel("Start date", { exact: true }).inputValue(), "2026-12-16");
+  assert.equal(await rangeEditor.getByLabel("End date", { exact: true }).inputValue(), "2026-12-18");
+  await rangeEditor.getByLabel("Task name", { exact: true }).fill("Rich color range verification");
+  await rangeEditor.getByRole("textbox", { name: "Description", exact: true }).fill("Important description");
+  await rangeEditor.getByRole("textbox", { name: "Description", exact: true }).press("ControlOrMeta+a");
+  await rangeEditor.getByRole("button", { name: "Bold", exact: true }).click();
+  await rangeEditor.getByRole("combobox", { name: "Task color", exact: true }).click(); await adminPage.getByRole("option", { name: "Purple", exact: true }).click();
+  await rangeEditor.getByRole("button", { name: "Create task", exact: true }).click(); await rangeEditor.waitFor({ state: "hidden" });
+  const richRow = (await pool.query("SELECT color,description,description_doc,all_day_date::text AS start,due_date::text AS finish FROM tm_task WHERE title='Rich color range verification'")).rows[0];
+  assert.equal(richRow.color,"purple");assert.equal(richRow.description,"Important description");assert.equal(richRow.start,"2026-12-16");assert.equal(richRow.finish,"2026-12-18");assert.ok(richRow.description_doc.content[0].content[0].marks.some(mark=>mark.type==="bold"));
+  await adminPage.reload();await adminPage.getByLabel("Calendar month",{exact:true}).fill("2026-12");
+  await adminPage.getByRole("region",{name:"Task calendar",exact:true}).getByRole("button",{name:"Rich color range verification",exact:true}).click();
+  const richDetails=adminPage.getByRole("dialog",{name:"Task details",exact:true});await richDetails.locator(".tiptap strong").filter({hasText:"Important description"}).waitFor();await richDetails.getByRole("button",{name:"Close task editor",exact:true}).click();
+  await memberPage.goto(`${origin}/account`);
+  const birthdayForm=memberPage.getByRole("region",{name:"Birthday settings",exact:true});
+  await birthdayForm.getByLabel("Month",{exact:true}).selectOption(String(Number(checkboxToday.slice(5,7))));
+  await birthdayForm.getByLabel("Day",{exact:true}).selectOption(String(Number(checkboxToday.slice(8,10))));
+  await birthdayForm.getByRole("checkbox",{name:"Show on company calendars",exact:true}).check();
+  await birthdayForm.getByRole("button",{name:"Save birthday",exact:true}).click();await birthdayForm.getByText("Birthday saved.",{exact:true}).waitFor();
+  const profile=await (await memberPage.request.get(`${origin}/api/account/profile`)).json();assert.equal(profile.birthday_day,Number(checkboxToday.slice(8,10)));assert.equal("birthday_year" in profile,false);
+  assert.equal((await memberPage.request.patch(`${origin}/api/account/profile`,{headers:{Origin:origin},data:{birthdayMonth:1,birthdayDay:1,shareBirthday:true,version:profile.version,userId:admin.id}})).status(),400);
+  await memberPage.goto(`${origin}/tasks?view=calendar`);await memberPage.getByLabel("Calendar month",{exact:true}).fill(checkboxToday.slice(0,7));
+  const birthdayButton=memberPage.getByRole("region",{name:"Task calendar",exact:true}).getByRole("button",{name:`Birthdays for ${checkboxToday}: Seed Member`,exact:true});await birthdayButton.click();
+  const birthdayDetails=memberPage.getByRole("dialog",{name:"Birthdays",exact:true});await birthdayDetails.getByText("Seed Member",{exact:true}).waitFor();await birthdayDetails.getByRole("button",{name:"Close birthdays",exact:true}).click();
+  await memberPage.goto(`${origin}/account`);await memberPage.getByRole("checkbox",{name:"Show on company calendars",exact:true}).uncheck();await memberPage.getByRole("button",{name:"Save birthday",exact:true}).click();await memberPage.getByText("Birthday saved.",{exact:true}).waitFor();
+  await memberPage.goto(`${origin}/tasks?view=calendar`);await memberPage.getByLabel("Calendar month",{exact:true}).fill(checkboxToday.slice(0,7));assert.equal(await memberPage.getByRole("button",{name:`Birthdays for ${checkboxToday}: Seed Member`,exact:true}).count(),0);
+  console.log("Real range creation, rich notes/color reload persistence, own birthday settings, sharing toggle and profile ownership enforcement: passed");
+
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
   await changeTheme(adminPage,"dark");
@@ -1392,7 +1433,7 @@ try {
   await memberPage.goto(`${origin}/tasks`); await memberPage.waitForURL("**/sign-in");
   assert.equal((await pool.query("SELECT assignee_id FROM tm_task WHERE id=$1", [persisted.id])).rows[0].assignee_id, member.id);
   await adminPage.goto(`${origin}/preview`);
-  await adminPage.getByRole("button", { name: "New task", exact: true }).click();
+  await openTaskCreate(adminPage);
   dialog = adminPage.getByRole("dialog"); await dialog.locator('input[name="title"]').fill("Public demonstration");
   await dialog.getByRole("button", { name: "Create task", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
   await adminPage.reload({ waitUntil: "networkidle" }); await adminPage.getByText("Public demonstration", { exact: true }).first().waitFor();

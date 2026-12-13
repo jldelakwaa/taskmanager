@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { ArrowUpRight, Building2, LogIn, Menu, Search, Settings, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Building2, LogIn, Menu, Search, Settings, ShieldCheck, ChevronsUpDown, X, type LucideIcon } from "lucide-react";
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { companyLanding, companyRoleLabel } from "@/lib/role-navigation.mjs";
 import { useWorkspaceData } from "./workspace-data";
@@ -21,7 +21,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/
 
 export type WorkspaceNavItem = { id: string; label: string; icon: LucideIcon; active: boolean; href?: string; count?: number; select: () => void };
 
-export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, stickyHeader = false, children }: {
+export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, stickyHeader = false, calendarMode = false, children }: {
   title: string; badge?: ReactNode; access?: WorkspaceAccess;
   navigation: WorkspaceNavItem[];
   navigating: boolean;
@@ -30,10 +30,12 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   stickyHeader?: boolean;
+  calendarMode?: boolean;
   children: ReactNode;
 }) {
   const { directory, remote, role } = useWorkspaceData();
   const { theme } = useMarketingTheme();
+  const [compactHeader, setCompactHeader] = useState(true);
   const [open, setOpen] = useState(false);
   // A resize must not leave the desktop page behind a modal navigation overlay.
   useEffect(() => {
@@ -67,7 +69,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
   </div>;
 
   return <Sheet open={open} onOpenChange={setOpen}>
-    <div className="workspace-app flex min-h-dvh bg-muted text-sm text-foreground dark:bg-background" data-theme={theme} data-company-id={remote ? directory.settings.companyId : undefined}>
+    <div className={cn("workspace-app flex min-h-dvh bg-muted text-sm text-foreground dark:bg-background", calendarMode && "h-dvh min-h-0 overflow-hidden")} data-theme={theme} data-company-id={remote ? directory.settings.companyId : undefined}>
       <a href="#main-content" className="sr-only z-[60] rounded-md bg-card p-3 text-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       {navigating && <div className="fixed right-4 top-3 z-[60] rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm" role="status">Opening page…</div>}
       <AutoSidebar className="workspace-sidebar" label="Workspace navigation">{() => links(true)}</AutoSidebar>
@@ -75,9 +77,10 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
         <div className="flex items-center justify-between border-b border-border px-4 py-3"><SheetTitle>Workspace navigation</SheetTitle><SheetClose asChild><Button variant="ghost" size="icon" aria-label="Close navigation" title="Close navigation"><X aria-hidden="true" /></Button></SheetClose></div>
         {links()}
       </SheetContent>
-      <div className="min-w-0 flex-1">
-        <header className={cn("workspace-topbar flex h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 lg:px-8", stickyHeader && "sticky top-0 z-30")}>
+      <div className={cn("min-w-0 flex-1", calendarMode && "flex h-dvh min-h-0 flex-col")}>
+        <header className={cn("workspace-topbar flex h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 lg:px-8", stickyHeader && "sticky top-0 z-30", calendarMode && "shrink-0", calendarMode && compactHeader && "h-12 px-3 py-1 lg:px-4")}>
           <SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>
+          {calendarMode && <Button variant="ghost" size="icon-sm" aria-label={compactHeader ? "Expand page header" : "Shrink page header"} title={compactHeader ? "Expand page header" : "Shrink page header"} aria-expanded={!compactHeader} onClick={() => setCompactHeader(value => !value)}><ChevronsUpDown aria-hidden="true" /></Button>}
           <PageHeaderTitle title={title} />{badge}
           {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
@@ -85,11 +88,11 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
           </div>}
           <div className="ml-auto flex shrink-0 items-center gap-3">
             {!remote && <ThemeToggle className="shrink-0" />}
-            {access?.mode === "authenticated" ? <div className="workspace-signed-in flex items-center gap-3"><span className="hidden text-xs text-muted-foreground sm:inline">{access.name}</span><SignOutButton /></div>
+            {access?.mode === "authenticated" ? <div className="workspace-signed-in flex items-center gap-3"><span className={cn("hidden text-xs text-muted-foreground sm:inline", calendarMode && compactHeader && "sm:hidden")}>{access.name}</span><SignOutButton /></div>
               : <Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button>}
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8">{children}</main>
+        <main id="main-content" tabIndex={-1} className={cn("workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8", calendarMode && "flex w-full min-h-0 max-w-none flex-1 flex-col space-y-0 overflow-hidden p-2 sm:p-2 lg:p-2")}>{children}</main>
       </div>
     </div>
   </Sheet>;

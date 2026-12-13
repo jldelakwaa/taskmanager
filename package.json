@@ -29,6 +29,9 @@
     "db:stop": "docker compose stop db"
   },
   "dependencies": {
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "better-auth": "^1.7.7",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

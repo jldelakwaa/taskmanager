@@ -11,7 +11,9 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./
 import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { Textarea } from "./ui/textarea";
+import dynamic from "next/dynamic";
+import { TaskColorPicker } from "./ui/task-color-picker";
+import { RichTextView } from "./rich-text-view";
 import { SearchPicker } from "./ui/search-picker";
 import { PrioritySelect } from "./ui/priority-select";
 import { NativeSelect } from "./ui/native-select";
@@ -77,6 +79,7 @@ const navItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "admin", label: "Administration", icon: ShieldCheck },
 ];
 const companyIcons: Record<string, LucideIcon> = {overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
+const RichTextEditor = dynamic(() => import("./rich-text-editor").then(module => module.RichTextEditor));
 type WorkspaceProps = {
   today: string;
   initialPage?: Page;
@@ -120,7 +123,7 @@ function WorkspaceContent({
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [includeEarlier, setIncludeEarlier] = useState(true);
   const [dailyDate, setDailyDate] = useState(today);
-  const [newDefaults, setNewDefaults] = useState<{date?: string; assignee?: string}>({});
+  const [newDefaults, setNewDefaults] = useState<{date?: string; endDate?: string; assignee?: string}>({});
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [notice, setNotice] = useState("");
@@ -150,7 +153,7 @@ function WorkspaceContent({
   );
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) {
         event.preventDefault();
         if (searchRef.current?.getClientRects().length) searchRef.current.focus();
         else document.querySelector<HTMLInputElement>('[aria-label="Search task list"]')?.focus();
@@ -185,7 +188,7 @@ function WorkspaceContent({
     }
   }
 
-  function openNew(defaults: { date?: string; assignee?: string } = {}) {
+  function openNew(defaults: { date?: string; endDate?: string; assignee?: string } = {}) {
     if (saving) return;
     setNewDefaults(defaults);
     setEditing(null);
@@ -224,14 +227,15 @@ function WorkspaceContent({
     return <AccessStatus state="restricted" email={access?.email} />;
   }
 
+  const calendarMode = isTaskPage && page !== "reports" && (page === "calendar" || view === "calendar");
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={setAssignee} /> : undefined;
   return (
     <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => startNavigation(() => router.push(item.href)),
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
-          <PageHeading sticky={page === "tasks" || page === "calendar"}>
+      calendarMode={calendarMode} stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
+          {!calendarMode && <PageHeading sticky={!calendarMode && (page === "tasks" || page === "calendar")}>
             <div className={page === "tasks" ? "flex w-full flex-wrap items-center gap-3" : "ml-auto min-w-0 flex-1"}>
           {remote && page === "tasks" && <div className="flex flex-wrap gap-2" aria-label="Task deadlines">
             {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item => <Button key={item.id} variant={deadline === item.id ? "secondary" : "outline"} aria-pressed={deadline === item.id} onClick={() => {
@@ -255,9 +259,9 @@ function WorkspaceContent({
             )}
             </div>
             </div>
-          </PageHeading>
+          </PageHeading>}
           {remote && page === "tasks" && <>
-            {!canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
+            {!calendarMode && !canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <h2 className="font-semibold">No tasks assigned yet</h2>
               <p className="leading-relaxed text-muted-foreground">Create a task for yourself, or wait for an assignment from your administrator.</p>
             </section>}
@@ -276,26 +280,27 @@ function WorkspaceContent({
             </div>
           )}
 
-          {page === "overview" && <TaskSummary today={today} />}
+          {page === "overview" && !calendarMode && <TaskSummary today={today} />}
 
           {children}
 
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
-          </section> : <section className="min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground" aria-label="Task workspace">
-            <TaskFilters assignmentActions={assignmentActions} sticky={page === "tasks" || page === "calendar"} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={date => openNew({ date })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+          </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace">
+            <TaskFilters assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate) => openNew({ date, endDate })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
               : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}
 
-          {page === "overview" && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={setEditing} />}
-          {!remote && <footer className="flex flex-wrap justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground"><span>Demo data stays in this browser.</span><span>COLICONSTRUCT · TASK MANAGER</span></footer>}
+          {page === "overview" && !calendarMode && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={setEditing} />}
+          {!remote && !calendarMode && <footer className="flex flex-wrap justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground"><span>Demo data stays in this browser.</span><span>COLICONSTRUCT · TASK MANAGER</span></footer>}
       {editing !== undefined && (
         <TaskDialog
           task={editing}
           initialAssignee={newDefaults.assignee}
+          initialEndDate={newDefaults.endDate}
           initialDate={newDefaults.date ?? (page === "reports" ? selectedDate && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : reportDate : (page === "tasks" || page === "calendar") && month.slice(0, 7) !== today.slice(0, 7) ? month : today)}
           onClose={() => setEditing(undefined)}
           onSave={async (task) => {
@@ -324,24 +329,29 @@ function WorkspaceContent({
 function TaskDialog({
   task,
   initialDate,
+  initialEndDate: initialFinish,
   initialAssignee,
   onClose,
   onSave,
 }: {
   task: Task | null;
   initialDate: string;
+  initialEndDate?: string;
   initialAssignee?: string;
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
   const { directory, remote, role, userId, saving, error, conflict, refresh } = useWorkspaceData();
+  const [description, setDescription] = useState(task?.description || "");
+  const [descriptionDoc, setDescriptionDoc] = useState(task?.descriptionDoc || null);
+  const [color, setColor] = useState<NonNullable<Task["color"]>>(task?.color || "blue");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
   const progressOnly = remote && role === "Member" && !!task;
   const canAssign = !remote || role === "Admin";
   const initialEndDate = task?.endDate || task?.dueDate || "";
   const [startDate, setStartDate] = useState(task?.date ?? initialDate);
-  const [endDate, setEndDate] = useState(task ? initialEndDate : initialDate);
+  const [endDate, setEndDate] = useState(task ? initialEndDate : initialFinish || initialDate);
   const timeHint = `All day if blank · ${directory.settings.timezone || "Asia/Manila"}`;
 
   const members = directory.members.filter(
@@ -378,7 +388,7 @@ function TaskDialog({
       ...task,
       id: task?.id ?? localId(),
       title,
-      description: String(form.get("description") ?? "").trim(),
+      description: description.trim(), descriptionDoc, color,
       subtasks: subtasks.map(item => ({ ...item, title: item.title.trim() })),
       status: task ? form.get("status") as Status : "To do",
       priority: form.get("priority") as Task["priority"],
@@ -406,18 +416,9 @@ function TaskDialog({
             autoFocus={!progressOnly}
           />
         </FormField>
-        <FormField label="Description"><Textarea
-            name="description"
-            readOnly={progressOnly}
-            className="min-h-24 resize-y"
-            rows={3}
-            maxLength={2000}
-            defaultValue={task?.description ?? ""}
-            placeholder="Add a little context for your team…"
-          />
-        </FormField>
-        {!task && <div className="max-w-48">{priorityField}</div>}
-        {task && <div className="grid gap-4 sm:grid-cols-2">{!progressOnly && statusField}{priorityField}</div>}
+        <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
+        <input type="hidden" name="description" value={description} />
+        <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={setColor} disabled={progressOnly || saving} /></FormField></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-4">
           <FormField label="Start date"><Input

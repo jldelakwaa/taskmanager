@@ -112,8 +112,8 @@ export function HolidaySummary({ date, holidays }: { date: string; holidays: Hol
   const description = sorted.map(holiday => `${holiday.name} — ${HOLIDAY_LABELS[holiday.kind]} · ${holiday.scope}${holiday.tentative ? " · Tentative" : ""}`).join("; ");
   const dateLabel = new Intl.DateTimeFormat("en-PH", { year: "numeric", month: "short", day: "numeric" }).format(new Date(date + "T12:00:00"));
   return <>
-    <Button type="button" variant="ghost" className={cn("min-w-0 flex-1 justify-start gap-1 px-1 text-left text-xs", first.kind === "regular" ? "text-destructive" : first.kind === "special" ? "text-holiday-special" : first.kind === "working" ? "text-primary" : first.kind === "local" || first.kind === "other" ? "text-holiday-local" : "text-muted-foreground")} aria-label={`View holidays for ${date}: ${description}`} title={description} onClick={() => setOpen(true)}>
-      <span className="truncate">{first.name}</span>{sorted.length > 1 && <Badge variant="outline" className="shrink-0 px-1">+{sorted.length - 1}</Badge>}
+    <Button type="button" variant="ghost" className={cn("h-6 min-w-0 flex-1 justify-start gap-0.5 overflow-hidden px-0.5 text-left text-xs", first.kind === "regular" ? "text-destructive" : first.kind === "special" ? "text-holiday-special" : first.kind === "working" ? "text-primary" : first.kind === "local" || first.kind === "other" ? "text-holiday-local" : "text-muted-foreground")} aria-label={`View holidays for ${date}: ${description}`} title={description} onClick={() => setOpen(true)}>
+      <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full sm:hidden ${first.kind === "regular" ? "bg-destructive" : "bg-holiday-special"}`} /><span className="hidden truncate sm:inline">{first.name}</span>{sorted.length > 1 && <Badge variant="outline" className="hidden shrink-0 px-1 sm:inline-flex">+{sorted.length - 1}</Badge>}
     </Button>
     {open && <FormDialog title={`Holidays · ${dateLabel}`} closeLabel="Close holiday details" onClose={() => setOpen(false)}>
       <ul className="space-y-4">{sorted.map(holiday => <li key={holiday.id} className="space-y-2 border-b border-border pb-4 last:border-0 last:pb-0">

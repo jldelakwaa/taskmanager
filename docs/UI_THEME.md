@@ -370,3 +370,17 @@ Use the suites' temporary databases; do not write production data for a UI check
   multi-day tasks as one continuous bar per week, with continuation indicators
   across week boundaries. Bars share collision-free lanes with single-day work;
   dragging a bar preserves the grabbed date's position within its duration.
+
+- Task colors use a shared seven-color palette with paired light/dark tokens.
+  Color sits beside status/priority and colors calendar, board, and queue cards.
+- Task descriptions use a lazy-loaded Tiptap editor with shared toolbar buttons.
+  Store a validated document alongside canonical plain text; render rich content
+  through React without arbitrary HTML. Legacy notes and plain-text exports stay.
+- Calendar mode fills the viewport, has an expandable compact page header, and
+  omits the deadline/search/New task strip. All week rows fit; overflow tasks
+  open through More. Mobile month columns fit the screen; To do opens in a modal.
+- Dragging empty date cells creates a draft with normalized start/end dates.
+  Existing task dragging still reschedules through confirmation.
+- Birthday settings collect optional month/day, never year/age. Users control
+  sharing on company calendars; snapshots expose shared birthdays only for active
+  members of the selected company. Birthday items are separate from tasks.

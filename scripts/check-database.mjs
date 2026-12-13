@@ -24,7 +24,7 @@ try {
     check("Read-only audit", connections.every(row => row.read_only === "on"));
     check("Verified TLS", clients.every(client => client.connection.stream.encrypted && client.connection.stream.authorized));
     const db = clients[0];
-    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration", "tm_join_request", "tm_invitation", "tm_platform_admin", "tm_platform_audit", "tm_password_setup"];
+    const expected = ["user", "session", "account", "verification", "rateLimit", "tm_workspace", "tm_membership", "tm_project", "tm_task", "tm_activity", "tm_audit", "tm_migration", "tm_join_request", "tm_invitation", "tm_platform_admin", "tm_platform_audit", "tm_password_setup", "tm_user_profile"];
     const tables = (await db.query(`SELECT c.relname, c.relrowsecurity, pg_get_userbyid(c.relowner) AS owner
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [expected])).rows;
@@ -60,7 +60,7 @@ try {
       (SELECT count(*)::int FROM tm_task WHERE workspace_id=$1 AND archived_at IS NULL) AS active_tasks,
       (SELECT count(*)::int FROM tm_task t LEFT JOIN tm_project p ON p.workspace_id=t.workspace_id AND p.id=t.project_id
         LEFT JOIN tm_membership m ON m.workspace_id=t.workspace_id AND m.user_id=t.assignee_id
-        WHERE t.workspace_id=$1 AND (p.id IS NULL OR (t.assignee_id IS NOT NULL AND m.user_id IS NULL)
+        WHERE t.workspace_id=$1 AND ((t.project_id IS NOT NULL AND p.id IS NULL) OR (t.assignee_id IS NOT NULL AND m.user_id IS NULL)
           OR ((t.status='Done') <> (t.completed_at IS NOT NULL))
           OR ((t.scheduled_start IS NULL) <> (t.scheduled_end IS NULL)) OR t.scheduled_end<=t.scheduled_start)) AS invalid_tasks`, [workspaceId])).rows[0];
     check("Configured workspace", summary.workspaces === 1);

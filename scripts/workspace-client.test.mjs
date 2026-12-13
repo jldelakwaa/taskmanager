@@ -1,4 +1,6 @@
 import test from "node:test";
+import { validateRichDocument, richTextPlainText, plainTextDocument } from "../lib/task-rich-text.mjs";
+import { birthdaysOnDate } from "../lib/birthdays.ts";
 import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
 import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
@@ -238,4 +240,18 @@ test("month bars respect exclusive midnight endings and one-date calendar modes"
     const result = calendarWeekLayout([rangeTask("mode", "2026-12-01", "2026-12-05")], week, (task, date) => taskOnCalendarDate(task, date, mode));
     assert.equal(result[0].length, 1); assert.equal(result[0].spanning, false);
   }
+});
+
+test("rich descriptions preserve legacy text and reject unsafe nodes, attributes and excessive nesting", () => {
+  const legacy=plainTextDocument("First line\nSecond line");assert.equal(richTextPlainText(validateRichDocument(legacy)),"First line\nSecond line");
+  for(const doc of [{type:"doc",content:[{type:"paragraph",attrs:{onclick:"alert(1)"}}]},{type:"doc",content:[{type:"text",text:"Wrong structure"}]},{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"X",marks:[{type:"link",attrs:{href:"javascript:alert(1)"}}]}]}]}])assert.throws(()=>validateRichDocument(doc));
+  assert.equal(richTextPlainText(validateRichDocument(plainTextDocument("<script>alert(1)</script>"))),"<script>alert(1)</script>");
+  assert.throws(()=>validateRichDocument(plainTextDocument("x".repeat(20001))));
+});
+test("birthdays recur annually without years and hide inactive users or invalid leap dates", () => {
+  const members=[{id:"a",name:"A",active:true,birthdayMonth:2,birthdayDay:29},{id:"inactive",name:"Inactive",active:false,birthdayMonth:2,birthdayDay:29},{id:"hidden",name:"Hidden",active:true}];
+  assert.deepEqual(birthdaysOnDate(members,"2028-02-29").map(member=>member.id),["a"]);
+  assert.deepEqual(birthdaysOnDate(members,"2032-02-29").map(member=>member.id),["a"]);
+  assert.deepEqual(birthdaysOnDate(members,"2027-02-29"),[]);
+  assert.deepEqual(birthdaysOnDate(members,"2028-03-01"),[]);
 });

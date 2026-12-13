@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Table2 } from "lucide-react";
 import type { Task } from "@/lib/preview-tasks";
 import { dayTaskTime, dayTimeline, plannedOnDate } from "@/lib/workspace-client";
+import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
+import { taskColor } from "@/lib/task-colors";
 import { cn } from "@/lib/utils";
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
@@ -54,6 +56,7 @@ export function CalendarDayDialog({ date, onDate, tasks, holidays, onClose, onEd
         <Button variant="ghost" size="icon" aria-label="Next day" title="Next day" onClick={() => shift(1)}><ChevronRight aria-hidden="true" /></Button>
       </div>
       <HolidaySummary date={date} holidays={holidays} />
+      <BirthdaySummary members={birthdaysOnDate(directory.members, date)} date={date} />
       <Tabs value={view} onValueChange={setView}>
         <TabsList aria-label="Day task view"><TabsTrigger value="table"><Table2 aria-hidden="true" />Table</TabsTrigger><TabsTrigger value="timeline"><Clock3 aria-hidden="true" />Timeline</TabsTrigger></TabsList>
         <TabsContent value="table" className="min-w-0">
@@ -79,7 +82,7 @@ export function CalendarDayDialog({ date, onDate, tasks, holidays, onClose, onEd
             <div className="relative h-[1440px] min-w-0">
               {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="pointer-events-none absolute inset-x-0 flex border-t border-border" style={{ top: hour * 60 }}><span className="w-14 shrink-0 bg-card px-1 text-xs text-muted-foreground">{String(hour).padStart(2, "0")}:00</span></div>)}
               <div className="absolute inset-y-0 right-1 left-14">
-                {slots.map(slot => <div key={slot.task.id} className={cn("absolute flex overflow-hidden rounded-md border border-l-4 border-border bg-secondary", slot.height >= 60 && "flex-col", slot.task.status === "Done" ? "border-l-status-success" : "border-l-primary")} style={{ top: slot.top, height: slot.height, left: `${slot.column / slot.columns * 100}%`, width: `calc(${100 / slot.columns}% - 4px)` }}>
+                {slots.map(slot => <div key={slot.task.id} className={cn("absolute flex overflow-hidden rounded-md border border-l-4 border-border bg-secondary", slot.height >= 60 && "flex-col", taskColor(slot.task).classes)} style={{ top: slot.top, height: slot.height, left: `${slot.column / slot.columns * 100}%`, width: `calc(${100 / slot.columns}% - 4px)` }}>
                   <div className="flex shrink-0 items-center"><TaskCompletionCheckbox task={slot.task} onUpdate={onUpdate} />{slot.height >= 60 && <span className="min-w-0 text-xs leading-tight wrap-anywhere">{dayTaskTime(slot.task, date)}</span>}</div>
                   <Button variant="ghost" title={`${slot.task.title} · ${dayTaskTime(slot.task, date)} · ${member(slot.task)}`} aria-label={`${slot.task.title}, ${dayTaskTime(slot.task, date)}, ${member(slot.task)}`} className="h-auto min-h-0 min-w-0 flex-1 flex-col items-start justify-start gap-0.5 overflow-hidden rounded-none px-1 py-0.5 text-left whitespace-normal" onClick={() => onEdit(slot.task)}>
                     <span className="line-clamp-2 w-full text-xs wrap-anywhere">{slot.task.title}</span>{slot.height >= 80 && <span className="w-full truncate text-xs font-normal">{member(slot.task)}</span>}

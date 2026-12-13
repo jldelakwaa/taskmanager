@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type ReactNode, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
+import { useId, useMemo, useRef, useState, useEffect, type ReactNode, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
+import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
+import { taskColor } from "@/lib/task-colors";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
@@ -29,7 +31,7 @@ export type TaskView = "board" | "table" | "calendar" | "daily";
 const statusIcons = { "To do": Circle, "In progress": Clock3, Done: CheckCheck, "On Hold": Pause };
 
 const statusVariants = { "To do": "todo", "In progress": "progress", Done: "done", "On Hold": "hold" } as const;
-const statusAccents = { "To do": "border-l-muted-foreground/50", "In progress": "border-l-primary", Done: "border-l-status-success", "On Hold": "border-l-status-warning" };
+
 
 export function TaskStatus({ status }: { status: Status }) {
   const Icon = statusIcons[status];
@@ -70,7 +72,7 @@ function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChan
   return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
 }
 
-export function TaskFilters({ assignmentActions, heading, count, view, onView, query, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
+export function TaskFilters({ assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
   assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
   month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
@@ -84,6 +86,13 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
   const filterId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
+  const calendarSearch = useRef<HTMLInputElement>(null);
+  const calendarMode = calendarOnly || view === "calendar";
+  useEffect(() => {
+    if (!calendarMode) return;
+    const search = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) { event.preventDefault(); setFiltersOpen(true); requestAnimationFrame(() => calendarSearch.current?.focus()); } };
+    window.addEventListener("keydown", search); return () => window.removeEventListener("keydown", search);
+  }, [calendarMode]);
   const filterCount = [project, assignee, status, deadline].filter(value => value !== "all").length;
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
   const showAssignment = !month && view !== "calendar" && view !== "daily" && !!assignmentActions;
@@ -104,11 +113,13 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
       });
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
     </div>
-    <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
+    <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className={cn("space-y-4 border-b border-border p-4 sm:p-5", calendarMode && "max-h-[45dvh] shrink-0 overflow-y-auto")}>
     {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
     {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
     <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
+    {calendarMode && onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />}
+    {calendarMode && <FormField label="Search tasks"><Input ref={calendarSearch} aria-label="Search tasks" value={query} onChange={event => onQuery(event.target.value)} /></FormField>}
     <Button variant={view === "board" ? "secondary" : "ghost"} className="mb-3" onClick={() => onView("board")}>Board</Button>
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
       <FormField label="Project"><NativeSelect aria-label="Filter by project" value={project} onChange={event => onProject(event.target.value)}>
@@ -150,7 +161,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
         <div className="flex items-center gap-2"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><h3 className="text-sm font-medium">{status}</h3><Badge variant="outline">{items.length}</Badge>
           {canManage && status === "To do" && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task to ${status}`} title={`Add task to ${status}`} disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" /></Button>}
         </div>
-        {items.map(task => <article key={task.id} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", statusAccents[task.status])} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
+        {items.map(task => <article key={task.id} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", taskColor(task).classes)} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
           <div className="flex min-w-0 items-center justify-between gap-2"><Badge variant="secondary" className="project-tag min-w-0 max-w-full shrink truncate" title={task.project}>{task.project}</Badge><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></div>
           <Button variant="link" className={cn("block h-auto min-h-9 w-full px-0 py-0 text-left text-sm font-semibold whitespace-normal text-foreground wrap-anywhere", task.status === "Done" && "text-muted-foreground")} onClick={() => onEdit(task)}>{task.title}</Button>
           <Assignee id={task.assignee} nameVisible />
@@ -204,10 +215,10 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
 }
 
 export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarlier, tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
-  assignmentActions?: ReactNode; includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string) => void;
+  assignmentActions?: ReactNode; includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string, endDate?: string) => void;
   tasks: Task[]; today: string; month: string; onMonth: (month: string) => void; onEdit: (task: Task) => void; onReport: (date: string) => void;
 }) {
-  const { directory, remote, role, saving, error: saveError } = useWorkspaceData();
+  const { directory, remote, role, saving, refreshing, refresh, error: saveError } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [dateMode, setDateMode] = useState<CalendarDateMode>("duration");
@@ -216,7 +227,13 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
   const calendar = useRef<HTMLDivElement>(null);
   const [scheduling, setScheduling] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState(today);
-  const [mobileView, setMobileView] = useState<"agenda" | "month">("agenda");
+  const [mobileView, setMobileView] = useState<"agenda" | "month">("month");
+  const [poolOpen, setPoolOpen] = useState(false);
+  const [gridHeight, setGridHeight] = useState(0);
+  const [selection, setSelection] = useState<{ anchor: string; end: string } | null>(null);
+  const selecting = useRef<{ anchor: string; end: string } | null>(null);
+  const suppressClick = useRef(false);
+  const selectionPointer = useRef<number | null>(null);
   const monday = directory.settings.weekStartsOn === "Monday";
   const days = useMemo(() => calendarDays(month, monday), [month, monday]);
   const years = [...new Set([...days.map(day => day.date.slice(0, 4)), ...(selectedDay ? [selectedDay.slice(0, 4)] : [])])].sort().join(",");
@@ -225,20 +242,43 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
   const weeks = useMemo(() => Array.from({ length: days.length / 7 }, (_, index) => {
     const week = days.slice(index * 7, index * 7 + 7);
     const segments = calendarWeekLayout(tasks, week.map(day => day.date), (task, date) => taskOnCalendarDate(task, date, dateMode));
-    return { days: week, segments, lanes: Math.max(2, ...segments.map(segment => segment.lane + 1)) };
-  }), [days, tasks, dateMode]);
+    return { days: week, segments, birthdayRow: week.some(day => birthdaysOnDate(directory.members, day.date).length) ? 1 : 0, lanes: Math.max(2, ...segments.map(segment => segment.lane + 1)) };
+  }), [days, tasks, dateMode, directory.members]);
+  useEffect(() => {
+    const node = calendar.current; if (!node) return;
+    const observer = new ResizeObserver(() => setGridHeight(node.getBoundingClientRect().height));
+    observer.observe(node); return () => observer.disconnect();
+  }, []);
+  const visibleRows = gridHeight ? Math.max(0, Math.floor(((gridHeight - 28) / weeks.length - 56) / 26)) : 2;
+  function pointerDate(event: ReactPointerEvent) {
+    const element = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-calendar-week]");
+    if (!element?.dataset.calendarWeek) return null;
+    const rect = element.getBoundingClientRect(); const column = Math.min(6, Math.max(0, Math.floor((event.clientX - rect.left) / rect.width * 7)));
+    const next = new Date(element.dataset.calendarWeek + "T12:00:00Z"); next.setUTCDate(next.getUTCDate() + column); return next.toISOString().slice(0, 10);
+  }
+  function beginRange(event: ReactPointerEvent, date: string, dateButton = false) {
+    if (!event.currentTarget.contains(event.target as Node) || saving || event.button !== 0 || event.pointerType === "touch" || !dateButton && (event.target as HTMLElement).closest("button,a,input,select,label")) return;
+    event.preventDefault(); calendar.current?.focus({ preventScroll: true }); selectionPointer.current = event.pointerId; selecting.current = { anchor: date, end: date }; setSelection(selecting.current); calendar.current?.setPointerCapture(event.pointerId);
+  }
+  function endRange(event: ReactPointerEvent) {
+    const range = selecting.current; if (!range) return;
+    selecting.current = null; setSelection(null); suppressClick.current = true;
+    if (calendar.current?.hasPointerCapture(event.pointerId)) calendar.current.releasePointerCapture(event.pointerId);
+    if (range.anchor === range.end) setSelectedDay(range.anchor);
+    else onNew(range.anchor < range.end ? range.anchor : range.end, range.anchor < range.end ? range.end : range.anchor);
+  }
   function segmentDate(segment: CalendarSegment, event: DragEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const index = Math.max(0, Math.min(segment.length - 1, Math.floor((event.clientX - bounds.left) / (bounds.width / segment.length))));
     return segment.dates[index];
   }
-  function eventBar(segment: CalendarSegment, floating: boolean) {
+  function eventBar(segment: CalendarSegment, floating: boolean, offset = 0) {
     const { task } = segment;
     return <Button key={task.id} variant="secondary" data-calendar-task={task.id} data-segment-start={segment.dates[0]} data-segment-end={segment.dates[segment.length - 1]} data-continuation-before={segment.continuesBefore || undefined} data-continuation-after={segment.continuesAfter || undefined}
       draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", segmentDate(segment, event)); event.dataTransfer.effectAllowed = "move"; }}
       onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => { event.stopPropagation(); dropOnDate(event, segmentDate(segment, event)); }}
-      className={cn("z-10 flex h-8 min-w-0 justify-start gap-1 overflow-hidden border border-l-4 border-border px-2 py-1 text-left text-xs font-medium", statusAccents[task.status], floating ? "mx-1 self-start" : "absolute right-1 left-1", segment.continuesBefore && "rounded-l-none", segment.continuesAfter && "rounded-r-none", segment.dates.every(date => !date.startsWith(month.slice(0, 7))) && "opacity-40")}
-      style={floating ? { gridColumn: `${segment.start + 1} / span ${segment.length}`, gridRow: segment.lane + 2 } : { top: `calc(3.25rem + ${segment.lane} * 2.25rem)` }} title={`${task.title} · ${task.date || task.dueDate}${task.endDate && task.endDate !== task.date ? ` – ${task.endDate}` : ""}`} onClick={() => onEdit(task)}>
+      className={cn("z-10 flex h-6 min-w-0 justify-start gap-1 overflow-hidden border border-l-4 border-border px-2 py-1 text-left text-xs font-medium", taskColor(task).classes, floating ? "mx-1 self-start" : "absolute right-1 left-1", segment.continuesBefore && "rounded-l-none", segment.continuesAfter && "rounded-r-none", segment.dates.every(date => !date.startsWith(month.slice(0, 7))) && "opacity-40")}
+      style={floating ? { gridColumn: `${segment.start + 1} / span ${segment.length}`, gridRow: segment.lane + offset + 2 } : { top: `calc(2rem - 2px + ${segment.lane + offset} * 1.625rem)` }} title={`${task.title} · ${task.date || task.dueDate}${task.endDate && task.endDate !== task.date ? ` – ${task.endDate}` : ""}`} onClick={() => onEdit(task)}>
       {segment.continuesBefore && <ChevronLeft aria-hidden="true" className="size-3 shrink-0" />}<span className="min-w-0 truncate">{dateMode !== "deadline" && task.time && <span className="mr-1">{task.time}</span>}{task.title}</span>{segment.continuesAfter && <ChevronRight aria-hidden="true" className="ml-auto size-3 shrink-0" />}
     </Button>;
   }
@@ -250,39 +290,42 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
     catch { setMoveError("Unable to move this task. Open its details to change the date."); }
   }
 
-  return <div className="space-y-4 p-4 sm:p-5">
-    <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
-    <TaskDateNavigation beforeToday={<UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} leading={<div className="flex flex-wrap items-center gap-2">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div></div>} actions={<HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} />} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
-    <div role="group" aria-label="Mobile calendar view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:hidden">
-      <Button variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" />Agenda</Button>
-      <Button variant={mobileView === "month" ? "outline" : "ghost"} aria-pressed={mobileView === "month"} onClick={() => setMobileView("month")}><CalendarDays aria-hidden="true" />Month</Button>
-    </div>
-    <div className="grid min-w-0 gap-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
-      <section aria-label="Calendar tasks" className="min-w-0 space-y-3 self-start rounded-lg border border-border bg-muted/30 p-3" onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => {
+  const taskPool = <section aria-label="Calendar tasks" className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-border bg-muted/30 p-2" onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => {
         event.preventDefault(); if (!canManage || saving) return;
         const task = tasks.find(item => item.id === event.dataTransfer.getData("text/plain"));
         if (!task || (!task.date && !task.time && task.status === "To do")) return;
         setMoveError(""); setMove({ before: task, after: returnTaskToTodo(task), target: "", mode: "duration" });
       }}>
-        <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">To do</h3><Button variant="ghost" size="icon" disabled={saving} aria-label="Add task to To do" title="Add task to To do" onClick={() => onNew(today)}><Plus aria-hidden="true" /></Button></div>
-        <div className="max-h-80 space-y-2 overflow-y-auto xl:max-h-[65dvh]">
-          {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
+        <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">To do</h3><Button variant="ghost" size="icon" disabled={saving} aria-label="Add task to To do" title="Add task to To do" onClick={() => { setPoolOpen(false); onNew(today); }}><Plus aria-hidden="true" /></Button></div>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+          {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
             <Button variant="link" className="h-auto w-full justify-start px-0 py-0 text-left text-sm whitespace-normal text-foreground wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project} · {task.date || "Unscheduled"}</p>
-            <div className="flex flex-wrap items-center justify-between gap-1"><TaskStatus status={task.status} />{canManage && <Button variant="ghost" size="icon" disabled={saving} aria-label={`Schedule ${task.title}`} title={`Schedule ${task.title}`} onClick={() => { setScheduling(task); setMoveError(""); setScheduleDate(dateMode === "deadline" ? task.dueDate || today : task.date || today); }}><CalendarDays aria-hidden="true" /></Button>}</div>
+            <div className="flex flex-wrap items-center justify-between gap-1"><TaskStatus status={task.status} />{canManage && <Button variant="ghost" size="icon" disabled={saving} aria-label={`Schedule ${task.title}`} title={`Schedule ${task.title}`} onClick={() => { setPoolOpen(false); setScheduling(task); setMoveError(""); setScheduleDate(dateMode === "deadline" ? task.dueDate || today : task.date || today); }}><CalendarDays aria-hidden="true" /></Button>}</div>
           </article>)}
           {!tasks.some(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))) && <p className="text-sm text-muted-foreground">No tasks to schedule.</p>}
         </div>
-      </section>
-      <div className="min-w-0">
-    <div role="region" aria-label="Task agenda" className={cn("space-y-3 sm:hidden", mobileView !== "agenda" && "hidden")}>
+      </section>;
+  return <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:p-3">
+    <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
+    <TaskDateNavigation beforeToday={<div className="hidden sm:block"><UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} /></div>} leading={<div className="hidden flex-wrap items-center gap-2 sm:flex">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div></div>} actions={<><Button variant="ghost" size="icon-sm" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : ""} /></Button><HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} onRefresh={holidays.refresh} /></>} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
+    <div role="group" aria-label="Mobile calendar view" className="flex shrink-0 items-center gap-1 rounded-lg bg-secondary p-0.5 sm:hidden">
+      <Button variant="ghost" size="icon-sm" aria-label="To do" title="To do" onClick={() => setPoolOpen(true)}><List aria-hidden="true" /></Button>
+      <Button aria-label="Agenda" title="Agenda" size="icon-sm" variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" /></Button>
+      <Button aria-label="Month" title="Month" size="icon-sm" variant={mobileView === "month" ? "outline" : "ghost"} aria-pressed={mobileView === "month"} onClick={() => setMobileView("month")}><CalendarDays aria-hidden="true" /></Button><div className="ml-auto w-32"><NativeSelect size="button" aria-label="Mobile calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div>
+    </div>
+    <div className="grid min-h-0 min-w-0 flex-1 gap-2 xl:grid-cols-[12rem_minmax(0,1fr)]">
+      <div className="hidden min-h-0 flex-col overflow-hidden xl:flex">{taskPool}</div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+    <div role="region" aria-label="Task agenda" className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto sm:hidden", mobileView !== "agenda" && "hidden")}>
       {days.filter(day => !day.outside).map(day => {
         const items = tasksByDay.get(day.date) || [];
         const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
-        if (!items.length && !dayHolidays.length && day.date !== today) return null;
+        if (!items.length && !dayHolidays.length && !birthdaysOnDate(directory.members, day.date).length && day.date !== today) return null;
         return <section key={day.date} aria-label={`Agenda for ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} className={cn("space-y-3 rounded-lg border border-t-2 border-border border-t-transparent p-3", calendarDayClasses(day.date, dayHolidays))}>
           <div className="flex min-w-0 items-center gap-1"><h4 className="min-w-0 text-sm font-semibold"><Button variant="ghost" className="h-auto px-1 py-2 whitespace-normal text-left" aria-label={`View tasks for ${day.date}`} onClick={() => setSelectedDay(day.date)}>{new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric" }).format(new Date(day.date + "T12:00:00"))}{day.date === today && " · Today"}</Button></h4><HolidaySummary date={day.date} holidays={dayHolidays} />{canManage && <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}<Button variant="ghost" size="icon" className={canManage ? "" : "ml-auto"} aria-label={`View report for ${day.date}`} title={`View report for ${day.date}`} onClick={() => onReport(day.date)}><CalendarDays aria-hidden="true" /></Button></div>
-          {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
+          <BirthdaySummary members={birthdaysOnDate(directory.members, day.date)} date={day.date} />
+          {items.map(task => <div key={task.id} className={cn("space-y-2 rounded-md border border-l-4 border-border bg-card p-3", taskColor(task).classes)}>
             <Button variant="link" className="h-auto min-h-9 w-full justify-start px-0 text-left font-semibold text-foreground whitespace-normal wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project}{task.time ? ` · ${task.time}` : ""}</p>
             <Assignee id={task.assignee} nameVisible /><TaskStatus status={task.status} />{task.dueDate && <Deadline task={task} today={today} />}
@@ -293,29 +336,36 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
       {!days.some(day => !day.outside && ((tasksByDay.get(day.date)?.length || 0) > 0 || holidays.holidays.some(holiday => holiday.date === day.date) || day.date === today)) && <p className="py-5 text-center text-sm text-muted-foreground">No scheduled tasks or visible holidays this month.</p>}
 
     </div>
-    <div className={cn("space-y-4 sm:block", mobileView !== "month" && "hidden")}>
-    <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
-      <div className="grid min-w-[700px] grid-cols-7">
+    <div className={cn("flex min-h-0 flex-1 flex-col sm:flex", mobileView !== "month" && "hidden")}>
+    <div ref={calendar} role="region" aria-label="Task calendar" tabIndex={0} onPointerMove={event => { if (!selecting.current) return; const date = pointerDate(event); if (date && date !== selecting.current.end) { selecting.current = { ...selecting.current, end: date }; setSelection(selecting.current); } }} onKeyDown={event => { if (event.key === "Escape" && selecting.current) { selecting.current = null; setSelection(null); suppressClick.current = true; if (selectionPointer.current !== null && calendar.current?.hasPointerCapture(selectionPointer.current)) calendar.current.releasePointerCapture(selectionPointer.current); } }} onPointerUp={endRange} onLostPointerCapture={() => { if (selecting.current) { selecting.current = null; setSelection(null); } }} onPointerCancel={() => { selecting.current = null; setSelection(null); }} onClickCapture={event => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
+      <div className="grid h-7 shrink-0 grid-cols-7">
         {(monday ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map(day => <div key={day} data-weekday={day} className={cn("border-b border-border px-3 py-2 text-xs font-medium", day === "Sun" ? "bg-calendar-sunday text-destructive" : "bg-muted text-muted-foreground")}>{day}</div>)}
       </div>
-      {weeks.map(week => <div key={week.days[0].date} role="group" aria-label={`Week of ${week.days[0].date}`} className="relative grid min-w-[700px] grid-cols-7" style={{ gridTemplateRows: `3.25rem repeat(${week.lanes}, 2.25rem) 2.5rem` }}>
+      <div className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0,1fr))` }}>
+      {weeks.map(week => <div data-calendar-week={week.days[0].date} key={week.days[0].date} role="group" aria-label={`Week of ${week.days[0].date}`} className="relative grid min-h-0 min-w-0 grid-cols-7 overflow-hidden" style={{ gridTemplateRows: `2rem ${visibleRows ? `repeat(${Math.min(visibleRows, week.lanes + week.birthdayRow)}, 1.625rem)` : ""} minmax(0,1fr)` }}>
         {week.days.map((day, index) => {
           const dayHolidays = holidays.holidays.filter(holiday => holiday.date === day.date);
-          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} style={{ gridColumn: index + 1, gridRow: "1 / -1" }} className={cn("group relative min-w-0 border-r border-b border-t-2 border-border border-t-transparent p-2", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>[data-date-heading]]:opacity-40")}>
+          const birthdays = birthdaysOnDate(directory.members, day.date);
+          const taskRows = Math.max(0, visibleRows - week.birthdayRow);
+          const extra = week.segments.filter(segment => segment.lane >= taskRows && segment.dates.includes(day.date)).length + (birthdays.length && !visibleRows ? 1 : 0);
+          return <div key={day.date} role="group" aria-label={`Calendar day ${day.date}`} onPointerDown={event => beginRange(event, day.date)} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, input, select")) setSelectedDay(day.date); }} onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => dropOnDate(event, day.date)} style={{ gridColumn: index + 1, gridRow: "1 / -1" }} className={cn("group relative min-w-0 border-r border-b border-t-2 border-border border-t-transparent p-0.5 sm:px-1", calendarDayClasses(day.date, dayHolidays), day.outside && "bg-muted/70 [&>[data-date-heading]]:opacity-40", selection && day.date >= (selection.anchor < selection.end ? selection.anchor : selection.end) && day.date <= (selection.anchor < selection.end ? selection.end : selection.anchor) && "bg-primary/15 ring-2 ring-primary/40 ring-inset")}>
             <div data-date-heading className="flex min-w-0 items-center gap-1">
-              <Button variant={day.date === today ? "default" : "ghost"} size="icon" aria-label={`View tasks for ${day.date}`} title={`View tasks for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => setSelectedDay(day.date)}>{day.day}</Button>
+              <Button variant={day.date === today ? "default" : "ghost"} size="icon-xs" onPointerDown={event => { event.stopPropagation(); beginRange(event, day.date, true); }} aria-label={`View tasks for ${day.date}`} title={`View tasks for ${day.date}`} aria-current={day.date === today ? "date" : undefined} onClick={() => setSelectedDay(day.date)}>{day.day}{birthdays.length > 0 && <span aria-hidden="true" className="absolute bottom-0 size-1 rounded-full bg-task-purple-solid" />}</Button>
               <HolidaySummary date={day.date} holidays={dayHolidays} />
             </div>
-            {week.segments.filter(segment => !segment.spanning && segment.start === index).map(segment => eventBar(segment, false))}
-            {canManage && <div className="absolute right-1 bottom-1 flex justify-end"><Button variant="ghost" size="icon" className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button></div>}
+            {birthdays.length > 0 && visibleRows > 0 && <div className="absolute right-1 left-1 top-[calc(2rem-2px)]"><BirthdaySummary members={birthdays} date={day.date} /></div>}
+            {week.segments.filter(segment => !segment.spanning && segment.start === index && segment.lane < taskRows).map(segment => eventBar(segment, false, week.birthdayRow))}
+            <div className="absolute right-0.5 bottom-0 left-0.5 flex min-w-0 items-center justify-end">{extra > 0 && <Button variant="ghost" className="mr-auto h-5 min-w-0 truncate px-0.5 text-xs" aria-label={`View more tasks for ${day.date}`} onClick={() => setSelectedDay(day.date)}><span>+{extra}</span><span className="hidden sm:inline">more</span></Button>}{canManage && <Button variant="ghost" size="icon-xs" className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label={`Add task on ${day.date}`} title={`Add task on ${day.date}`} disabled={saving} onClick={() => onNew(day.date)}><Plus aria-hidden="true" /></Button>}</div>
           </div>;
         })}
-        {week.segments.filter(segment => segment.spanning).map(segment => eventBar(segment, true))}
+        {week.segments.filter(segment => segment.spanning && segment.lane < Math.max(0, visibleRows - week.birthdayRow)).map(segment => eventBar(segment, true, week.birthdayRow))}
       </div>)}
+      </div>
     </div>
     </div>
       </div>
     </div>
+    {poolOpen && <FormDialog title="To do" closeLabel="Close To do tasks" onClose={() => setPoolOpen(false)}>{taskPool}</FormDialog>}
     {selectedDay && <CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onUpdate={onReschedule} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} />}
     {scheduling && <FormDialog title="Schedule task" closeLabel="Close scheduling" onClose={() => setScheduling(null)}>
       <p className="font-semibold wrap-anywhere">{scheduling.title}</p>

@@ -6,6 +6,34 @@
 }
 
 :root {
+  --task-blue-bg: #e7f1ff;
+  --task-blue-fg: #143e70;
+  --task-blue-border: #93b8e6;
+  --task-blue-solid: #287acc;
+  --task-green-bg: #e8f5ed;
+  --task-green-fg: #205637;
+  --task-green-border: #95c8a8;
+  --task-green-solid: #2d8650;
+  --task-orange-bg: #fff1df;
+  --task-orange-fg: #75440e;
+  --task-orange-border: #dfb574;
+  --task-orange-solid: #bd701c;
+  --task-red-bg: #ffeaed;
+  --task-red-fg: #852d3a;
+  --task-red-border: #dd9ba5;
+  --task-red-solid: #bd3e50;
+  --task-purple-bg: #f1eafe;
+  --task-purple-fg: #58398a;
+  --task-purple-border: #b6a0d9;
+  --task-purple-solid: #8053b7;
+  --task-teal-bg: #e2f5f5;
+  --task-teal-fg: #175c62;
+  --task-teal-border: #87c6c9;
+  --task-teal-solid: #22818a;
+  --task-gray-bg: #edf0f4;
+  --task-gray-fg: #435569;
+  --task-gray-border: #acb8c7;
+  --task-gray-solid: #667c94;
   --background: #ffffff;
   --foreground: #173b5b;
   --card: #ffffff;
@@ -38,6 +66,34 @@
 }
 
 html[data-theme="dark"] {
+  --task-blue-bg: #183858;
+  --task-blue-fg: #d5e7ff;
+  --task-blue-border: #456c96;
+  --task-blue-solid: #88bfff;
+  --task-green-bg: #203f35;
+  --task-green-fg: #c8ebd4;
+  --task-green-border: #497d60;
+  --task-green-solid: #8dd4a7;
+  --task-orange-bg: #493620;
+  --task-orange-fg: #ffdfae;
+  --task-orange-border: #92703e;
+  --task-orange-solid: #edbe78;
+  --task-red-bg: #4c2834;
+  --task-red-fg: #ffd3dc;
+  --task-red-border: #925162;
+  --task-red-solid: #ef99aa;
+  --task-purple-bg: #392b50;
+  --task-purple-fg: #e4d5ff;
+  --task-purple-border: #725491;
+  --task-purple-solid: #c4a1f0;
+  --task-teal-bg: #1e3e46;
+  --task-teal-fg: #c8eff0;
+  --task-teal-border: #3f7780;
+  --task-teal-solid: #83d2d6;
+  --task-gray-bg: #2d3948;
+  --task-gray-fg: #dce5ef;
+  --task-gray-border: #60758a;
+  --task-gray-solid: #a9bcd0;
   --calendar-sunday: #241f33;
   --calendar-regular: #352332;
   --calendar-regular-sunday: #512938;
@@ -69,6 +125,34 @@ html[data-theme="dark"] {
 }
 
 @theme inline {
+  --color-task-blue-bg: var(--task-blue-bg);
+  --color-task-blue-fg: var(--task-blue-fg);
+  --color-task-blue-border: var(--task-blue-border);
+  --color-task-blue-solid: var(--task-blue-solid);
+  --color-task-green-bg: var(--task-green-bg);
+  --color-task-green-fg: var(--task-green-fg);
+  --color-task-green-border: var(--task-green-border);
+  --color-task-green-solid: var(--task-green-solid);
+  --color-task-orange-bg: var(--task-orange-bg);
+  --color-task-orange-fg: var(--task-orange-fg);
+  --color-task-orange-border: var(--task-orange-border);
+  --color-task-orange-solid: var(--task-orange-solid);
+  --color-task-red-bg: var(--task-red-bg);
+  --color-task-red-fg: var(--task-red-fg);
+  --color-task-red-border: var(--task-red-border);
+  --color-task-red-solid: var(--task-red-solid);
+  --color-task-purple-bg: var(--task-purple-bg);
+  --color-task-purple-fg: var(--task-purple-fg);
+  --color-task-purple-border: var(--task-purple-border);
+  --color-task-purple-solid: var(--task-purple-solid);
+  --color-task-teal-bg: var(--task-teal-bg);
+  --color-task-teal-fg: var(--task-teal-fg);
+  --color-task-teal-border: var(--task-teal-border);
+  --color-task-teal-solid: var(--task-teal-solid);
+  --color-task-gray-bg: var(--task-gray-bg);
+  --color-task-gray-fg: var(--task-gray-fg);
+  --color-task-gray-border: var(--task-gray-border);
+  --color-task-gray-solid: var(--task-gray-solid);
   --color-calendar-sunday: var(--calendar-sunday);
   --color-calendar-regular: var(--calendar-regular);
   --color-calendar-regular-sunday: var(--calendar-regular-sunday);

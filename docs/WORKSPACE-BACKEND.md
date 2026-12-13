@@ -81,7 +81,7 @@ Allowed mutation fields:
 - Workspace: `name`, `description`, `timezone`, `weekStartsOn`, `version`.
 - Membership: `role` (`Admin` (Company Admin), `Member`), `active`, `version`.
 - Project: `name`, `description`, `archived`, `version`.
-- Task: `title`, `description`, `projectId`, `assigneeId`, `status`, `priority`, `endDate`, `dueDate` (legacy), `subtasks`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
+- Task: `title`, `description`, `descriptionDoc`, `color`, `projectId`, `assigneeId`, `status`, `priority`, `endDate`, `dueDate` (legacy), `subtasks`, `scheduledStart`, `scheduledEnd`, `allDayDate`, `archived`, `version`.
 
 Existing records require the last read `version`. Successful updates increment it. Stale saves return 409; reload before retrying instead of overwriting other users' work. When updating an existing assigned task, Members can submit only `status`, `subtasks` (completion only), and `version`. On creation, Member assignment is enforced as the acting user and status defaults to To do and priority to Low; another assignee, another initial status, and archive flags are rejected.
 
@@ -234,3 +234,16 @@ regressions verify that unopened Team panels send no requests and that repeated
 focus events share one refresh while a committed save still receives a newer
 snapshot afterward. Production and development route profiles completed; no
 production data was changed by the profiling fixtures.
+
+Task presentation uses an allowlisted seven-color key (default blue) and optional
+validated rich-text document. `description` remains canonical plain text for
+reports, exports, and legacy clients. Unsupported nodes, arbitrary HTML
+attributes, links, excessive nesting and overlong descriptions are rejected.
+Existing Member task edits still accept status and checklist completion only.
+
+Account birthdays use `GET/PATCH /api/account/profile`. The authenticated user
+is always the subject; no other user ID is accepted. Updates require the last
+read version (zero for a new profile). Only month/day and a sharing flag are
+stored, with no year or age. Workspace snapshots include shared birthdays for
+active members of that company only. The table has RLS with no browser policies.
+Calendar birthday items are display entries, not tasks or activity events.

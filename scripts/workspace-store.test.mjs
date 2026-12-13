@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readUserProfile, saveUserProfile } from "../lib/user-profile.mjs";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { migrateWorkspace } from "./migrate-workspace.mjs";
@@ -32,9 +33,9 @@ test("workspace database integration", async t => {
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 9);
+      assert.equal((await migrateWorkspace(pool)).length, 11);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 9);
+      assert.equal((await migrateWorkspace(pool, true)).length, 11);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -287,6 +288,27 @@ test("workspace database integration", async t => {
       await query("DELETE FROM tm_project WHERE id=$1", [standaloneProject.id]);
     });
 
+    await t.test("task presentation validates colors and structured descriptions without changing member edit rights", async () => {
+      const doc = {type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Important",marks:[{type:"bold"}]}]},{type:"bulletList",content:[{type:"listItem",content:[{type:"paragraph",content:[{type:"text",text:"Follow up"}]}]}]}]};
+      const row = await save("admin", "tasks", null, {title:"Rich notes",color:"purple",descriptionDoc:doc,description:"untrusted plain text",assigneeId:"member"});
+      assert.equal(row.color,"purple");assert.equal(row.description,"Important\nFollow up");assert.deepEqual(row.description_doc,doc);
+      for(const body of [{color:"#ffffff"},{descriptionDoc:{type:"doc",content:[{type:"image",attrs:{src:"javascript:alert(1)"}}]}},{descriptionDoc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"X",marks:[{type:"link",attrs:{href:"javascript:alert(1)"}}]}]}]}}])await assert.rejects(save("admin","tasks",row.id,{version:row.version,...body}),rejected(400));
+      await assert.rejects(save("member","tasks",row.id,{version:row.version,color:"red"}),rejected(403));
+      const done=await save("member","tasks",row.id,{version:row.version,status:"Done"});assert.deepEqual(done.description_doc,doc);assert.equal(done.color,"purple");
+    });
+    await t.test("birthdays expose only shared month/day for active members in the selected company", async () => {
+      const profilePool = { ...pool, query };
+      assert.equal((await readUserProfile(profilePool,"member")).version,0);
+      let profile=await saveUserProfile(profilePool,"member",{birthdayMonth:2,birthdayDay:29,shareBirthday:true,version:0});
+      assert.equal(profile.birthday_day,29);
+      const own=(await readWorkspaceSnapshot(profilePool,"company","admin")).members.find(person=>person.user_id==="member");assert.equal(own.birthday_month,2);assert.equal(own.birthday_day,29);assert.equal("birthday_year" in own,false);
+      await assert.rejects(saveUserProfile(profilePool,"member",{birthdayMonth:2,birthdayDay:30,shareBirthday:true,version:profile.version}),rejected(400));
+      await assert.rejects(saveUserProfile(profilePool,"member",{birthdayMonth:1,birthdayDay:1,shareBirthday:true,version:0}),rejected(409));
+      await assert.rejects(saveUserProfile(profilePool,"member",{userId:"admin",birthdayMonth:1,birthdayDay:1,shareBirthday:true,version:profile.version}),rejected(400));
+      profile=await saveUserProfile(profilePool,"member",{birthdayMonth:2,birthdayDay:29,shareBirthday:false,version:profile.version});
+      assert.equal((await readWorkspaceSnapshot(profilePool,"company","admin")).members.find(person=>person.user_id==="member").birthday_month,undefined);
+      profile=await saveUserProfile(profilePool,"member",{birthdayMonth:null,birthdayDay:null,shareBirthday:true,version:profile.version});assert.equal(profile.birthday_month,null);
+    });
     await t.test("deactivation revokes sessions, preserves tasks, and blocks new assignments", async () => {
       await query('INSERT INTO "session" VALUES ($1,$2)', ["member-session", "member"]);
       const member = (await list("admin", "members")).items.find(item => item.user_id === "member");

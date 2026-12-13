@@ -2,6 +2,8 @@ import { TEAM } from "./preview-tasks";
 
 export type AccessRole = "Admin" | "Member";
 export type Member = {
+  birthdayMonth?: number;
+  birthdayDay?: number;
   version?: number;
   id: string;
   name: string;
