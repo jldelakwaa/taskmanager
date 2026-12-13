@@ -17,7 +17,10 @@ async function openTaskCreate(page) {
   const primary = page.getByRole("button", { name: "New task", exact: true });
   if (await primary.isVisible().catch(() => false)) return primary.click();
   const shortcut = page.getByRole("button", { name: "Add task to To do", exact: true });
-  if (!await shortcut.isVisible().catch(() => false)) await page.getByRole("button", { name: "To do", exact: true }).click();
+  if (await shortcut.isVisible().catch(() => false)) return shortcut.click();
+  const table = page.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true });
+  if (await table.isVisible().catch(() => false) && !await page.getByRole("region", { name: "Task calendar", exact: true }).count()) { await table.click(); return page.getByRole("button", { name: "New task", exact: true }).click(); }
+  await page.getByRole("button", { name: "To do", exact: true }).click();
   await shortcut.click();
 }
 const db = await PGlite.create();
@@ -108,11 +111,12 @@ try {
     await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor();
     await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.querySelector(".workspace-app")?.getAttribute("data-theme") === (localStorage.getItem("coliconstruct-theme") === "dark" ? "dark" : "light"));
-    if (historicalBoard && new URL(page.url()).pathname === "/tasks" && !new URL(page.url()).searchParams.has("view") && !await page.getByRole("dialog").count()) {
+    if (new URL(page.url()).pathname === "/tasks" && !new URL(page.url()).searchParams.has("view") && !await page.getByRole("dialog").count()) {
+      await page.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
+      if (!historicalBoard) return;
       const filters = page.getByRole("button", { name: /^Filters/ });
       if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
       await page.getByRole("button", { name: "Board", exact: true }).click();
-      await filters.click();
       await page.getByLabel("Task month", { exact: true }).fill("2026-11");
     }
   }
@@ -144,7 +148,7 @@ try {
   assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await memberPage.setViewportSize({ width: 1280, height: 900 });
   await login(adminPage, admin.email); await ready(adminPage);
-  const headerGeometry=await adminPage.locator(".workspace-topbar").evaluate(header=>({right:header.getBoundingClientRect().right,signOutRight:header.querySelector(".workspace-signed-in button").getBoundingClientRect().right}));
+  const headerGeometry=await adminPage.locator(".workspace-topbar").evaluate(header=>({right:header.getBoundingClientRect().right,signOutRight:header.querySelector('[aria-label="Settings menu"]').getBoundingClientRect().right}));
   assert.ok(headerGeometry.right-headerGeometry.signOutRight<=35,"Account controls align to the right header padding");
   const reloadRequests = [];
   const countReloadRequests = request => {
@@ -196,7 +200,8 @@ try {
     ["Team", "/admin/users", "Team"], ["Settings", "/admin/settings", "Settings"],
     ["Overview", "/admin", "Overview"],
   ]) {
-    await adminPage.locator(".sidebar-nav").getByRole("button", { name: new RegExp(`^${label}(?:\\s*\\d+)?$`) }).click();
+    if (label === "Settings") { await adminPage.getByRole("button", { name: "Settings menu", exact: true }).click(); await adminPage.getByRole("menuitem", { name: "Workspace settings", exact: true }).click(); }
+    else await adminPage.locator(".sidebar-nav").getByRole("button", { name: new RegExp(`^${label}(?:\\s*\\d+)?$`) }).click();
     await adminPage.waitForURL(`${origin}${path}`);
     assert.equal(await adminPage.locator(".workspace-topbar h1").innerText(), heading);
     assert.equal(await adminPage.evaluate(() => window.testSidebar === document.querySelector(".workspace-sidebar")), true);
@@ -211,7 +216,7 @@ try {
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Browser sample"));
   assert.equal((await (await adminPage.request.get(`${origin}/api/workspace/tasks`)).json()).items.length, 0);
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
-  assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).isDisabled(), false);
+  assert.equal(await adminPage.getByRole("button", { name: "Add task to To do", exact: true }).isDisabled(), false);
   for (const theme of ["light", "dark"]) {
     await changeTheme(adminPage, theme);
     for (const width of [1280, 390, 320]) {
@@ -339,8 +344,9 @@ try {
   assert.equal((await memberPage.request.get(`${origin}/api/workspace/accounts`)).status(), 403);
   console.log("Account requests list, activation, loading states, refreshed persistence, privacy and mobile layout: passed");
   await memberPage.reload(); await ready(memberPage);
-  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 1);
+  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
   await memberPage.goto(`${origin}/admin`); await memberPage.waitForURL("**/tasks");
+  await memberPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
   for (const theme of ["light", "dark"]) {
     await changeTheme(memberPage, theme);
     for (const width of [390, 320]) {
@@ -831,14 +837,16 @@ try {
       assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       assert.equal(await unassigned.getAttribute("aria-pressed"), "false");
+      await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
       const filtersButton = adminPage.getByRole("button", { name: /^Filters/ });
+      if (await filtersButton.getAttribute("aria-expanded") === "true") await filtersButton.click();
       assert.equal(await filtersButton.getAttribute("aria-expanded"), "false");
       await filtersButton.click();
       await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
       assert.match(await filtersButton.innerText(), /Filters\s*1/);
       await filtersButton.click();
       assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).isVisible(), false);
-      assert.equal(await adminPage.locator(".task-card").count(), 2);
+      assert.equal(await adminPage.getByRole("region", { name: "Tasks table", exact: true }).locator("tbody tr").count(), 2);
       await adminPage.getByRole("button", { name: /Clear filters/ }).click();
       assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true, includeHidden: true }).inputValue(), "all");
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/tasks-board-${suffix}.png`, fullPage: true });
@@ -991,24 +999,16 @@ try {
       const calendarDaysVisible = await calendar.getByRole("group", { name: /^Calendar day / }).evaluateAll(elements => elements.every(element => { const rect=element.getBoundingClientRect(); return rect.top>=0 && rect.bottom<=innerHeight+1; }));
       assert.equal(calendarDaysVisible, true);
       await adminPage.screenshot({ path: `.artifacts/tasks-sticky-${suffix}.png`, fullPage: false, animations: "disabled" });
-      await adminPage.getByRole("button", { name: /^Filters/ }).click();
-      await adminPage.waitForFunction(() => {
-        const select = document.querySelector('select[aria-label="Filter by project"]');
-        const toolbar = Array.from(document.querySelectorAll("button[aria-controls]")).find(button => button.textContent.includes("Filters")).parentElement;
-        return select.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom;
-      });
-      await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
-      await adminPage.getByRole("button", { name: /^Filters/ }).click();
-      await adminPage.getByRole("button", { name: /Clear filters/ }).click();
+      assert.equal(await adminPage.getByRole("button", { name: /^Filters/ }).count(), 0);
       await openTaskCreate(adminPage);
       await adminPage.getByRole("dialog").getByRole("button", { name: /^Close / }).click();
       await adminPage.evaluate(() => window.scrollTo(0, 0));
       await adminPage.screenshot({ path: `.artifacts/calendar-sunday-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-02");
       assert.equal(await cellColor("2026-02-25"), await cellColor("2026-02-26"), "Special working holidays remain working days");
+      await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
       await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.getByRole("button", { name: "Board", exact: true }).click();
-      await adminPage.getByRole("button", { name: /^Filters/ }).click();
       await adminPage.goto(`${origin}/reports?date=2026-11-02&view=planned`); await ready(adminPage);
       await adminPage.getByRole("button", { name: /Shared inspection/ }).waitFor();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -1224,16 +1224,15 @@ try {
   assert.equal((await todoResponse).status(), 200);
   await ready(adminPage);
   assert.equal((await pool.query("SELECT status FROM tm_task WHERE title='Unscheduled review'")).rows[0].status, "To do");
-  await adminPage.getByRole("button", { name: /^Filters/ }).click();
-  await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Renamed project");
-  await adminPage.getByRole("button", { name: "Due today: 1", exact: true }).click();
-  assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true, includeHidden: true }).inputValue(), "all");
-  assert.equal(await adminPage.locator(".task-card").count(), 1);
-  assert.match(await adminPage.locator(".task-card").innerText(), /Unscheduled review/);
+  await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
+  if (await adminPage.getByRole("button", { name: /^Filters/ }).getAttribute("aria-expanded") !== "true") await adminPage.getByRole("button", { name: /^Filters/ }).click();
+  await adminPage.getByRole("combobox", { name: "Filter by deadline", exact: true }).selectOption("today");
+  assert.equal(await adminPage.getByRole("region", { name: "Tasks table", exact: true }).locator("tbody tr").count(), 1);
+  assert.match(await adminPage.getByRole("region", { name: "Tasks table", exact: true }).innerText(), /Unscheduled review/);
   await adminPage.getByRole("button", { name: /Clear filters/ }).click();
-  await adminPage.getByRole("button", { name: "Overdue: 1", exact: true }).click();
-  assert.equal(await adminPage.locator(".task-card").count(), 1);
-  assert.match(await adminPage.locator(".task-card").innerText(), /Shared inspection/);
+  await adminPage.getByRole("combobox", { name: "Filter by deadline", exact: true }).selectOption("overdue");
+  assert.equal(await adminPage.getByRole("region", { name: "Tasks table", exact: true }).locator("tbody tr").count(), 1);
+  assert.match(await adminPage.getByRole("region", { name: "Tasks table", exact: true }).innerText(), /Shared inspection/);
   await adminPage.getByRole("button", { name: /Clear filters/ }).click();
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
   await adminPage.getByRole("button", { name: "Unscheduled review", exact: true }).click();
@@ -1245,7 +1244,8 @@ try {
   assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${archivedFixture.id}`, { headers: { Origin: origin }, data: { version: archivedFixture.version, archived: true } })).status(), 200);
   await adminPage.reload(); await ready(adminPage);
   assert.equal(await adminPage.locator(".task-card").filter({ hasText: "Unscheduled review" }).count(), 0);
-  await adminPage.getByRole("button", { name: /^Filters/ }).click();
+  await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
+  if (await adminPage.getByRole("button", { name: /^Filters/ }).getAttribute("aria-expanded") !== "true") await adminPage.getByRole("button", { name: /^Filters/ }).click();
   await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).click();
   await adminPage.locator(".archived-tasks li").filter({ hasText: "Unscheduled review" }).waitFor();
   await adminPage.setViewportSize({ width: 390, height: 844 });
@@ -1502,6 +1502,7 @@ try {
       await publicPage.getByRole("status").filter({hasText:"currently unavailable"}).waitFor();
     }
     if(path==="/preview"){
+      await publicPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
       assert.equal(await publicPage.locator(".global-search kbd").count(),0);
       await publicPage.keyboard.press("Control+k");
       assert.equal(await publicPage.getByRole("textbox",{name:"Search tasks",exact:true}).evaluate(el=>el===document.activeElement),true);

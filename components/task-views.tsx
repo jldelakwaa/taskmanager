@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, useEffect, type ReactNode, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useId, useMemo, useRef, useState, useEffect, type ReactNode, type RefObject, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
@@ -72,8 +72,9 @@ function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChan
   return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
 }
 
-export function TaskFilters({ assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
-  assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
+export function TaskFilters({ actions, searchRef, assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
+  searchRef?: RefObject<HTMLInputElement | null>;
+  actions?: ReactNode; assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
   month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
   query: string; onQuery: (value: string) => void; project: string; onProject: (value: string) => void;
@@ -86,23 +87,17 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
   const filterId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const calendarSearch = useRef<HTMLInputElement>(null);
-  const calendarMode = calendarOnly || view === "calendar";
-  useEffect(() => {
-    if (!calendarMode) return;
-    const search = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) { event.preventDefault(); setFiltersOpen(true); requestAnimationFrame(() => calendarSearch.current?.focus()); } };
-    window.addEventListener("keydown", search); return () => window.removeEventListener("keydown", search);
-  }, [calendarMode]);
+  const tableMode = !calendarOnly && view === "table";
   const filterCount = [project, assignee, status, deadline].filter(value => value !== "all").length;
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
   const showAssignment = !month && view !== "calendar" && view !== "daily" && !!assignmentActions;
   return <>
-    <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-card px-3 py-2 sm:px-5", sticky && "sticky top-[calc(4.5rem+var(--workspace-page-heading-height,3.75rem))] z-10")}>
+    <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-card px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
       {!calendarOnly && <div role="group" aria-label="Task view" className="flex gap-1 rounded-lg bg-secondary p-1 sm:ml-auto">
-        {([{ id: "table", label: "Table", icon: Table2 }, { id: "calendar", label: "Calendar", icon: CalendarDays }, { id: "daily", label: "Daily", icon: List }] as const).map(item => <Button key={item.id} className="gap-1 px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "outline" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
+        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "outline" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
-    <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
+    {tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
       if (!filtersOpen) requestAnimationFrame(() => {
         const panel = filtersRef.current;
@@ -111,16 +106,17 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
         const gap = panel.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - 12;
         if (gap < 0 || panel.getBoundingClientRect().bottom > innerHeight) window.scrollBy({ top: gap, behavior: "smooth" });
       });
-    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>
+    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}
     </div>
-    <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className={cn("space-y-4 border-b border-border p-4 sm:p-5", calendarMode && "max-h-[45dvh] shrink-0 overflow-y-auto")}>
+    {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
+      <div className="relative min-w-0 max-w-64 flex-1"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{actions}
+    </div>}
+    {!calendarOnly && (view === "table" || view === "board") && <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
     {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
-    {hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
-    <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
-    {calendarMode && onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />}
-    {calendarMode && <FormField label="Search tasks"><Input ref={calendarSearch} aria-label="Search tasks" value={query} onChange={event => onQuery(event.target.value)} /></FormField>}
-    <Button variant={view === "board" ? "secondary" : "ghost"} className="mb-3" onClick={() => onView("board")}>Board</Button>
+    {(tableMode && hasFilters || assignee !== "all") && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
+    {tableMode && <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
+    <Button variant="ghost" className="mb-3" onClick={() => onView("board")}>Board</Button>
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
       <FormField label="Project"><NativeSelect aria-label="Filter by project" value={project} onChange={event => onProject(event.target.value)}>
         <option value="all">All projects</option>
@@ -137,8 +133,8 @@ export function TaskFilters({ assignmentActions, heading, count, view, onView, q
       </NativeSelect></FormField>}
     </div>
     {archiveAccess && remote && canManage && <div className="mt-3 flex justify-end"><ArchivedTasks /></div>}
-    </div>
-  </div></>;
+    </div>}
+  </div>}</>;
 }
 
 export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {

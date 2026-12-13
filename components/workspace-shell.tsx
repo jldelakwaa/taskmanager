@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { ArrowUpRight, Building2, LogIn, Menu, Search, Settings, ShieldCheck, ChevronsUpDown, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Building2, LogIn, Menu, Search, Settings, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { companyLanding, companyRoleLabel } from "@/lib/role-navigation.mjs";
 import { useWorkspaceData } from "./workspace-data";
@@ -11,8 +11,8 @@ import { useMarketingTheme } from "./marketing-theme";
 import { BrandLogo } from "./brand-logo";
 import { CompanyLogo } from "./company-logo";
 import { AutoSidebar, SidebarLabel, sidebarItemClass } from "./auto-sidebar";
-import { PageHeaderTitle } from "./page-heading";
-import { SignOutButton } from "./sign-out-button";
+import { AppHeader } from "./app-header";
+import { HeaderSettingsMenu } from "./header-settings-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -21,7 +21,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/
 
 export type WorkspaceNavItem = { id: string; label: string; icon: LucideIcon; active: boolean; href?: string; count?: number; select: () => void };
 
-export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, stickyHeader = false, calendarMode = false, children }: {
+export function WorkspaceShell({ title, badge, access, navigation, navigating, showSearch, query, onQuery, searchRef, calendarMode = false, headerActions, children }: {
   title: string; badge?: ReactNode; access?: WorkspaceAccess;
   navigation: WorkspaceNavItem[];
   navigating: boolean;
@@ -29,13 +29,12 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
   query: string;
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
-  stickyHeader?: boolean;
   calendarMode?: boolean;
+  headerActions?: ReactNode;
   children: ReactNode;
 }) {
   const { directory, remote, role } = useWorkspaceData();
   const { theme } = useMarketingTheme();
-  const [compactHeader, setCompactHeader] = useState(true);
   const [open, setOpen] = useState(false);
   // A resize must not leave the desktop page behind a modal navigation overlay.
   useEffect(() => {
@@ -78,20 +77,11 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
         {links()}
       </SheetContent>
       <div className={cn("min-w-0 flex-1", calendarMode && "flex h-dvh min-h-0 flex-col")}>
-        <header className={cn("workspace-topbar flex h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 lg:px-8", stickyHeader && "sticky top-0 z-30", calendarMode && "shrink-0", calendarMode && compactHeader && "h-12 px-3 py-1 lg:px-4")}>
-          <SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>
-          {calendarMode && <Button variant="ghost" size="icon-sm" aria-label={compactHeader ? "Expand page header" : "Shrink page header"} title={compactHeader ? "Expand page header" : "Shrink page header"} aria-expanded={!compactHeader} onClick={() => setCompactHeader(value => !value)}><ChevronsUpDown aria-hidden="true" /></Button>}
-          <PageHeaderTitle title={title} />{badge}
-          {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-            <Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} />
-          </div>}
-          <div className="ml-auto flex shrink-0 items-center gap-3">
-            {!remote && <ThemeToggle className="shrink-0" />}
-            {access?.mode === "authenticated" ? <div className="workspace-signed-in flex items-center gap-3"><span className={cn("hidden text-xs text-muted-foreground sm:inline", calendarMode && compactHeader && "sm:hidden")}>{access.name}</span><SignOutButton /></div>
-              : <Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button>}
-          </div>
-        </header>
+        <AppHeader title={title} badge={badge} name={access?.mode === "authenticated" ? access.name : undefined} className="workspace-topbar"
+          navigation={<SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>}
+          actions={<>{headerActions}{access?.mode === "authenticated" ? <HeaderSettingsMenu workspaceSettings={role === "Admin" ? "/admin/settings" : undefined} platformAdmin={access.platformAdmin} /> : <><ThemeToggle className="shrink-0" /><Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button></>}</>}>
+          {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>}
+        </AppHeader>
         <main id="main-content" tabIndex={-1} className={cn("workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8", calendarMode && "flex w-full min-h-0 max-w-none flex-1 flex-col space-y-0 overflow-hidden p-2 sm:p-2 lg:p-2")}>{children}</main>
       </div>
     </div>

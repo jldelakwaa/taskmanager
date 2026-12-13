@@ -28,7 +28,6 @@ import { taskDeadline, taskInMonth } from "@/lib/workspace-client";
 import { TaskAssignmentShortcuts, TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
 import { TaskDaily } from "./task-daily";
 import { ChecklistEditor } from "./task-checklist";
-import { PageHeading } from "./page-heading";
 import { WorkspaceShell } from "./workspace-shell";
 import { TaskSummary, TaskOverviewPanels } from "./dashboard-overview";
 import { Badge } from "./ui/badge";
@@ -44,13 +43,11 @@ import {
 import {
   CalendarDays,
   Check,
-  Clock3,
   FolderClosed,
   Info,
   History,
   UserRound,
   LayoutDashboard,
-  Search,
   ListTodo,
   Plus,
   Users,
@@ -110,10 +107,9 @@ function WorkspaceContent({
   const tasks = useWorkspaceTasks();
   const [previewPage, setPage] = useState<Page>(initialPage);
   const page = routed ? (Object.entries(WORKSPACE_ROUTES).find(([, route]) => pathname === route || pathname.startsWith(route + "/"))?.[0] as Page | undefined) ?? initialPage : previewPage;
-  const [selectedView, setView] = useState<View>(
-    initialPage === "calendar" || params.get("view") === "calendar" ? "calendar" : remote || initialPage === "tasks" ? "table" : "board",
-  );
-  const view = page === "calendar" || params.get("view") === "calendar" ? "calendar" : selectedView;
+  const [selectedView, setView] = useState<{ path: string; view: View }>({ path: pathname, view: page === "overview" ? "board" : "calendar" });
+  const requestedView = params.get("view");
+  const view: View = page === "calendar" ? "calendar" : ["table", "daily", "calendar", "board"].includes(requestedView || "") ? requestedView as View : selectedView.path === pathname ? selectedView.view : page === "overview" ? "board" : "calendar";
   const [query, setQuery] = useState("");
   const [assignee, setAssignee] = useState("all");
   const [status, setStatus] = useState("all");
@@ -129,13 +125,14 @@ function WorkspaceContent({
   const [notice, setNotice] = useState("");
   const [completion, setCompletion] = useState<{ task: Task; resolve: (value: boolean) => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const focusTableSearch = useRef(false);
   const roleNav = companyNavigation(role);
   const currentNav = roleNav.find(item => item.href === pathname);
   const pageTitle = remote ? currentNav?.label || (page === "settings" ? "Account preferences" : "Tasks") : navItems.find((item) => item.id === page)!.label;
   const isTaskPage = ["overview", "tasks", "calendar", "reports"].includes(
     page,
   );
-  const visibleNav = navItems.filter((item) =>
+  const visibleNav = navItems.filter(item => item.id !== "settings").filter((item) =>
     routed
       ? item.id !== "admin" || (remote ? role === "Admin" : access?.isAdmin)
       : ["overview", "tasks", "calendar", "reports"].includes(item.id),
@@ -144,24 +141,31 @@ function WorkspaceContent({
     (task) =>
       (page !== "tasks" || (view === "calendar" || view === "daily") || taskInMonth(task, month, today, includeEarlier)) &&
       (assignee === "all" || (assignee === "__mine" ? task.assignee === userId : assignee === "__unassigned" ? !task.assignee : task.assignee === assignee)) &&
-      (status === "all" || task.status === status) &&
-      (projectFilter === "all" || task.project === projectFilter) &&
-      (deadline === "all" || taskDeadline(task, today) === deadline) &&
-      `${task.title} ${task.description} ${task.project}`
+      (view !== "table" || status === "all" || task.status === status) &&
+      (view !== "table" || projectFilter === "all" || task.project === projectFilter) &&
+      (view !== "table" || deadline === "all" || taskDeadline(task, today) === deadline) &&
+      (view !== "table" || `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
-        .includes(query.toLowerCase().trim()),
+        .includes(query.toLowerCase().trim())),
   );
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) {
-        event.preventDefault();
-        if (searchRef.current?.getClientRects().length) searchRef.current.focus();
-        else document.querySelector<HTMLInputElement>('[aria-label="Search task list"]')?.focus();
+        if (searchRef.current?.getClientRects().length) { event.preventDefault(); searchRef.current.focus(); }
+        else {
+          const table = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Task view"] button')).find(button => button.textContent?.trim() === "Table");
+          if (table) { event.preventDefault(); focusTableSearch.current = true; table.click(); }
+        }
       }
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
+  useEffect(() => {
+    if (view === "table" && focusTableSearch.current && searchRef.current) {
+      searchRef.current.focus(); focusTableSearch.current = false;
+    }
+  }, [view]);
 
   function navigate(next: Page, date?: string) {
     if (routed) {
@@ -169,8 +173,7 @@ function WorkspaceContent({
       return;
     }
     setPage(next);
-    if (next === "calendar") setView("calendar");
-    if (next === "tasks" && view === "calendar") setView("table");
+    if (next === "calendar" || next === "tasks") setView({ path: pathname, view: "calendar" });
   }
 
   async function save(next: Task[]) {
@@ -209,7 +212,8 @@ function WorkspaceContent({
   }
 
   function changeView(nextView: View) {
-    setView(nextView);
+    setView({ path: pathname, view: nextView });
+    setQuery(""); setProjectFilter("all"); setStatus("all"); setDeadline("all");
     if (routed && params.has("view")) { const next = new URLSearchParams(params.toString()); next.delete("view"); router.replace(pathname + (next.size ? "?" + next.toString() : "")); }
   }
   function changeDeadline(next: string) {
@@ -228,38 +232,14 @@ function WorkspaceContent({
   }
 
   const calendarMode = isTaskPage && page !== "reports" && (page === "calendar" || view === "calendar");
+  const refreshAction = remote && <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={setAssignee} /> : undefined;
   return (
-    <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.map(item => ({
+    <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
-      select: () => startNavigation(() => router.push(item.href)),
+      select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      calendarMode={calendarMode} stickyHeader={page === "tasks" || page === "calendar"} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
-          {!calendarMode && <PageHeading sticky={!calendarMode && (page === "tasks" || page === "calendar")}>
-            <div className={page === "tasks" ? "flex w-full flex-wrap items-center gap-3" : "ml-auto min-w-0 flex-1"}>
-          {remote && page === "tasks" && <div className="flex flex-wrap gap-2" aria-label="Task deadlines">
-            {([{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }] as const).map(item => <Button key={item.id} variant={deadline === item.id ? "secondary" : "outline"} aria-pressed={deadline === item.id} onClick={() => {
-              changeDeadline(deadline === item.id ? "all" : item.id); setQuery(""); setAssignee("all"); setStatus("all"); setProjectFilter("all");
-            }}><Clock3 aria-hidden="true" />{item.label}: {tasks.filter(task => taskDeadline(task, today) === item.id).length}</Button>)}
-          </div>}
-            <div className="ml-auto flex min-w-0 flex-1 basis-full items-center justify-end gap-2 sm:basis-auto">
-            {isTaskPage && page !== "reports" && <div className="relative min-w-0 max-w-64 flex-1 sm:mr-2">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-              <Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => setQuery(event.target.value)} />
-            </div>}
-            {remote && <>
-              <span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>
-              <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
-            </>}
-            {isTaskPage && (
-              <Button onClick={() => openNew(view === "daily" ? { date: dailyDate } : {})} disabled={saving}>
-                <Plus size={18} />
-                New task
-              </Button>
-            )}
-            </div>
-            </div>
-          </PageHeading>}
+      headerActions={!calendarMode && view !== "table" || !isTaskPage || page === "reports" ? refreshAction : undefined} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           {remote && page === "tasks" && <>
             {!calendarMode && !canManage && !tasks.length && <section aria-label="Getting started with tasks" className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-5">
               <h2 className="font-semibold">No tasks assigned yet</h2>
@@ -287,7 +267,7 @@ function WorkspaceContent({
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace">
-            <TaskFilters assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
+            <TaskFilters searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span>{refreshAction}<Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
             {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate) => openNew({ date, endDate })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />

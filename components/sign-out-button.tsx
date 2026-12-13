@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, LogOut } from "lucide-react";
 import { Button } from "./ui/button";
+import { DropdownMenuItem } from "./ui/dropdown-menu";
 
-export function SignOutButton({ disabled = false, className }: { disabled?: boolean; className?: string } = {}) {
+export function SignOutButton({ disabled = false, className, menuItem = false }: { disabled?: boolean; className?: string; menuItem?: boolean } = {}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -27,8 +28,9 @@ export function SignOutButton({ disabled = false, className }: { disabled?: bool
     }
   }
 
+  const button = <Button variant={menuItem ? "ghost" : "outline"} type="button" onClick={signOut} disabled={pending || disabled} aria-busy={pending} className={className}>{pending ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : menuItem ? <LogOut aria-hidden="true" /> : null}{pending ? "Signing out…" : "Sign out"}</Button>;
   return <div>
-    <Button variant="outline" type="button" onClick={signOut} disabled={pending || disabled} aria-busy={pending} className={className}>{pending && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{pending ? "Signing out…" : "Sign out"}</Button>
+    {menuItem ? <DropdownMenuItem asChild disabled={pending || disabled} onSelect={event => event.preventDefault()} className="w-full justify-start">{button}</DropdownMenuItem> : button}
     {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
   </div>;
 }

@@ -126,6 +126,10 @@ try {
     await settings.close();
   }
   async function ready(page) {
+    if (new URL(page.url()).pathname === "/tasks") {
+      const table = page.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true });
+      await table.click();
+    }
     await page
       .getByRole("button", { name: "Refresh data", exact: true })
       .waitFor();
@@ -567,7 +571,7 @@ try {
     403,
   );
   await platform.goto(`${origin}/platform`);
-  assert.deepEqual(await platform.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies"]);
+  assert.deepEqual(await platform.getByRole("navigation", {name:"Management pages"}).getByRole("link").allTextContents(), ["Companies", "Account settings"]);
   await platform.getByRole("link", {name:"Beta Company",exact:true}).click();
   await platform.waitForURL("**/platform/companies/" + betaId);
   await platform.locator("dt").filter({hasText:/^Company Admin$/}).waitFor();
@@ -806,7 +810,7 @@ try {
   await companyAdmin.locator('input[name="confirmPassword"]').fill(changedPassword);
   await companyAdmin.getByRole("button",{name:"Update password",exact:true}).click();
   await companyAdmin.getByRole("status").filter({hasText:"Password updated."}).waitFor();
-  await companyAdmin.getByRole("button",{name:"Sign out",exact:true}).click();
+  await companyAdmin.getByRole("button",{name:"Settings menu",exact:true}).click(); await companyAdmin.getByRole("menuitem",{name:"Sign out",exact:true}).click();
   await companyAdmin.goto(`${origin}/sign-in`);
   await companyAdmin.locator('input[name="email"]').fill(users.Provisioned.email);
   await companyAdmin.locator('input[name="password"]').fill(process.env.COMPANY_ADMIN_DEFAULT_PASSWORD);

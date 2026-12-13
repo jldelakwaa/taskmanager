@@ -384,3 +384,15 @@ Use the suites' temporary databases; do not write production data for a UI check
 - Birthday settings collect optional month/day, never year/age. Users control
   sharing on company calendars; snapshots expose shared birthdays only for active
   members of the selected company. Birthday items are separate from tasks.
+
+- All workspace, management and account pages share the compact sticky AppHeader.
+  Its expand control uses the same sizing everywhere; the user name remains visible.
+  The measured header height controls sticky toolbar offsets.
+- The header Settings menu contains workspace settings (Company Admin only),
+  account settings and sign out. Account settings also stays in the sidebar.
+  Workspace settings is removed from sidebar navigation; direct routes retain permissions.
+- Tasks opens in Calendar, with view buttons ordered Table, Daily, Calendar.
+  Advanced filters and search are exclusive to Table; changing views clears these
+  filters so hidden controls cannot hide calendar work. Assignment shortcuts remain.
+  Table keeps New task at the right of its search/refresh row. Omit the separate
+  deadline-count and New task strip from every task view.

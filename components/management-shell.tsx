@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, Menu, ShieldCheck, UserRound, X } from "lucide-react";
+import { Building2, Menu, ShieldCheck, Settings, UserRound, X } from "lucide-react";
 import { AutoSidebar, SidebarLabel, sidebarItemClass } from "./auto-sidebar";
-import { PageHeaderTitle } from "./page-heading";
+import { AppHeader } from "./app-header";
+import { HeaderSettingsMenu } from "./header-settings-menu";
 import { BrandLogo } from "./brand-logo";
-import { SignOutButton } from "./sign-out-button";
 import { useMarketingTheme } from "./marketing-theme";
 import { ContentLoading } from "./loading-state";
 import { Button } from "./ui/button";
@@ -47,6 +47,7 @@ export function ManagementShell({
           {mode === "platform" ? <ShieldCheck aria-hidden="true" /> : <Building2 aria-hidden="true" />}<SidebarLabel>{mode === "platform" ? "Companies" : "Choose company"}</SidebarLabel>
         </Link>
       </Button>
+      <Button variant={accountSettings ? "secondary" : "ghost"} className={desktop ? sidebarItemClass : "h-11 justify-start px-4"} asChild><Link prefetch={false} href="/account" title="Account settings" aria-label="Account settings" aria-current={accountSettings ? "page" : undefined} onClick={() => setOpen(false)}><Settings aria-hidden="true" /><SidebarLabel>Account settings</SidebarLabel></Link></Button>
     </nav>
     {user && <div className="mt-auto flex items-center gap-3 border-t border-border pt-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"><UserRound size={18} aria-hidden="true" /></span>
@@ -63,20 +64,9 @@ export function ManagementShell({
         {navigation()}
       </SheetContent>
       <div className="min-w-0 flex-1">
-        <header className="management-topbar sticky top-0 z-30 flex min-h-18 items-center gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
-          <SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>
-          <PageHeaderTitle title={title} />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {user && <details className="relative min-w-0" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); } }}>
-              <Button variant="outline" asChild className="size-9 p-0 sm:h-9 sm:w-auto sm:max-w-60 sm:px-3"><summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden"><UserRound aria-hidden="true" className="sm:hidden" /><span className="sr-only sm:not-sr-only sm:truncate">{user.name}</span></summary></Button>
-              <div className="absolute right-0 z-40 mt-2 grid w-56 gap-1 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-md">
-                <Button variant="ghost" className="justify-start" asChild><Link prefetch={false} href="/account">Account settings</Link></Button>
-                {(platformAdmin || mode === "platform") && <Button variant="ghost" className="justify-start" asChild><Link prefetch={false} href={mode === "platform" ? "/enter?context=company" : "/platform"}>{mode === "platform" ? "Company administration" : "Platform Admin"}</Link></Button>}
-              </div>
-            </details>}
-            <SignOutButton />
-          </div>
-        </header>
+        <AppHeader title={title} name={user?.name} className="management-topbar"
+          navigation={<SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>}
+          actions={<HeaderSettingsMenu platformAdmin={platformAdmin || mode === "platform"} platformMode={mode === "platform"} />} />
         <main id="management-content" className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
