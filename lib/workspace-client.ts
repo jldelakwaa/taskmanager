@@ -64,6 +64,17 @@ export function rescheduleTask(task: Task, target: string, mode: CalendarDateMod
   return { ...task, date: shift(task.date), endDate: task.endDate ? shift(task.endDate) : "", ...(linkedEnd ? { dueDate: shift(task.endDate!) } : {}) };
 }
 
+/** Starting scheduled work today moves only To do tasks into progress. */
+export function calendarReschedule(task: Task, target: string, mode: CalendarDateMode, today: string, source = task.date): Task {
+  const after = rescheduleTask(task, target, mode, source);
+  return mode !== "deadline" && after.status === "To do" && plannedOnDate(after, today) ? { ...after, status: "In progress" } : after;
+}
+
+/** Returning work to the queue clears its schedule while retaining legacy deadlines. */
+export function returnTaskToTodo(task: Task): Task {
+  return { ...task, status: "To do", date: "", time: "", endDate: "", endTime: "", ...(task.endDate && task.endDate === task.dueDate ? { dueDate: "" } : {}) };
+}
+
 export type TaskSort = { key: "priority" | "deadline"; descending: boolean } | null;
 export function sortTaskRows(tasks: Task[], sort: TaskSort) {
   if (!sort) return tasks;
@@ -96,7 +107,7 @@ export function zonedInstant(date: string, time: string, timezone: string) {
 type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
-type TaskRow = { id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
+export type TaskRow = { id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[] };
 
@@ -111,15 +122,29 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
       initials: row.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(), color: ["blue", "purple", "orange"][index % 3] })),
     projects: projects.map(row => ({ id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
   };
-  const tasks = rows.filter(row => !row.archived_at).map(row => {
-    const start = row.scheduled_start ? zonedParts(row.scheduled_start, workspace.timezone) : null;
-    const end = row.scheduled_end ? zonedParts(row.scheduled_end, workspace.timezone) : null;
-    return { id: row.id, title: row.title, description: row.description, subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
-      assignee: row.assignee_id ?? "", projectId: row.project_id ?? undefined, project: row.project_id ? projects.find(project => project.id === row.project_id)?.name ?? "Project" : "No project",
-      date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : row.due_date ?? "",
-      dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
-  });
+  const tasks = rows.filter(row => !row.archived_at).map(row => mapTaskRow(row, directory));
   return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId };
+}
+
+/** Map the authoritative mutation response using the same rules as initial load. */
+export function mapTaskRow(row: TaskRow, directory: Directory): Task {
+  const start = row.scheduled_start ? zonedParts(row.scheduled_start, directory.settings.timezone || "Asia/Manila") : null;
+  const end = row.scheduled_end ? zonedParts(row.scheduled_end, directory.settings.timezone || "Asia/Manila") : null;
+  return { id: row.id, title: row.title, description: row.description, subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
+    assignee: row.assignee_id ?? "", projectId: row.project_id ?? undefined, project: row.project_id ? directory.projects.find(project => project.id === row.project_id)?.name ?? "Project" : "No project",
+    date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : row.due_date ?? "",
+    dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
+}
+
+export function applySavedTask(snapshot: WorkspaceSnapshot, row: TaskRow, previousId: string): WorkspaceSnapshot {
+  const existing = snapshot.tasks.find(task => task.id === row.id);
+  if (existing?.version !== undefined && existing.version > row.version) return snapshot;
+  const previousIndex = snapshot.tasks.findIndex(task => task.id === previousId || task.id === row.id);
+  const tasks = snapshot.tasks.filter(task => task.id !== previousId && task.id !== row.id);
+  if (!row.archived_at && (snapshot.role === "Admin" || row.assignee_id === snapshot.userId)) {
+    tasks.splice(previousIndex < 0 ? tasks.length : Math.min(previousIndex, tasks.length), 0, mapTaskRow(row, snapshot.directory));
+  }
+  return { ...snapshot, tasks };
 }
 
 export function taskMutation(task: Task, old: Task | undefined, timezone: string, role: AccessRole) {

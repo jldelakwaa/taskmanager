@@ -5,7 +5,7 @@ import { companyLanding, companyNavigation } from "@/lib/role-navigation.mjs";
 import { redirect, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { DailyReports } from "./daily-reports";
-import { TaskHistory } from "./task-history";
+import { TaskHistoryDialog } from "./task-history";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./ui/accordion";
 import { FormField } from "./form-field";
@@ -45,6 +45,7 @@ import {
   Clock3,
   FolderClosed,
   Info,
+  History,
   LayoutDashboard,
   Search,
   ListTodo,
@@ -332,8 +333,8 @@ function TaskDialog({
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
-  const { directory, remote, role, userId, saving, error, conflict, refresh, setTaskArchived } = useWorkspaceData();
-  const [confirmArchive, setConfirmArchive] = useState(false);
+  const { directory, remote, role, userId, saving, error, conflict, refresh } = useWorkspaceData();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
   const progressOnly = remote && role === "Member" && !!task;
   const canAssign = !remote || role === "Admin";
@@ -390,11 +391,8 @@ function TaskDialog({
   const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? "To do"}>
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
-  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Medium"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><NativeSelect aria-label="Assignee" title="Assignee" name="assignee" defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""}>
-    {remote && <option value="">Unassigned</option>}
-    {members.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-  </NativeSelect></div>;
+  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Low"} /></FormField>;
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-20 max-w-56"><SearchPicker aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -417,7 +415,7 @@ function TaskDialog({
           />
         </FormField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Project"><SearchPicker name="project" title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>
+          <FormField label="Project"><SearchPicker name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>
           {!task && priorityField}
         </div>
         {task && <div className="grid gap-4 sm:grid-cols-2">{!progressOnly && statusField}{priorityField}</div>}
@@ -446,7 +444,7 @@ function TaskDialog({
         </div>
   </>;
   return (
-    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl">
+    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl" headerActions={remote && task && <Button type="button" variant="ghost" size="icon" disabled={saving} aria-label="View task history" title="View task history" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => setHistoryOpen(true)}><History aria-hidden="true" /></Button>}>
       <form onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>
@@ -456,26 +454,17 @@ function TaskDialog({
           <AccordionItem value="details"><AccordionTrigger>View task details and schedule</AccordionTrigger><AccordionContent className="space-y-5">{taskFields}</AccordionContent></AccordionItem>
         </Accordion> : taskFields}
         {(!progressOnly || subtasks.length > 0) && <ChecklistEditor items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
-        {remote && task && <TaskHistory taskId={task.id} version={task.version} />}
-        {remote && task && !progressOnly && <div className="space-y-3 rounded-lg border border-border p-4 text-sm">
-          {confirmArchive ? <>
-            <p>Archive this task? It leaves active views; history is kept. Restore it from Filters → Archived tasks.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="destructive" disabled={saving} onClick={async () => { if (await setTaskArchived(task.id, task.version!, true)) onClose(); }}>Confirm archive</Button>
-              <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmArchive(false)}>Keep task</Button>
-            </div>
-          </> : <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmArchive(true)}>Archive task</Button>}
-        </div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter spread={canAssign}>
           {assigneeField}
-          <Button type="submit" disabled={saving} aria-busy={saving}>
+          <Button type="submit" pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>
             <Check size={16} />
             {progressOnly ? "Save progress" : task ? "Save changes" : "Create task"}
           </Button>
         </FormDialogFooter>
       </form>
+      {historyOpen && task && <TaskHistoryDialog taskId={task.id} title={task.title} onClose={() => setHistoryOpen(false)} />}
     </FormDialog>
   );
 }

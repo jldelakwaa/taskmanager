@@ -327,6 +327,7 @@ test("workspace database integration", async t => {
       assert.equal(own.assignee_id, "manager");
       assert.equal(own.created_by, "manager");
       assert.equal(own.status, "To do");
+      assert.equal(own.priority, "Low");
       const done = await save("manager", "tasks", own.id, { version: own.version, status: "Done", subtasks: [{ id: "own-step", title: "My step", done: true }] }, "other");
       assert.equal(done.status, "Done");
       await assert.rejects(save("manager", "tasks", own.id, { version: done.version, assigneeId: "outsider" }, "other"), rejected(403));

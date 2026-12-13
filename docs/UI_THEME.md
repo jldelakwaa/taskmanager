@@ -84,7 +84,7 @@ Completed foundation:
   draft/conflict handling, and task archive confirmation.
 - Company creation, join request, company code editing, and company access
   confirmation modals. `AppDialog` now delegates to `FormDialog`.
-- Task history dialog, inline history, and shared activity feed presentation.
+- Task history dialog and shared activity feed presentation.
 - Removed obsolete native-dialog and activity-feed CSS after their migration.
 - Team tabs, searchable/filterable members table, invitations, and account access.
   Mobile member/invitation tables keep their action column visible.
@@ -336,7 +336,28 @@ Use the suites' temporary databases; do not write production data for a UI check
   create tasks assigned to themselves; existing progress permissions remain.
 
 - Priority uses the shared Radix Select, with red/blue/green circles in both
-  trigger and menu. The footer assignee select has an accessible label without
+  trigger and menu. The footer assignee picker has an accessible label without
   visible label text. Calendar cells open a day dialog with Table/Timeline tabs,
   date navigation, holiday details, task links, and date-prefilled creation.
   Timeline lanes separate overlaps and clip overnight work to the selected day.
+
+- Task assignees use the shared searchable selection modal; the footer keeps
+  an accessible label without a visible field title. New task priority is Low.
+- Task details omit archive and inline history. A history icon beside Close opens
+  the existing read-only history modal on demand. Shared Button pending states
+  show a spinner and action-specific status while task saves/reschedules run.
+- Confirmed task mutation responses update the current list directly using the
+  same mapper as initial load, without waiting for a full workspace reload.
+
+- Task Table and Daily share a completion checkbox in the first column. Day
+  dialog Table and Timeline offer the same completion action, with existing
+  unfinished-subtask confirmation and save/permission handling. Its date input
+  is removed; the header date and previous/next arrows provide navigation.
+- The calendar side list shows only To do tasks. Dragging or scheduling To do
+  work whose scheduled duration includes today changes it to In progress in
+  the same confirmed save. Future dates, Done/On Hold work, and deadline-only
+  changes preserve status.
+
+- Dragging a calendar event back into the To do side list resets status to
+  To do and clears its schedule after confirmation. Linked end dates clear
+  with the schedule; historical independent deadlines and checklist state stay.

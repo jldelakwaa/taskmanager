@@ -10,7 +10,7 @@ export const priorityColors = { High: "text-destructive", Medium: "text-primary"
 export function PriorityLabel({ priority }: { priority: Priority }) {
   return <span className="inline-flex items-center gap-2"><Circle aria-hidden="true" className={cn("size-3 shrink-0 fill-current", priorityColors[priority])} />{priority}</span>;
 }
-export function PrioritySelect({ id, name, defaultValue = "Medium", value, onValueChange, disabled, className, "aria-label": label, "aria-describedby": describedBy }: {
+export function PrioritySelect({ id, name, defaultValue = "Low", value, onValueChange, disabled, className, "aria-label": label, "aria-describedby": describedBy }: {
   id?: string; name?: string; defaultValue?: Priority; value?: Priority; onValueChange?: (value: Priority) => void;
   disabled?: boolean; className?: string; "aria-label"?: string; "aria-describedby"?: string;
 }) {

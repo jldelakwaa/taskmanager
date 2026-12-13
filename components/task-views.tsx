@@ -5,11 +5,12 @@ import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, CheckCheck, Circle, Cloc
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
-import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, rescheduleTask, taskInMonth, type CalendarDateMode } from "@/lib/workspace-client";
+import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, calendarReschedule, returnTaskToTodo, taskInMonth, type CalendarDateMode } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { ArchivedTasks } from "./archived-tasks";
 import { TaskDateNavigation } from "./task-date-navigation";
+import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import { TaskChecklist } from "./task-checklist";
 import { FormField } from "./form-field";
 import { Avatar, AvatarFallback } from "./ui/avatar";
@@ -176,6 +177,7 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
   return <div>
     <Table className="min-w-[850px]" containerProps={{ role: "region", "aria-label": label, tabIndex: 0 }}>
       <TableHeader className="bg-muted/50"><TableRow className="border-border">
+        <TableHead scope="col" className="w-12 px-2"><span className="sr-only">Complete</span></TableHead>
         {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className="px-4 text-muted-foreground">{label}</TableHead>)}
         {([{ key: "priority", label: "Priority" }, { key: "deadline", label: "Deadline" }] as const).map(column => {
           const active = sort?.key === column.key;
@@ -186,6 +188,7 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
         <TableHead scope="col" className="sticky right-0 bg-card px-4 text-muted-foreground">Actions</TableHead>
       </TableRow></TableHeader>
       <TableBody>{sorted.map(task => <TableRow key={task.id} className="cursor-pointer border-border focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
+        <TableCell className="w-12 px-2"><TaskCompletionCheckbox task={task} onUpdate={onUpdate} /></TableCell>
         <TableCell className="min-w-52 max-w-sm whitespace-normal p-4 wrap-anywhere"><Button variant="link" className="block h-auto min-h-9 w-full px-0 text-left font-medium whitespace-normal text-foreground" onClick={() => onEdit(task)}>{task.title}</Button><p className="mt-1 text-xs text-muted-foreground">{task.project}</p><TaskChecklist task={task} disabled={saving} onUpdate={onUpdate} /></TableCell>
         <TableCell className="min-w-36 p-4"><Assignee id={task.assignee} nameVisible /></TableCell>
         <TableCell className="min-w-44 p-4">{onUpdate ? <NativeSelect size="sm" aria-label={`Status for ${task.title}`} disabled={saving} value={task.status} onChange={event => void onUpdate({ ...task, status: event.target.value as Status })}>{STATUSES.map(status => <option key={status}>{status}</option>)}</NativeSelect> : <TaskStatus status={task.status} />}</TableCell><TableCell className="min-w-36 p-4">{onUpdate && (!remote || role === "Admin") ? <PrioritySelect className="h-8" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onValueChange={priority => void onUpdate({ ...task, priority })} /> : <Priority task={task} />}</TableCell>
@@ -193,7 +196,7 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
         <TableCell className="p-4">{displayDate(task.date, today)}</TableCell>
         <TableCell className="sticky right-0 bg-card p-3"><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
       </TableRow>)}
-      {!tasks.length && <TableRow><TableCell colSpan={7} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3></TableCell></TableRow>}
+      {!tasks.length && <TableRow><TableCell colSpan={8} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3></TableCell></TableRow>}
       </TableBody>
     </Table>
   </div>;
@@ -222,7 +225,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
     event.preventDefault(); if (!canManage || saving) return;
     const task = tasks.find(task => task.id === event.dataTransfer.getData("text/plain"));
     if (!task) return;
-    try { const source = event.dataTransfer.getData("text/calendar-source") || task.date; setMoveError(""); setMove({ before: task, after: rescheduleTask(task, date, dateMode, source), target: date, mode: dateMode }); }
+    try { const source = event.dataTransfer.getData("text/calendar-source") || task.date; setMoveError(""); setMove({ before: task, after: calendarReschedule(task, date, dateMode, today, source), target: date, mode: dateMode }); }
     catch { setMoveError("Unable to move this task. Open its details to change the date."); }
   }
 
@@ -237,18 +240,17 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
       <section aria-label="Calendar tasks" className="min-w-0 space-y-3 self-start rounded-lg border border-border bg-muted/30 p-3" onDragOver={event => { if (canManage && !saving) event.preventDefault(); }} onDrop={event => {
         event.preventDefault(); if (!canManage || saving) return;
         const task = tasks.find(item => item.id === event.dataTransfer.getData("text/plain"));
-        if (!task || (dateMode === "deadline" ? !task.dueDate : !task.date)) return;
-        if (dateMode === "deadline" && task.time && task.endDate === task.dueDate) { setMoveError("Timed tasks need an end date. Use Duration to clear their schedule."); return; }
-        setMoveError(""); setMove({ before: task, after: dateMode === "deadline" ? { ...task, dueDate: "", ...(task.endDate === task.dueDate ? { endDate: "" } : {}) } : { ...task, date: "", time: "", endDate: "", endTime: "" }, target: "", mode: dateMode });
+        if (!task || (!task.date && !task.time && task.status === "To do")) return;
+        setMoveError(""); setMove({ before: task, after: returnTaskToTodo(task), target: "", mode: "duration" });
       }}>
-        <h3 className="font-semibold">Tasks</h3>
+        <h3 className="font-semibold">To do</h3>
         <div className="max-h-80 space-y-2 overflow-y-auto xl:max-h-[65dvh]">
-          {tasks.filter(task => task.status !== "Done" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
+          {tasks.filter(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))).map(task => <article key={task.id} draggable={canManage && !saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.setData("text/calendar-source", task.date); event.dataTransfer.effectAllowed = "move"; }} className={cn("space-y-2 rounded-lg border border-l-4 border-border bg-card p-3", statusAccents[task.status])}>
             <Button variant="link" className="h-auto w-full justify-start px-0 py-0 text-left text-sm whitespace-normal text-foreground wrap-anywhere" onClick={() => onEdit(task)}>{task.title}</Button>
             <p className="text-xs text-muted-foreground wrap-anywhere">{task.project} · {task.date || "Unscheduled"}</p>
             <div className="flex flex-wrap items-center justify-between gap-1"><TaskStatus status={task.status} />{canManage && <Button variant="ghost" size="icon" disabled={saving} aria-label={`Schedule ${task.title}`} title={`Schedule ${task.title}`} onClick={() => { setScheduling(task); setMoveError(""); setScheduleDate(dateMode === "deadline" ? task.dueDate || today : task.date || today); }}><CalendarDays aria-hidden="true" /></Button>}</div>
           </article>)}
-          {!tasks.some(task => task.status !== "Done" && (includeEarlier || taskInMonth(task, month, today, false))) && <p className="text-sm text-muted-foreground">No unfinished tasks.</p>}
+          {!tasks.some(task => task.status === "To do" && (includeEarlier || taskInMonth(task, month, today, false))) && <p className="text-sm text-muted-foreground">No tasks to schedule.</p>}
         </div>
       </section>
       <div className="min-w-0">
@@ -289,20 +291,21 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
     </div>
       </div>
     </div>
-    {selectedDay && <CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} />}
+    {selectedDay && <CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onUpdate={onReschedule} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} />}
     {scheduling && <FormDialog title="Schedule task" closeLabel="Close scheduling" onClose={() => setScheduling(null)}>
       <p className="font-semibold wrap-anywhere">{scheduling.title}</p>
       <FormField label={dateMode === "deadline" ? "Deadline" : "Start date"}><Input type="date" aria-label="Schedule date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} /></FormField>
-      <FormDialogFooter><Button disabled={!scheduleDate} onClick={() => { try { setMove({ before: scheduling, after: rescheduleTask(scheduling, scheduleDate, dateMode), target: scheduleDate, mode: dateMode }); setScheduling(null); setMoveError(""); } catch { setMoveError("Choose a valid date."); } }}>Review schedule</Button></FormDialogFooter>
+      <FormDialogFooter><Button disabled={!scheduleDate} onClick={() => { try { setMove({ before: scheduling, after: calendarReschedule(scheduling, scheduleDate, dateMode, today), target: scheduleDate, mode: dateMode }); setScheduling(null); setMoveError(""); } catch { setMoveError("Choose a valid date."); } }}>Review schedule</Button></FormDialogFooter>
       {moveError && <p role="alert" className="text-sm text-destructive">{moveError}</p>}
     </FormDialog>}
     {moveError && !move && <p role="alert" className="text-sm text-destructive">{moveError}</p>}
     {move && <FormDialog title="Reschedule task" closeLabel="Close rescheduling" busy={saving} onClose={() => setMove(null)}>
       <p className="font-semibold wrap-anywhere">{move.before.title}</p>
-      <p className="text-sm">{move.mode === "deadline" ? "Deadline" : "Start"}: {move.mode === "deadline" ? move.before.dueDate || "Not set" : move.before.date || "Unscheduled"} → {move.mode === "deadline" ? (move.after.dueDate || "Not set") : (move.after.date || "Unscheduled")}</p>
+      {!move.target ? <p className="text-sm">Return this task to To do and clear its schedule?</p> : <p className="text-sm">{move.mode === "deadline" ? "Deadline" : "Start"}: {move.mode === "deadline" ? move.before.dueDate || "Not set" : move.before.date || "Unscheduled"} → {move.mode === "deadline" ? (move.after.dueDate || "Not set") : (move.after.date || "Unscheduled")}</p>}
+      {move.before.status !== move.after.status && <p className="text-sm">Status: {move.before.status} → {move.after.status}</p>}
       {move.mode !== "deadline" && move.after.endDate && <p className="text-sm">End: {move.after.endDate} {move.after.endTime}</p>}
       {moveError && <p role="alert" className="text-sm text-destructive">{saveError || moveError}</p>}
-      <FormDialogFooter><Button disabled={saving} aria-busy={saving} onClick={async () => { if (await onReschedule(move.after)) setMove(null); else setMoveError("Unable to reschedule. Reopen task details if the task has changed."); }}>Confirm reschedule</Button></FormDialogFooter>
+      <FormDialogFooter><Button pending={saving} pendingLabel="Rescheduling…" onClick={async () => { if (await onReschedule(move.after)) setMove(null); else setMoveError("Unable to reschedule. Reopen task details if the task has changed."); }}>Confirm reschedule</Button></FormDialogFooter>
     </FormDialog>}
   </div>;
 }

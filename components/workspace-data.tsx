@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
-import { loadWorkspace, taskMutation, workspaceRequest, WorkspaceRequestError, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, type WorkspaceSnapshot } from "@/lib/workspace-client";
 import { SignOutButton } from "./sign-out-button";
 import { WorkspaceLoading } from "./workspace-loading";
 
@@ -94,14 +94,22 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     return () => { requestGeneration.current++; window.removeEventListener("focus", onFocus); };
   }, [refresh, initialSnapshot]);
 
-  async function mutate(action: () => Promise<unknown>) {
+  async function mutate<T,>(action: () => Promise<T>, apply?: (result: T) => void) {
     if (busy.current) return false;
     busy.current = true; setSaving(true); setError(""); setConflict(false);
     try {
-      await action();
-      // Update only after the server confirms success. A refresh failure is reported
-      // separately: the committed mutation must not be retried as a new creation.
-      setRefreshing(true); await refresh(true);
+      const result = await action();
+      if (apply) {
+        // A task response already contains the committed row/version. Invalidate any
+        // older in-flight snapshot so it cannot overwrite the confirmed result.
+        generation.current++;
+        refreshRequest.current = null;
+        setRefreshing(false);
+        apply(result);
+      } else {
+        // Directory/role changes still require a full authoritative snapshot.
+        setRefreshing(true); await refresh(true);
+      }
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save. Please try again.");
@@ -123,8 +131,9 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     if (!changed.length && next.length === snapshot.tasks.length) return true;
     if (changed.length !== 1 || next.length < snapshot.tasks.length) { setError("Save one task at a time."); return false; }
     const task = changed[0]; const old = snapshot.tasks.find(item => item.id === task.id);
-    return mutate(async () => workspaceRequest(old ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks", old ? "PATCH" : "POST",
-      taskMutation(task, old, snapshot.directory.settings.timezone || "Asia/Manila", snapshot.role)));
+    return mutate(() => workspaceRequest<TaskRow>(old ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks", old ? "PATCH" : "POST",
+      taskMutation(task, old, snapshot.directory.settings.timezone || "Asia/Manila", snapshot.role)),
+      row => setSnapshot(current => current ? applySavedTask(current, row, task.id) : current));
   }
   async function saveDirectory(next: Directory) {
     if (!snapshot) return false;

@@ -86,15 +86,6 @@ export function ActivityFeed({ kind, query, timezone, onHistory }: {
   </section>;
 }
 
-export function TaskHistory({ taskId, version }: { taskId: string; version?: number }) {
-  const { directory } = useWorkspaceData();
-  const [open, setOpen] = useState(false);
-  return <details className="task-history-panel border-t border-border pt-4" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-2 text-sm font-medium text-primary">Task history</summary>
-    {open && <ActivityFeed key={`${taskId}-${version}`} kind="history" query={{ taskId }} timezone={directory.settings.timezone || "Asia/Manila"} />}
-  </details>;
-}
-
 export function TaskHistoryDialog({ taskId, title, onClose }: { taskId: string; title: string; onClose: () => void }) {
   const { directory } = useWorkspaceData();
   return <FormDialog title="Task history" closeLabel="Close task history" onClose={onClose} className="sm:max-w-3xl">

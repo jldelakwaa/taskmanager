@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime } from "../lib/workspace-client.ts";
+import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks } from "../lib/preview-tasks.ts";
 
@@ -161,4 +161,43 @@ test("short timeline tasks remain clickable without drawing over adjacent events
   assert.equal(slots[0].height, 30);
   assert.notEqual(slots[0].column, slots[1].column);
   assert.ok(slots.every(slot => slot.top + slot.height <= 1440));
+});
+
+test("confirmed task responses replace draft IDs, preserve order, and keep canonical schedule/version", () => {
+  const snapshot = { role: "Admin", userId: "admin", directory: { settings: { timezone: "Asia/Manila" }, members: [], projects: [{ id: "project", name: "Real project" }] }, tasks: [{ id: "old", version: 1, title: "Before" }, { id: "other", title: "Keep" }] };
+  const row = { id: "old", title: "After", description: "", status: "To do", priority: "Low", assignee_id: "member", project_id: "project", due_date: "2026-12-12", all_day_date: null, scheduled_start: "2026-12-12T01:00:00Z", scheduled_end: "2026-12-12T02:00:00Z", archived_at: null, version: 2, subtasks: [] };
+  const updated = applySavedTask(snapshot, row, "old");
+  assert.equal(snapshot.tasks[0].title, "Before");
+  assert.deepEqual(updated.tasks.map(task => task.id), ["old", "other"]);
+  assert.equal(updated.tasks[0].version, 2);
+  assert.equal(applySavedTask(updated, { ...row, version: 1 }, "old"), updated);
+  assert.equal(updated.tasks[0].time, "09:00"); assert.equal(updated.tasks[0].endTime, "10:00");
+  assert.equal(updated.tasks[0].project, "Real project");
+  const created = applySavedTask(updated, { ...row, id: "server-id", project_id: null }, "draft-id");
+  assert.deepEqual(created.tasks.map(task => task.id), ["old", "other", "server-id"]);
+  assert.equal(created.tasks[2].project, "No project");
+  assert.equal(applySavedTask(created, { ...row, archived_at: "2026-12-12" }, "old").tasks.length, 2);
+  assert.equal(applySavedTask({ ...snapshot, role: "Member", userId: "someone-else" }, row, "old").tasks.length, 1);
+});
+
+test("calendar scheduling starts only To do work whose duration includes today", () => {
+  const task = { id: "drag", title: "Drag", date: "2026-12-01", endDate: "2026-12-03", dueDate: "2026-12-03", time: "", status: "To do" };
+  assert.equal(calendarReschedule(task, "2026-12-11", "duration", "2026-12-12").status, "In progress");
+  assert.equal(calendarReschedule(task, "2026-12-13", "duration", "2026-12-12").status, "To do");
+  assert.equal(calendarReschedule(task, "2026-12-01", "duration", "2026-12-12").status, "To do");
+  for (const status of ["Done", "On Hold", "In progress"]) assert.equal(calendarReschedule({ ...task, status }, "2026-12-12", "start", "2026-12-12").status, status);
+  assert.equal(calendarReschedule({ ...task, endDate: "", dueDate: "2026-12-05" }, "2026-12-12", "deadline", "2026-12-12").status, "To do");
+  const midnight = { ...task, time: "23:00", endTime: "00:00", endDate: "2026-12-02" };
+  assert.equal(calendarReschedule(midnight, "2026-12-11", "duration", "2026-12-12").status, "To do");
+});
+
+test("returning scheduled work to To do clears linked dates and preserves independent deadlines/checklists", () => {
+  const task = { id: "return", status: "In progress", date: "2026-12-12", time: "09:00", endDate: "2026-12-12", endTime: "10:00", dueDate: "2026-12-12", version: 4, subtasks: [{ id: "step", title: "Step", done: true }] };
+  const returned = returnTaskToTodo(task);
+  assert.equal(returned.status, "To do");
+  for (const key of ["date", "time", "endDate", "endTime", "dueDate"]) assert.equal(returned[key], "");
+  assert.deepEqual(returned.subtasks, task.subtasks); assert.equal(returned.version, 4);
+  assert.equal(task.status, "In progress");
+  assert.equal(returnTaskToTodo({ ...task, dueDate: "2026-12-20" }).dueDate, "2026-12-20");
+  assert.equal(returnTaskToTodo({ ...task, status: "Done" }).status, "To do");
 });

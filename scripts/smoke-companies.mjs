@@ -186,10 +186,12 @@ try {
     await projectPicker.getByRole("textbox", { name: "Search projects" }).fill(`${title} project`);
     await projectPicker.getByRole("button", { name: `${title} project`, exact: true }).click();
     await dialog.locator('input[name="date"]').fill("");
-    if (title === "Alpha private task")
-      await dialog
-        .locator('select[name="assignee"]')
-        .selectOption(users.Worker.id);
+    if (title === "Alpha private task") {
+      await dialog.getByRole("button", { name: "Assignee", exact: true }).click();
+      const assigneePicker = page.getByRole("dialog", { name: "Choose an assignee", exact: true });
+      await assigneePicker.getByRole("textbox", { name: "Search members", exact: true }).fill("Worker");
+      await assigneePicker.getByRole("button", { name: "Worker", exact: true }).click();
+    }
     await dialog
       .getByRole("button", { name: "Create task", exact: true })
       .click();

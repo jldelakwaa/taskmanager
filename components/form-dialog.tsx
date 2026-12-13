@@ -12,13 +12,15 @@ import {
 const FooterHost = createContext<{ host: HTMLElement | null; busy: boolean }>({ host: null, busy: false });
 
 /** Shared form modal: preserve drafts and prevent dismissal during a save. */
-export function FormDialog({ title, closeLabel, busy = false, onClose, children, className }: {
+export function FormDialog({ title, closeLabel, busy = false, onClose, children, className, headerActions, fallbackFocus }: {
   title: string;
   closeLabel: string;
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  headerActions?: ReactNode;
+  fallbackFocus?: () => HTMLElement | null;
 }) {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
@@ -30,15 +32,18 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         aria-busy={busy}
         className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-0 bg-card p-0 text-card-foreground", className)}
         onOpenAutoFocus={() => { previousFocus.current = document.activeElement as HTMLElement; }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); previousFocus.current?.focus(); }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); const previous = previousFocus.current; (previous?.isConnected && !previous.matches(":disabled") ? previous : fallbackFocus?.())?.focus(); }}
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
-        <DialogHeader className="relative shrink-0 border-b border-primary/30 bg-primary px-6 py-4 pr-16 text-left text-primary-foreground">
+        <DialogHeader className={cn("relative shrink-0 border-b border-primary/30 bg-primary px-6 py-4 pr-16 text-left text-primary-foreground", headerActions && "pr-28")}>
           <DialogTitle>{title}</DialogTitle>
-        <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
+        <div className="absolute right-3 top-3 flex items-center gap-1">
+          {headerActions}
+        <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
+        </div>
         </DialogHeader>
         <FooterHost value={{ host: footerHost, busy }}><div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">{children}</div></FooterHost>
         <div ref={setFooterHost} data-slot="dialog-footer-host" className="shrink-0 empty:hidden" />

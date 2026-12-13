@@ -44,7 +44,7 @@ export function ArchivedTasks() {
       </li>)}</ul>
       {page.nextCursor && <Button type="button" variant="outline" disabled={loading || saving} onClick={() => void load(page.nextCursor!)}>Load more archived tasks</Button>}
       </div>
-    {selected && <FormDialog title="Restore task" closeLabel="Close task restoration" busy={saving || loading} onClose={() => setConfirm(null)}>
+    {selected && <FormDialog title="Restore task" closeLabel="Close task restoration" fallbackFocus={() => refreshButton.current} busy={saving || loading} onClose={() => setConfirm(null)}>
       <p className="text-sm leading-relaxed wrap-anywhere">Restore <strong>{selected.title}</strong>? It will appear in active task views again.</p>
       {(error || saveError) && <p role="alert" className="text-sm text-destructive">{error || saveError}</p>}
       <FormDialogFooter><Button type="button" disabled={saving || loading} aria-busy={saving || loading} onClick={async () => { if (await setTaskArchived(selected.id, selected.version, false)) { await load(); requestAnimationFrame(() => refreshButton.current?.focus()); } }}>Confirm restore</Button></FormDialogFooter>
