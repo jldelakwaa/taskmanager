@@ -1,4 +1,4 @@
-import { ganttDay, ganttRange, projectGanttRange } from "../lib/workspace-client.ts";
+import { groupTasksByPhase,taskOverdueDays,projectProgress,ganttDay, ganttRange, projectGanttRange } from "../lib/workspace-client.ts";
 import { parsePeriod, formatPeriod } from "../lib/period-picker.ts";
 import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
 import test from "node:test";
@@ -334,4 +334,13 @@ test("Gantt uses inclusive UTC dates, preserves undated work and covers full pro
   assert.equal(ganttRange({...base,endDate:""}).startOnly,true);
   assert.equal(ganttRange({...base,date:""}).endOnly,true);
   const full=projectGanttRange([base,{...base,date:"2000-01-01",endDate:"2000-01-01"}],"2026-12-14");assert.equal(full.start,ganttDay("1999-12-31"));assert.equal(full.end,ganttDay("2024-03-02"));
+});
+
+test("construction ordering and progress keep task completion separate from checklist completion",()=>{
+  const base={status:"To do",date:"2026-12-01",endDate:"2026-12-10",title:"Work",subtasks:[{id:"a",title:"Step",done:true}]};
+  const tasks=[{...base,id:"a",wbs:"1.10"},{...base,id:"b",wbs:"1.2"},{...base,id:"c",wbs:"2",status:"Done",subtasks:[{id:"b",title:"Step",done:false}]},{...base,id:"d",wbs:"",endDate:"",date:""}];
+  assert.deepEqual(sortTaskRows(tasks,{key:"wbs",descending:false}).map(task=>task.id),["b","a","c","d"]);
+  assert.deepEqual(groupTasksByPhase([{id:"a",phase:"Site"},{id:"b",phase:"Finish"},{id:"c",phase:"Site"}]).map(task=>task.id),["a","c","b"]);
+  assert.deepEqual(projectProgress(tasks,"2026-12-14"),{total:4,done:1,percent:25,checklistTotal:4,checklistDone:3,overdue:2});
+  assert.equal(taskOverdueDays(tasks[0],"2026-12-14"),4);assert.equal(taskOverdueDays(tasks[0],"2026-12-10"),0);
 });

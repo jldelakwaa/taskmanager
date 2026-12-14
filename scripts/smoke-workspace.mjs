@@ -373,7 +373,7 @@ try {
   assert.equal(await adminPage.getByRole("dialog").locator('p[role="alert"]').count(),0);
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("Live project");
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click();
-  assert.equal(await adminPage.getByRole("button", { name: "Save project", exact: true }).isDisabled(), true);
+  assert.equal(await adminPage.getByRole("button", { name: "Saving…", exact: true }).isDisabled(), true);
   assert.equal(await adminPage.getByRole("button", { name: "Close project editor", exact: true }).isDisabled(), true);
   await adminPage.keyboard.press("Escape");
   assert.equal(await adminPage.getByRole("dialog").isVisible(), true, "Saving drafts cannot be dismissed");

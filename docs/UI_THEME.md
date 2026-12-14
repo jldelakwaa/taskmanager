@@ -505,3 +505,15 @@ Calendar keeps My tasks and replaces Unassigned with the shared SearchPicker pro
 filter, including All projects. Keep this available on mobile, persist routed selection
 in the project URL parameter, and filter both events and the To do list. Table/Daily
 retain their existing assignment controls.
+
+Project details adds optional manager (shared member picker), manual project status,
+start/target finish, client and site. Existing projects default to Planning and regular
+(non-construction) forms. Construction planning enables optional Phase/WBS fields for
+Admin task creation/editing, numeric WBS sorting, phase groups/filter and Gantt labels.
+Do not convert checklist subtasks into scheduled child records or turn managers into
+an authorization role. Preserve task/member/company permissions and optimistic versions.
+Project summaries distinguish task completion from checklist completion and overdue
+counts; task overdue days exclude Done and undated tasks. Project status never changes
+automatically from task completion. PDF export is an icon action with loading/error
+states, lazy PDF/font loading and full-project scope independent of visible filters.
+Migration 014 is additive; preserve original records and immutable history.

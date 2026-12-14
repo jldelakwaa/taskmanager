@@ -380,6 +380,9 @@ function TaskDialog({
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
+  const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
+  const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
+  const showPlanning=!!planningProject?.construction && canAssign && !progressOnly;
   const projects = directory.projects.filter(
     (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );
@@ -418,6 +421,8 @@ function TaskDialog({
       assignee: canAssign ? String(form.get("assignee") || "") : userId || "",
       project: projectValue ? remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue : "No project",
       projectId: remote ? projectValue : undefined,
+      phase:showPlanning ? String(form.get("phase") || "").trim() : task && (remote ? projectValue===task.projectId : projectValue===task.project) ? task.phase || "" : "",
+      wbs:showPlanning ? String(form.get("wbs") || "").trim() : task && (remote ? projectValue===task.projectId : projectValue===task.project) ? task.wbs || "" : "",
       date, time, endTime, endDate: finish,
       dueDate: !task || finish !== initialEndDate ? finish : task.dueDate || "",
     });
@@ -428,7 +433,7 @@ function TaskDialog({
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={source?.priority ?? "Low"} /></FormField>;
   const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
   const selectedProject = source ? source.projectId || "" : initialProject || "";
-  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
+  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={setChosenProject} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -440,6 +445,7 @@ function TaskDialog({
             autoFocus={!progressOnly}
           />
         </FormField>
+        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" defaultValue={task?.wbs || ""} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
         <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
         <input type="hidden" name="description" value={description} />
         <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={setColor} disabled={progressOnly || saving} /></FormField></div>

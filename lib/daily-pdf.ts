@@ -4,7 +4,7 @@ import type { Task } from "./preview-tasks";
 
 export type DailyPdfGroup = { name: string; tasks: Task[] };
 let fonts: Promise<{ normal: string; bold: string }> | undefined;
-async function pdfFonts() {
+export async function pdfFonts() {
   return fonts ??= Promise.all(["Regular", "Bold"].map(async weight => {
     const response = await fetch(`/fonts/noto-sans/NotoSans-${weight}.ttf`);
     if (!response.ok) throw new Error("The PDF font could not be loaded. Try again.");

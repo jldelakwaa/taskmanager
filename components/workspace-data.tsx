@@ -221,7 +221,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       if (projects.length) {
         const project = projects[0]; const existing = old.projects.find(item => item.id === project.id);
         return workspaceRequest(existing ? `/projects/${encodeURIComponent(project.id)}` : "/projects", existing ? "PATCH" : "POST", {
-          name: project.name, description: project.description, archived: project.archived, version: project.version,
+          managerId:project.managerId || null,status:project.status || "Planning",startDate:project.startDate || null,targetDate:project.targetDate || null,clientName:project.clientName || "",siteAddress:project.siteAddress || "",construction:!!project.construction,name: project.name, description: project.description, archived: project.archived, version: project.version,
         });
       }
       return workspaceRequest("", "PATCH", { name: next.settings.name, description: next.settings.description, timezone: next.settings.timezone,

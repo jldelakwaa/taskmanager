@@ -2,7 +2,8 @@
 
 Reviewed December 14, 2026 against the local commercial construction plugin source.
 The legacy hosted Kintone deployment was not audited in this change. No Kintone
-records or plugin files were changed; no migration or schema expansion is included.
+records or plugin files were changed. Migration 014 adds optional planning fields in
+Taskmanager with backward-compatible defaults.
 
 ## Implemented in Taskmanager
 
@@ -13,7 +14,7 @@ records or plugin files were changed; no migration or schema expansion is includ
   Months zoom and Today navigate the chart. Undated tasks remain listed.
 - Calendar project filter uses a searchable picker and stable project IDs in the URL.
 
-## Proposed order — not implemented
+## Implemented stages 1–4; stage 5 remains proposed
 
 | Stage | Addition | Legacy evidence and intended behavior |
 | --- | --- | --- |
@@ -50,4 +51,13 @@ member visibility before expanding permissions. No automatic migration from Kint
 - gantt-plugin/desktop/desktop.js: WBS sorting, dated task bars, progress and optional
   predecessor links; legacy chart skips tasks lacking dates.
 
-Recommended next implementation: Stage 1 project details, then Stage 2 WBS/phases.
+Stages 1–4 are implemented. Enable Construction planning in project details to use
+optional Phase and WBS task fields. Phase groups follow the selected task ordering;
+WBS uses numeric hierarchy ordering and active numbers are unique within a project.
+Project status stays manual. Task completion, checklist completion and overdue counts
+are separate; no physical progress percentage was added. PDF export always includes
+full loaded project history, regardless of on-screen search/status/phase filters.
+It includes project metadata, assignments, dates, status, checklist items and overdue days.
+
+Next proposed stage: dependencies and milestones, after agreeing blocked-work and
+rescheduling behavior. Scheduled child tasks, manpower and finance remain deferred.

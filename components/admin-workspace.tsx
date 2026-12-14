@@ -10,6 +10,8 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Label } from "./ui/label";
 import { FormField } from "./form-field";
+import { SearchPicker } from "./ui/search-picker";
+import { Checkbox } from "./ui/checkbox";
 import { NativeSelect } from "./ui/native-select";
 
 import Link from "next/link";
@@ -363,23 +365,27 @@ function ProjectDialog({
   onClose: () => void;
   onSave: (project: Project) => Promise<void>;
 }) {
-  const { remote, saving, conflict, refresh } = useWorkspaceData();
+  const { directory, remote, saving, conflict, refresh } = useWorkspaceData();
   const id = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = remote ? clean(String(form.get("name") ?? "")) : project?.name ?? clean(String(form.get("name") ?? ""));
     if (!name) { reportFieldError(namedField(event.currentTarget,"name"),"Enter a project name."); return; }
+    const startDate=String(form.get("startDate") || ""),targetDate=String(form.get("targetDate") || "");
+    if(startDate && targetDate && targetDate<startDate) {reportFieldError(namedField(event.currentTarget,"targetDate"),"Target finish must be on or after project start.");return;}
     await onSave({
       ...project,
       id: project?.id ?? localId(),
       name,
       description: clean(String(form.get("description") ?? "")),
       archived: project?.archived ?? false,
+      managerId:String(form.get("managerId") || ""),status:form.get("projectStatus") as NonNullable<Project["status"]>,startDate,targetDate,
+      clientName:clean(String(form.get("clientName") || "")),siteAddress:clean(String(form.get("siteAddress") || "")),construction:form.get("construction")==="on",
     });
   }
   return (
-    <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} onClose={onClose}>
+    <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} onClose={onClose} className="sm:max-w-2xl">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-2">
           <Label htmlFor={`${id}-name`}>Project name</Label>
@@ -389,11 +395,20 @@ function ProjectDialog({
           <Label htmlFor={`${id}-description`}>Description</Label>
           <Textarea id={`${id}-description`} name="description" rows={4} maxLength={300} defaultValue={project?.description} className="min-h-24 resize-y" />
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Project manager"><SearchPicker name="managerId" aria-label="Project manager" title="Choose project manager" searchLabel="Search members" closeLabel="Close manager picker" defaultValue={project?.managerId || ""} noneLabel="Unassigned" disabled={saving} options={directory.members.filter(member=>member.active || member.id===project?.managerId).map(member=>({value:member.id,label:member.name}))} /></FormField>
+          <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project?.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>
+          <FormField label="Project start"><Input name="startDate" type="date" defaultValue={project?.startDate || ""} disabled={saving} /></FormField>
+          <FormField label="Target finish"><Input name="targetDate" type="date" defaultValue={project?.targetDate || ""} disabled={saving} data-revalidate-with="startDate" /></FormField>
+          <FormField label="Client"><Input name="clientName" maxLength={160} defaultValue={project?.clientName || ""} disabled={saving} /></FormField>
+          <FormField label="Site address"><Input name="siteAddress" maxLength={500} defaultValue={project?.siteAddress || ""} disabled={saving} /></FormField>
+        </div>
+        <Label className="flex items-center gap-2"><Checkbox name="construction" defaultChecked={project?.construction || false} disabled={saving} />Construction planning <span className="font-normal text-muted-foreground">(phases and WBS)</span></Label>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>
 
-          <Button type="submit" disabled={saving} aria-busy={saving}><Check aria-hidden="true" />Save project</Button>
+          <Button type="submit" disabled={saving} pending={saving} pendingLabel="Saving…"><Check aria-hidden="true" />Save project</Button>
         </FormDialogFooter>
       </form>
     </FormDialog>
