@@ -491,3 +491,9 @@ Use the suites' temporary databases; do not write production data for a UI check
   requiring horizontal scrolling to read project summaries. Task tables retain
   their own horizontal scroll and action column. Task creation/details preserve
   the expanded project and page position; no archive controls are restored.
+
+Project task panels include local task-name search, status filtering (including On Hold),
+and schedule/priority/name sorting without re-fetching task history. Empty filtered
+results offer Clear filters. The shared TasksTable projectContext variant omits the
+redundant project badge and puts editable status/schedule beneath task names on mobile;
+other task tables keep their existing layout.
