@@ -432,3 +432,12 @@ Use the suites' temporary databases; do not write production data for a UI check
   the table card; do not put Table shortcuts inside a differently padded header.
 - Daily refresh lives beside its date/PDF controls, keeping the page header's
   user name and Settings action in the same position across task modes.
+
+- Task tables use blue column headers, a thin task-color accent per row, compact
+  editable status/priority pills, and tinted overdue/today badges. Completed rows
+  use opaque quiet surfaces so sticky actions remain readable during scrolling.
+  Daily shares these rows and a stronger blue assignee header; Calendar uses the
+  same task palette, including custom colors and quiet completed work.
+- Checklist editing uses shared success-soft/destructive-soft icon button
+  variants: green Add subtask (+), pale red Remove subtask (x), 36px hit areas,
+  descriptive labels/tooltips, existing focus-on-add and pending/role protection.

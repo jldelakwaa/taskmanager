@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 
 export const Select = SelectPrimitive.Root;
 export const SelectValue = SelectPrimitive.Value;
-export function SelectTrigger({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Trigger>) {
-  return <SelectPrimitive.Trigger {...props} data-slot="select-trigger" className={cn("flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 md:text-sm", className)}>
-    {children}<SelectPrimitive.Icon><ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" /></SelectPrimitive.Icon>
+export function SelectTrigger({ className, children, appearance = "field", ...props }: ComponentProps<typeof SelectPrimitive.Trigger> & { appearance?: "field" | "pill" }) {
+  return <SelectPrimitive.Trigger {...props} data-slot="select-trigger" data-appearance={appearance} className={cn("flex min-w-0 cursor-pointer items-center gap-2 border outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50", appearance === "pill" ? "h-9 w-fit justify-center rounded-full px-3 text-xs font-medium" : "h-10 w-full justify-between rounded-md border-input bg-transparent px-3 text-base shadow-xs dark:bg-input/30 md:text-sm", className)}>
+    {children}{appearance === "field" && <SelectPrimitive.Icon><ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" /></SelectPrimitive.Icon>}
   </SelectPrimitive.Trigger>;
 }
 export function SelectContent({ children, className, ...props }: ComponentProps<typeof SelectPrimitive.Content>) {

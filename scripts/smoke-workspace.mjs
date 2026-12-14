@@ -616,9 +616,9 @@ try {
   await checklistDialog.locator('[name="date"]').fill("2026-11-02");
   await checklistDialog.getByRole("button", { name: "Assignee", exact: true }).click();
   await adminPage.getByRole("dialog", { name: "Choose an assignee", exact: true }).getByRole("button", { name: "Seed Member", exact: true }).click();
-  await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).click();
+  await checklistDialog.getByRole("button", { name: "Add subtask", exact: true }).click();
   await checklistDialog.getByLabel("Subtask 1", { exact: true }).fill("Inspect equipment");
-  await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).click();
+  await checklistDialog.getByRole("button", { name: "Add subtask", exact: true }).click();
   assert.equal(await checklistDialog.getByLabel("Subtask 2", { exact: true }).evaluate(el => el === document.activeElement), true);
   await checklistDialog.getByLabel("Subtask 2", { exact: true }).fill("Submit report");
   await checklistDialog.getByRole("button", { name: "Create task", exact: true }).click();
@@ -638,7 +638,7 @@ try {
   assert.equal(await checklistRow.getByRole("checkbox", { name: "Complete task Checklist verification", exact: true }).isChecked(), false);
   await memberPage.getByRole("button", { name: "Checklist verification", exact: true }).click();
   checklistDialog = memberPage.getByRole("dialog", { name: "Task details", exact: true });
-  assert.equal(await checklistDialog.getByRole("button", { name: "Subtask", exact: true }).count(), 0);
+  assert.equal(await checklistDialog.getByRole("button", { name: "Add subtask", exact: true }).count(), 0);
   assert.equal(await checklistDialog.getByRole("checkbox", { name: /Complete subtask 1:/ }).isChecked(), true);
   await checklistDialog.locator('[name="status"]').selectOption("Done");
   await checklistDialog.getByRole("button", { name: "Save progress", exact: true }).click();

@@ -6,36 +6,40 @@
 }
 
 :root {
+  --table-head: #dcecfb;
+  --table-head-foreground: #17476f;
+  --task-complete-bg: #f1f5f9;
+  --task-complete-fg: #49647d;
   --shell-header: #184d7c;
   --shell-header-foreground: #f5faff;
   --shell-sidebar: #e7f1fb;
   --surface-toolbar: #eaf3fc;
-  --task-color-tint: 14%;
-  --task-blue-bg: #e7f1ff;
+  --task-color-tint: 18%;
+  --task-blue-bg: #dcecff;
   --task-blue-fg: #143e70;
   --task-blue-border: #93b8e6;
   --task-blue-solid: #287acc;
-  --task-green-bg: #e8f5ed;
+  --task-green-bg: #def0e5;
   --task-green-fg: #205637;
   --task-green-border: #95c8a8;
   --task-green-solid: #2d8650;
-  --task-orange-bg: #fff1df;
+  --task-orange-bg: #ffebcf;
   --task-orange-fg: #75440e;
   --task-orange-border: #dfb574;
   --task-orange-solid: #bd701c;
-  --task-red-bg: #ffeaed;
+  --task-red-bg: #fbe0e6;
   --task-red-fg: #852d3a;
   --task-red-border: #dd9ba5;
   --task-red-solid: #bd3e50;
-  --task-purple-bg: #f1eafe;
+  --task-purple-bg: #ece0fc;
   --task-purple-fg: #58398a;
   --task-purple-border: #b6a0d9;
   --task-purple-solid: #8053b7;
-  --task-teal-bg: #e2f5f5;
+  --task-teal-bg: #d6f0ef;
   --task-teal-fg: #175c62;
   --task-teal-border: #87c6c9;
   --task-teal-solid: #22818a;
-  --task-gray-bg: #edf0f4;
+  --task-gray-bg: #e6ebf0;
   --task-gray-fg: #435569;
   --task-gray-border: #acb8c7;
   --task-gray-solid: #667c94;
@@ -71,11 +75,15 @@
 }
 
 html[data-theme="dark"] {
+  --table-head: #214563;
+  --table-head-foreground: #e5f3ff;
+  --task-complete-bg: #14273a;
+  --task-complete-fg: #adc5dc;
   --shell-header: #123957;
   --shell-header-foreground: #e8f4ff;
   --shell-sidebar: #142b40;
   --surface-toolbar: #1a344d;
-  --task-color-tint: 22%;
+  --task-color-tint: 26%;
   --task-blue-bg: #183858;
   --task-blue-fg: #d5e7ff;
   --task-blue-border: #456c96;
@@ -135,6 +143,10 @@ html[data-theme="dark"] {
 }
 
 @theme inline {
+  --color-table-head: var(--table-head);
+  --color-table-head-foreground: var(--table-head-foreground);
+  --color-task-complete-bg: var(--task-complete-bg);
+  --color-task-complete-fg: var(--task-complete-fg);
   --color-shell-header: var(--shell-header);
   --color-shell-header-foreground: var(--shell-header-foreground);
   --color-shell-sidebar: var(--shell-sidebar);
