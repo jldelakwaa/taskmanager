@@ -14,7 +14,7 @@ export function RichTextEditor({ id, doc, text, disabled, onChange, "aria-descri
     editorProps: { attributes: { id: id || "task-description", role: "textbox", "aria-label": "Description", "aria-multiline": "true", ...(describedBy ? { "aria-describedby": describedBy } : {}), class: cn("min-h-28 max-h-64 overflow-y-auto p-3 outline-none", richTextClasses) } },
     onUpdate: ({ editor }) => onChange(editor.getJSON() as RichDocument, editor.getText({ blockSeparator: "\n" })),
   });
-  useEffect(() => { editor?.setEditable(!disabled); }, [editor, disabled]);
+  useEffect(() => { editor?.setEditable(!disabled,false); }, [editor, disabled]);
   const active = useEditorState({ editor, selector: ({ editor }) => ({ bold: editor?.isActive("bold"), italic: editor?.isActive("italic"), underline: editor?.isActive("underline"), strike: editor?.isActive("strike"), bulletList: editor?.isActive("bulletList"), orderedList: editor?.isActive("orderedList") }) });
   return <div className="overflow-hidden rounded-md border border-input bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50 dark:bg-input/30">
     <div role="toolbar" aria-label="Description formatting" className="flex flex-wrap gap-0.5 border-b border-border bg-muted/50 p-1">

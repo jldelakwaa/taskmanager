@@ -172,7 +172,7 @@ try {
     await page.goto(`${origin}/admin/projects`);
     await ready(page);
     await page
-      .getByRole("button", { name: "New project", exact: true })
+      .getByRole("button", { name: "Project", exact: true })
       .click();
     let dialog = page.getByRole("dialog");
     await dialog.locator('input[name="name"]').fill(`${title} project`);

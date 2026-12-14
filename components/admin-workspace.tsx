@@ -385,7 +385,7 @@ function ProjectDialog({
     });
   }
   return (
-    <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} onClose={onClose} className="sm:max-w-2xl">
+    <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} fallbackFocus={()=>document.querySelector<HTMLElement>(project ? `[data-project-edit="${CSS.escape(project.id)}"]` : "[data-project-create]")} onClose={onClose} className="sm:max-w-2xl">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-2">
           <Label htmlFor={`${id}-name`}>Project name</Label>

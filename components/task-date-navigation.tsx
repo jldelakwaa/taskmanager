@@ -15,16 +15,16 @@ export function TaskDateNavigation({ value, today, unit = "month", label, previo
     if (unit === "month") next.setUTCMonth(next.getUTCMonth() + delta); else next.setUTCDate(next.getUTCDate() + delta);
     onChange(next.toISOString().slice(0, 10));
   }
-  return <div className="grid grid-cols-1 items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" role="group" aria-label={`${label} navigation`}>
-    <div className="flex flex-wrap items-center gap-2 md:contents">
-      <div className="min-w-0 md:col-start-1 md:row-start-1">{leading}</div>
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:col-start-3 md:row-start-1">
+  return <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-[minmax(0,1fr)_18rem_minmax(0,1fr)]" role="group" aria-label={`${label} navigation`}>
+    <div className="row-start-2 flex flex-wrap items-center gap-2 md:contents">
+      <div className="flex min-h-10 min-w-0 items-center md:col-start-1 md:row-start-1">{leading}</div>
+      <div className="ml-auto flex min-h-10 min-w-0 flex-wrap items-center justify-end gap-2 md:col-start-3 md:row-start-1">
         {actions}
         {beforeToday}
         <Button variant="outline" onClick={() => { onChange(unit === "month" ? today.slice(0, 7) + "-01" : today); onToday?.(); }}>Today</Button>
       </div>
     </div>
-    <div className="flex items-center justify-center gap-1 md:col-start-2 md:row-start-1">
+    <div data-slot="task-date-controls" className="row-start-1 mx-auto flex h-10 w-72 max-w-full shrink-0 items-center justify-center gap-1 md:col-start-2 md:row-start-1">
       <Button variant="ghost" size="icon" aria-label={previousLabel} title={previousLabel} onClick={() => shift(-1)}><ChevronLeft aria-hidden="true" /></Button>
       <PeriodPicker unit={unit} label={label} value={unit === "month" ? value.slice(0, 7) : value} onChange={next => {
         const date = unit === "month" ? next + "-01" : next;

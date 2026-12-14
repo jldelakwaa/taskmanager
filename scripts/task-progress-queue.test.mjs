@@ -1,5 +1,5 @@
 import {parseSavedProgress} from "../lib/task-progress-recovery.ts";
-import {parseTaskDrafts,taskDraftKey} from "../lib/task-drafts.ts";
+import {hasTaskDraftChanges,parseTaskDrafts,taskDraftKey} from "../lib/task-drafts.ts";
 import {rebaseTaskEdit} from "../lib/task-edit.ts";
 import {taskMutation} from "../lib/workspace-client.ts";
 import {checklistStatus} from "../lib/task-checklist-status.mjs";
@@ -118,4 +118,15 @@ test('recovery bounds simultaneous reloads and preserves every journal record',a
  const rows=new Map(Array.from({length:6},(_,n)=>[String(n),{...task(String(n)),subtasks:[],status:'Done'}]));let active=0,maximum=0;const release=[];
  const queue=new TaskProgressQueue({scope:()=> 'scope',task:id=>rows.get(id),change(){},reload:async()=>{active++;maximum=Math.max(maximum,active);await new Promise(resolve=>release.push(resolve));active--;},write:async()=>{throw Error('No duplicate write expected');}},1,3);
  try{queue.restore([...rows.keys()].map(id=>({id,status:'Done',baseStatus:'To do',checks:{},updatedAt:1,retryable:true})));queue.resume();await until(()=>release.length===3);assert.equal(maximum,3);for(let i=0;i<5&&queue.hasPending();i++){for(const resolve of release.splice(0))resolve();await sleep(10);}await until(()=>!queue.hasPending());assert.equal(maximum,3);const many=Array.from({length:1001},(_,n)=>({id:String(n),checks:{one:true},updatedAt:1,retryable:true}));assert.equal(parseSavedProgress(JSON.stringify(many)).length,1001);}finally{queue.dispose();}
+});
+
+
+test('opening a task does not create a draft for normalized defaults or plain rich text',()=>{
+ const base={...task('a'),description:'Notes',assignee:'',project:'No project',date:'2026-12-15',time:'',priority:'Low',dueDate:'2026-12-16'};
+ const normalized={...base,version:20,projectId:'',endDate:base.dueDate,endTime:'',phase:'',wbs:'',color:'blue',descriptionDoc:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Notes'}]}]}};
+ assert.equal(hasTaskDraftChanges(base,normalized),false);
+ assert.deepEqual(parseTaskDrafts(JSON.stringify([{base,task:normalized,updatedAt:1}])),[]);
+ assert.equal(hasTaskDraftChanges(base,{...normalized,title:'Edited title'}),true);
+ assert.equal(hasTaskDraftChanges(base,{...normalized,descriptionDoc:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Notes',marks:[{type:'bold'}]}]}]}}),true);
+ assert.equal(hasTaskDraftChanges(base,{...normalized,subtasks:base.subtasks.map(item=>({...item,done:true}))}),true);
 });

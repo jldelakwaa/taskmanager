@@ -1,6 +1,6 @@
 "use client";
 
-import {discardTaskDraft,parseTaskDrafts,readTaskDrafts,storeTaskDraft,subscribeTaskDrafts,type TaskDraft} from "@/lib/task-drafts";
+import {hasTaskDraftChanges,discardTaskDraft,parseTaskDrafts,readTaskDrafts,storeTaskDraft,subscribeTaskDrafts,type TaskDraft} from "@/lib/task-drafts";
 import { checklistStatus } from "@/lib/task-checklist-status.mjs";
 import type { ProgressChange } from "@/lib/task-progress-queue";
 import { projectWbsNumbers } from "@/lib/workspace-client";
@@ -278,7 +278,7 @@ function WorkspaceContent({
   }
 
   const calendarMode = isTaskPage && page !== "reports" && (page === "calendar" || view === "calendar");
-  const refreshAction = remote && <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
+  const refreshAction = remote && <Button variant="ghost" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
   const calendarAssignmentActions=<TaskAssignmentShortcuts assignee={assignee} onAssignee={value=>{setAssignee(value);updateUrl({user:value});}} projectPicker={<div className="w-40"><SearchPicker name="calendarProject" title="Filter by project" searchLabel="Search projects" closeLabel="Close project filter" aria-label="Filter calendar by project" noneLabel="All projects" emptyMessage="No projects found." variant="outline" value={projectFilter === "all" ? "" : projectFilter} onValueChange={value=>{setProjectFilter(value || "all");updateUrl({project:value || null});}} options={directory.projects.filter(project=>!project.archived).map(project=>({value:remote ? project.id : project.name,label:project.name}))} /></div>} />;
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
@@ -386,6 +386,7 @@ function TaskDialog({
   const [draftId]=useState(()=>draft?.id || task?.id || localId());
   const formRef=useRef<HTMLFormElement>(null);
   const dirty=useRef(false);
+  const wroteDraft=useRef(false);
   const [draftStorageFailed,setDraftStorageFailed]=useState(false);
   const [description, setDescription] = useState(source?.description || "");
   const [descriptionDoc, setDescriptionDoc] = useState(source?.descriptionDoc || null);
@@ -453,7 +454,7 @@ function TaskDialog({
       date,time:String(form.get("time") || ""),endTime:String(form.get("endTime") || ""),endDate:finish,dueDate:!task || finish!==initialEndDate ? finish : task.dueDate || "",
     };
   }
-  function persistDraft(){if(saving||!draftScope||!dirty.current||!formRef.current)return;const value=readDraft(formRef.current);const stored=storeTaskDraft(draftScope,task,value);if(stored===draftStorageFailed)setDraftStorageFailed(!stored);}
+  function persistDraft(){if(saving||!draftScope||!dirty.current||!formRef.current)return;const value=readDraft(formRef.current);if(task&&!hasTaskDraftChanges(task,value)){if(wroteDraft.current){discardTaskDraft(draftScope,draftId);wroteDraft.current=false;}return;}const stored=storeTaskDraft(draftScope,task,value);if(stored)wroteDraft.current=true;if(stored===draftStorageFailed)setDraftStorageFailed(!stored);}
   useEffect(()=>{persistDraft();});
   useEffect(()=>{const preventLoss=(event:BeforeUnloadEvent)=>{if(dirty.current){event.preventDefault();event.returnValue="";}};window.addEventListener("beforeunload",preventLoss);return ()=>window.removeEventListener("beforeunload",preventLoss);},[]);
 

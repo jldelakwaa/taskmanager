@@ -24,16 +24,23 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const previousFocus = useRef<HTMLElement | null>(null);
+  // Capture the trigger before React autoFocus moves into the new portal.
+  const [openingFocus]=useState<HTMLElement | null>(()=>typeof document === "undefined" ? null : document.activeElement as HTMLElement);
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
+  function close(){
+    const target=fallbackFocus?.() || previousFocus.current;
+    onClose();
+    requestAnimationFrame(()=>{const dialogs=document.querySelectorAll('[role="dialog"][data-state="open"]'),top=dialogs[dialogs.length-1];if(target?.isConnected&&!target.matches(':disabled')&&(!top||top.contains(target)))target.focus();});
+  }
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
         aria-busy={busy}
         className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-0 bg-card p-0 text-card-foreground", className)}
-        onOpenAutoFocus={() => { previousFocus.current = document.activeElement as HTMLElement; }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); const previous = previousFocus.current; (previous?.isConnected && !previous.matches(":disabled") ? previous : fallbackFocus?.())?.focus(); }}
+        onOpenAutoFocus={() => { previousFocus.current = openingFocus; }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); const previous = previousFocus.current; (fallbackFocus?.() || (previous?.isConnected && !previous.matches(":disabled") ? previous : null))?.focus(); }}
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); onEscapeKeyDown?.(event); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
@@ -41,7 +48,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
           <DialogTitle>{title}</DialogTitle>
         <div className="absolute right-3 top-3 flex items-center gap-1">
           {headerActions}
-        <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={onClose}>
+        <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={close}>
           <X aria-hidden="true" />
         </Button>
         </div>

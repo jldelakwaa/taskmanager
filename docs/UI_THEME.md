@@ -537,7 +537,7 @@ Workspace membership is still checked on every workspace refresh. Scope/role cha
 clear privileged caches. Keep pagination, mutation generation guards and local retries.
 
 Project table checklist rows are always visible (no disclosure or nested height cap).
-Other task tables retain their existing collapsible checklist. Parent completion controls and
+Task, Daily and calendar day tables also show checklist items without a disclosure. Parent completion controls and
 project row controls align to the top WBS/title line, including when children or
 wrapped names increase row height. Aging stays separate from the schedule on mobile.
 
@@ -598,3 +598,19 @@ On narrow screens, use the connection icon with accessible status text and a too
 Inline task metadata edits (priority, status and schedules) also retain a reviewable
 Task details draft until the server confirms their save. Recovery never silently submits
 metadata; keep the draft recovery prompt hidden during healthy in-flight saves.
+
+Refresh data uses an icon-only ghost button, including in the page header; retain its
+accessible label, tooltip, disabled state and spinning icon while refreshing. Project
+creation reads “+ Project”. Project task filters use the shared task status icons, while
+the duplicate task/checklist progress text is omitted from the expanded project panel.
+
+Keep Table, Daily and Calendar date pickers centered at the same position and size:
+40px high with a 208px input and a fixed navigation frame. Side controls wrap without
+shrinking or vertically shifting the picker. On mobile, dates occupy the first row and
+secondary controls follow. Task table subtasks remain visible by default.
+
+Rich text editable-state initialization must not emit content updates. Task drafts
+compare editable content with normalized empty defaults and equivalent plain/rich text,
+not versions, derived timestamps or project display names. Merely opening/focusing a
+task must not create a draft. Filter legacy no-op drafts while retaining actual edits;
+reverting changes made in the current editor clears that editor's saved draft.

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { LoaderCircle, Plus, RefreshCw, Search, X, Table2, ChartGantt, Download } from "lucide-react";
 import type { Project } from "@/lib/workspace-directory";
-import { projectProgress, projectWbsNumbers } from "@/lib/workspace-client";
+import { projectWbsNumbers } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { useTaskActions } from "./task-actions";
 import { TasksTable } from "./task-views";
@@ -12,6 +12,7 @@ import { TaskTableCard } from "./task-table-card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import {StatusLabel} from "./ui/task-status-select";
 import { STATUSES } from "@/lib/preview-tasks";
 
 const ProjectGantt=dynamic(()=>import("./project-gantt").then(module=>module.ProjectGantt),{loading:()=> <div role="status" className="p-6 text-sm text-muted-foreground">Loading Gantt…</div>});
@@ -39,7 +40,6 @@ export function ProjectTasks({ project, today }: { project: Project; today: stri
     return () => {active=false;};
   },[project.id,loaded,stale,loadProject]);
   const projectRows=useMemo(() => tasks.filter(task => (remote ? task.projectId === project.id : task.project === project.name)),[tasks,remote,project.id,project.name]);
-  const progress=projectProgress(projectRows,today);
   const phases=[...new Set(projectRows.map(task=>task.phase).filter((value):value is string=>!!value))].sort();
   const wbsNumbers=useMemo(()=>projectWbsNumbers(projectRows),[projectRows]);
   const rows=useMemo(() => projectRows.filter(task => (!project.construction || phase === "all" || (task.phase || "__none") === phase) && (status === "all" || task.status === status) && `${task.wbs || ""} ${task.title}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[projectRows,status,query,phase,project.construction]);
@@ -59,10 +59,10 @@ export function ProjectTasks({ project, today }: { project: Project; today: stri
     <h3 id={label} className="sr-only">Tasks for {project.name}</h3>
     <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">{views}<div className="ml-auto flex items-center gap-1">{controls}</div></div>
     {(project.managerId || project.clientName || project.siteAddress || project.startDate || project.targetDate) && <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">{[["Manager",directory.members.find(member=>member.id===project.managerId)?.name],["Client",project.clientName],["Site",project.siteAddress],["Project dates",project.startDate || project.targetDate ? `${project.startDate || "Not set"} – ${project.targetDate || "Not set"}` : ""]].filter(([,value])=>value).map(([name,value])=><div key={name}><dt className="font-medium text-foreground">{name}</dt><dd className="wrap-anywhere">{value}</dd></div>)}</dl>}
-    {loaded && <div aria-label="Project progress" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>Tasks: {progress.done}/{progress.total} complete ({progress.percent}%)</span>{progress.checklistTotal>0 && <span>Checklist: {progress.checklistDone}/{progress.checklistTotal}</span>}{progress.overdue>0 && <span className="text-destructive">Overdue: {progress.overdue}</span>}</div>}
+
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input aria-label={`Search tasks in ${project.name}`} placeholder="Search tasks…" value={query} onChange={event=>setQuery(event.target.value)} className="bg-card pl-9 pr-10" />{query && <Button variant="ghost" size="icon" className="absolute right-0.5 top-0.5" aria-label="Clear task search" title="Clear task search" onClick={()=>setQuery("")}><X aria-hidden="true" /></Button>}</div>
-      <div className="min-w-0 flex-1 basis-32 sm:max-w-44"><Select value={status} onValueChange={setStatus}><SelectTrigger aria-label={`Filter task status for ${project.name}`} className="bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{STATUSES.map(value=><SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+      <div className="min-w-0 flex-1 basis-32 sm:max-w-44"><Select value={status} onValueChange={setStatus}><SelectTrigger aria-label={`Filter task status for ${project.name}`} className="bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{STATUSES.map(value=><SelectItem key={value} value={value}><StatusLabel status={value} /></SelectItem>)}</SelectContent></Select></div>
 
       {project.construction && phases.length>0 && <div className="min-w-0 flex-1 basis-32 sm:max-w-44"><Select value={phase} onValueChange={setPhase}><SelectTrigger aria-label={`Filter phase for ${project.name}`} className="bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All phases</SelectItem><SelectItem value="__none">No phase</SelectItem>{phases.map(value=><SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>}
       {loaded && <span role="status" className="text-xs text-muted-foreground">{filtered ? `${rows.length} of ${projectRows.length}` : rows.length} {rows.length === 1 ? "task" : "tasks"}</span>}

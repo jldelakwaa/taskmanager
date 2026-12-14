@@ -268,7 +268,7 @@ try {
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/flow-admin-project-setup-${theme}-${width}.png`, animations: "disabled", fullPage: true });
       await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
-      await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Project", exact: true }).click();
       await adminPage.getByRole("dialog", { name: "Create a project", exact: true }).getByRole("button", { name: /^Close / }).click();
     }
   }
@@ -367,7 +367,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 600));
     await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage." }) });
   }, { times: 1 });
-  await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Project", exact: true }).click();
   await adminPage.getByRole("dialog").locator('input[name="name"]').fill("   ");
   await fieldPopup(adminPage.getByRole("dialog").locator('input[name="name"]'),()=>adminPage.getByRole("button",{name:"Save project",exact:true}).click(),adminPage.getByRole("dialog"),/required/);
   assert.equal(await adminPage.getByRole("dialog").locator('p[role="alert"]').count(),0);
@@ -627,7 +627,7 @@ try {
   await memberPage.goto(`${origin}/tasks`); await ready(memberPage);
   await memberPage.getByRole("button", { name: "Table", exact: true }).click();
   const checklistRow = memberPage.getByRole("row").filter({ has: memberPage.getByRole("button", { name: "Checklist verification", exact: true }) });
-  await checklistRow.locator("summary").click();
+  assert.equal(await checklistRow.locator("summary").count(),0);
   const checklistSaved = memberPage.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/workspace/tasks/${checklistId}`);
   await checklistRow.getByRole("checkbox", { name: "Complete Inspect equipment", exact: true }).click();
   assert.equal((await checklistSaved).status(), 200);
@@ -757,7 +757,7 @@ try {
       await adminPage.getByRole("textbox", { name: "Search projects", exact: true }).fill("");
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/projects-table-${suffix}.png`, fullPage: true });
-      await adminPage.getByRole("button", { name: "New project", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Project", exact: true }).click();
       const projectDialog = adminPage.getByRole("dialog");
       await projectDialog.evaluate(async el => {
         await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
@@ -769,7 +769,7 @@ try {
       if (width === 390) await adminPage.keyboard.press("Escape");
       else await projectDialog.getByRole("button", { name: /^Close / }).click();
       await projectDialog.waitFor({ state: "hidden" });
-      await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("New project"));
+      await adminPage.waitForFunction(() => document.activeElement?.textContent?.trim() === "Project");
 
       const hiddenReads = [];
       const trackHiddenReads = request => { if (/^\/api\/(companies\/invitations|workspace\/accounts)/.test(new URL(request.url()).pathname)) hiddenReads.push(request.url()); };
