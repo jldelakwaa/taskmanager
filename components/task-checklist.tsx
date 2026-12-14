@@ -40,7 +40,7 @@ export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix, alwaysVisib
   const items = task.subtasks ?? [];
   if (!items.length) return null;
   const list=<ul className={alwaysVisible ? "space-y-2 py-2" : "max-h-56 space-y-2 overflow-y-auto py-2"}>{items.map((item,index) => <li key={item.id}><label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
-      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={item.done} disabled={disabled || !onUpdate} aria-label={`Complete ${item.title}`} aria-busy={progressPending(task.id)} onChange={event=>{if(onUpdate&&!disabled)void progress(task,{subtaskId:item.id,done:event.target.checked});}} />
+      <Checkbox pending={progressPending(task.id,item.id)} className="mt-0.5" checked={item.done} disabled={disabled || !onUpdate} aria-label={`Complete ${item.title}`} aria-busy={progressPending(task.id,item.id)} onChange={event=>{if(onUpdate&&!disabled)void progress(task,{subtaskId:item.id,done:event.target.checked});}} />
       {wbsPrefix && <span className="shrink-0 tabular-nums text-muted-foreground">{wbsPrefix}.{index+1}</span>}
       <span className={`min-w-0 wrap-anywhere ${item.done ? "text-muted-foreground line-through" : ""}`}>{item.title}</span>
     </label></li>)}</ul>;

@@ -1,3 +1,5 @@
+import {parseSavedProgress} from "../lib/task-progress-recovery.ts";
+import {parseTaskDrafts,taskDraftKey} from "../lib/task-drafts.ts";
 import {rebaseTaskEdit} from "../lib/task-edit.ts";
 import {taskMutation} from "../lib/workspace-client.ts";
 import {checklistStatus} from "../lib/task-checklist-status.mjs";
@@ -87,4 +89,33 @@ test('version lineage uses the committed response and never bridges an interveni
  let row=task('a');
  const queue=new TaskProgressQueue({scope:()=> 'scope',task:()=>row,change(){},reload:async()=>{},write:async(_id,body)=>{row={...row,...body,version:3,title:'External edit after our response'};return 2;}},1);
  try{queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>!queue.hasPending());assert.equal(queue.canRebase('a',1,2),true);assert.equal(queue.canRebase('a',1,3),false);}finally{queue.dispose();}
+});
+
+
+test('offline clicks persist as intents, survive disposal, and reconcile against fresh metadata on reconnect',async()=>{
+ let online=false,row=task('a'),writes=0,reads=0;
+ const dependencies={scope:()=> 'account-company',online:()=>online,task:()=>row,change(){},reload:async()=>{reads++;row={...row,version:4,title:'Newer server title',subtasks:row.subtasks.map(item=>({...item,done:item.id==='two'}))};},write:async(_id,body)=>{writes++;assert.equal(body.version,4);row={...row,...body,version:5};return 5;}};
+ let queue=new TaskProgressQueue(dependencies,1);
+ queue.enqueue('a',{subtaskId:'one',done:true});await sleep(10);assert.equal(writes,0);assert.equal(queue.pending('a'),true);assert.equal(queue.errors().length,0);const saved=parseSavedProgress(JSON.stringify(queue.exportPending()));queue.dispose();
+ queue=new TaskProgressQueue(dependencies,1);try{queue.restore(saved);assert.equal(queue.optimistic(row).subtasks[0].done,true);online=true;queue.connectionChanged(true);await until(()=>!queue.hasPending());assert.equal(reads,1);assert.equal(writes,1);assert.equal(row.title,'Newer server title');assert.deepEqual(row.subtasks.map(item=>item.done),[true,true,false]);assert.deepEqual(queue.exportPending(),[]);}finally{queue.dispose();}
+});
+
+test('recovery does not duplicate an acknowledged-late write or automatically overwrite a conflicting status',async()=>{
+ let row={...task('a'),subtasks:[],status:'Done',version:2},writes=0;
+ const queue=new TaskProgressQueue({scope:()=> 'account',task:()=>row,change(){},reload:async()=>{},write:async()=>{writes++;}},1);
+ try{queue.restore([{id:'a',status:'Done',checks:{},baseStatus:'To do',updatedAt:1,retryable:true}]);queue.resume();await until(()=>!queue.hasPending());assert.equal(writes,0);assert.equal(queue.hasUnsaved(),false);
+ row={...row,status:'On Hold'};queue.restore([{id:'a',status:'Done',checks:{},baseStatus:'To do',updatedAt:2,retryable:true}]);queue.resume();await until(()=>!queue.hasPending());assert.equal(writes,0);assert.match(queue.errors()[0].message,/changed elsewhere/);assert.equal(queue.exportPending()[0].retryable,false);queue.resume();await sleep(10);assert.equal(writes,0);
+ }finally{queue.dispose();}
+});
+
+test('recovery parsers reject malformed data and drafts use account-company scoped keys',()=>{
+ assert.deepEqual(parseSavedProgress('{broken'),[]);assert.deepEqual(parseSavedProgress(JSON.stringify([{id:'a',status:'Done',checks:{},updatedAt:1,retryable:true}])),[]);assert.deepEqual(parseSavedProgress(JSON.stringify([{id:'a',status:'Invalid',checks:{},updatedAt:1,retryable:true}])),[]);assert.deepEqual(parseSavedProgress(JSON.stringify([{id:'a',checks:{one:'yes'},updatedAt:1,retryable:true}])),[]);
+ assert.notEqual(taskDraftKey('company-a:member'),taskDraftKey('company-b:member'));assert.notEqual(taskDraftKey('company-a:member'),taskDraftKey('company-a:admin'));assert.deepEqual(parseTaskDrafts('[{}]'),[]);assert.equal(parseTaskDrafts(JSON.stringify([{base:null,task:{...task('new'),description:'',assignee:'',project:'',date:'',time:'',priority:'Low'},updatedAt:1}])).length,1);
+});
+
+
+test('recovery bounds simultaneous reloads and preserves every journal record',async()=>{
+ const rows=new Map(Array.from({length:6},(_,n)=>[String(n),{...task(String(n)),subtasks:[],status:'Done'}]));let active=0,maximum=0;const release=[];
+ const queue=new TaskProgressQueue({scope:()=> 'scope',task:id=>rows.get(id),change(){},reload:async()=>{active++;maximum=Math.max(maximum,active);await new Promise(resolve=>release.push(resolve));active--;},write:async()=>{throw Error('No duplicate write expected');}},1,3);
+ try{queue.restore([...rows.keys()].map(id=>({id,status:'Done',baseStatus:'To do',checks:{},updatedAt:1,retryable:true})));queue.resume();await until(()=>release.length===3);assert.equal(maximum,3);for(let i=0;i<5&&queue.hasPending();i++){for(const resolve of release.splice(0))resolve();await sleep(10);}await until(()=>!queue.hasPending());assert.equal(maximum,3);const many=Array.from({length:1001},(_,n)=>({id:String(n),checks:{one:true},updatedAt:1,retryable:true}));assert.equal(parseSavedProgress(JSON.stringify(many)).length,1001);}finally{queue.dispose();}
 });

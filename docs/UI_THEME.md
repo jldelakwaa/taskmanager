@@ -543,8 +543,8 @@ wrapped names increase row height. Aging stays separate from the schedule on mob
 
 Task and checklist checkboxes update optimistically and use the shared per-task progress
 queue, not the workspace-wide modal-save lock. Keep checkboxes usable while their own
-or other progress requests are pending. Do not show a spinner on quick checks; retain
-accessible busy state and failure recovery. Coalesce rapid sibling checks for 100ms, serialize each task's
+or other progress requests are pending. Show a compact spinner in place of the checkbox while its own field is pending; retain
+keyboard focus, accessible busy state and failure recovery. Keep other checkboxes usable. Coalesce rapid sibling checks for 100ms, serialize each task's
 versions, and allow up to three different tasks in flight. Full task metadata, directory
 and permission edits retain their existing save protections. Tasks with checklist children derive completion from those children; do not allow
 manual completion while children remain unchecked. No page refresh is needed after successful checks.
@@ -565,7 +565,7 @@ child of a Done parent reopens it (In progress if other children remain done, ot
 To do). Partial work preserves an existing unfinished status or On Hold. Use the same
 checklist-status helper for optimistic UI, form drafts, preview storage and server writes.
 The server enforces this on edits; never rewrite historical records merely on read.
-Save checkbox changes quietly without per-click spinners or layout shifts. Retain
+Save checkbox changes with a compact inline spinner and no layout shifts. Retain
 immediate optimistic feedback, batched background saves, aria-busy, Retry/Discard,
 version checks, role scope and atomic actor-attributed parent/child activity snapshots.
 
@@ -575,3 +575,26 @@ fields explicitly edited, retaining later checkbox changes. Only locally confirm
 transitions may rebase a draft; other users' changes retain conflict protection. Keep Save's
 pending state local while queued. Real checkbox failures offer Retry/Discard inside the
 open dialog as well as on the page; never show a waiting error for a healthy pending save.
+
+Pending checkbox intents persist synchronously in device storage, scoped by company,
+account and role. Each live tab owns a journal using a Web Lock; recovery must never
+replay another active tab's pending work. Reopen/reconnect reads the latest authorized
+task first, merges only the requested checkbox fields, and clears stored intents only
+after confirmation or explicit discard. Unknown outcomes reconcile without duplicate
+writes. Conflicts, removed children and permission failures require review; retry only
+transient failures automatically. Limit recovery reads and writes to three at a time,
+use 20-second request timeouts, and retry transient failures every 15 seconds while online.
+Keep connection feedback in the header; show device-storage failures honestly.
+
+Task forms preserve recoverable drafts on this device, including rich text and checklist
+edits. Review drafts explicitly before saving; never automatically submit a recovered
+creation or overwrite newer server metadata. Successful saves and explicit discard clear
+the draft. Storage keys include company, account and role; never show another account's
+draft. Closing a dirty editor keeps its draft available for review.
+Persist controlled form drafts after their change handlers update state; do not force
+parent renders during input capture, which can reset typed checklist values. Validate
+before setting a form's pending state so invalid fields retain focus and browser popups.
+On narrow screens, use the connection icon with accessible status text and a tooltip.
+Inline task metadata edits (priority, status and schedules) also retain a reviewable
+Task details draft until the server confirms their save. Recovery never silently submits
+metadata; keep the draft recovery prompt hidden during healthy in-flight saves.

@@ -1,5 +1,6 @@
 "use client";
 
+import {discardTaskDraft,parseTaskDrafts,readTaskDrafts,storeTaskDraft,subscribeTaskDrafts,type TaskDraft} from "@/lib/task-drafts";
 import { checklistStatus } from "@/lib/task-checklist-status.mjs";
 import type { ProgressChange } from "@/lib/task-progress-queue";
 import { projectWbsNumbers } from "@/lib/workspace-client";
@@ -41,7 +42,7 @@ import { TaskSummary, TaskOverviewPanels } from "./dashboard-overview";
 import { Badge } from "./ui/badge";
 import "@/app/company.css";
 import {
-  useEffect,
+  useEffect,useMemo,useSyncExternalStore,
   useRef,
   useState,
   useTransition,
@@ -109,7 +110,16 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError,enqueueProgress,progressErrors,retryProgress,discardProgress, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
+  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError,enqueueProgress,progressPending,progressErrors,retryProgress,discardProgress, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
+  const draftScope=remote ? `${directory.settings.companyId}:${userId}:${role}` : "";
+  const draftRaw=useSyncExternalStore(subscribeTaskDrafts,()=>readTaskDrafts(draftScope),()=>"[]");
+  const drafts=useMemo(()=>parseTaskDrafts(draftRaw),[draftRaw]);
+  const [recoveredDraft,setRecoveredDraft]=useState<TaskDraft|null>(null);
+  const [discardingDraft,setDiscardingDraft]=useState<TaskDraft|null>(null);
+  async function restoreDraft(draft:TaskDraft){
+    if(draft.base&&!await loadTask(draft.base.id))return;
+    setRecoveredDraft(draft);setEditing(draft.base);openedTask.current=draft.base?.id || null;
+  }
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNavigation] = useTransition();
@@ -211,7 +221,7 @@ function WorkspaceContent({
 
   function openNew(defaults: NewTaskDefaults = {}) {
     if (saving) return;
-    setDuplicateFrom(undefined);setNewDefaults(defaults);
+    setRecoveredDraft(null);setDuplicateFrom(undefined);setNewDefaults(defaults);
     setEditing(null);
   }
 
@@ -241,8 +251,8 @@ function WorkspaceContent({
     replaceUrlQuery(pathname,next);
   }
   function changeMonth(value: string) { setMonth(value);setDeadline("all");updateUrl({month:value.slice(0,7),deadline:null}); }
-  function openTask(task: Task) { openedTask.current=task.id;setEditing(task);updateUrl({task:task.id}); }
-  function closeTask() { setEditing(undefined);openedTask.current=null;updateUrl({task:null}); }
+  function openTask(task: Task) { setRecoveredDraft(null);openedTask.current=task.id;setEditing(task);updateUrl({task:task.id}); }
+  function closeTask() { setRecoveredDraft(null);setEditing(undefined);openedTask.current=null;updateUrl({task:null}); }
   function duplicateTask(task: Task) { if (saving) return;setDuplicateFrom(task);setNewDefaults({date: today});setEditing(null);updateUrl({task:null}); }
   function changeView(nextView: View) {
     setView({path:pathname,view:nextView});setQuery("");setProjectFilter("all");setAssignee("all");setStatus("all");setDeadline("all");
@@ -277,6 +287,7 @@ function WorkspaceContent({
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
       headerActions={!isTaskPage || page === "reports" || view === "board" ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
+          {drafts.length>0 && editing===undefined && !saving && !progressPending(drafts[drafts.length-1].task.id) && <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">Unsaved draft: {drafts[drafts.length-1].task.title || "New task"}{drafts.length>1 ? ` (+${drafts.length-1})` : ""}</span><Button variant="outline" size="sm" onClick={()=>void restoreDraft(drafts[drafts.length-1])}>Review draft</Button><Button variant="ghost" size="icon" aria-label="Discard saved task draft" title="Discard saved task draft" onClick={()=>setDiscardingDraft(drafts[drafts.length-1])}><X aria-hidden="true" /></Button></div>}
           {progressErrors.map(error=><div key={error.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-card p-3 text-sm"><span className="min-w-0 flex-1 text-destructive wrap-anywhere">Could not save checkbox changes for {error.title}. {error.message}</span><Button variant="outline" onClick={()=>void retryProgress(error.id)}>Retry</Button><Button variant="ghost" onClick={()=>discardProgress(error.id)}>Discard</Button></div>)}
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}
           {notice && (
@@ -309,10 +320,13 @@ function WorkspaceContent({
 
           {page === "overview" && !calendarMode && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={openTask} />}
           {!remote && !calendarMode && <footer className="flex flex-wrap justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground"><span>Demo data stays in this browser.</span><span>COLICONSTRUCT · TASK MANAGER</span></footer>}
+      {discardingDraft && <FormDialog title="Discard saved draft?" closeLabel="Keep saved draft" onClose={()=>setDiscardingDraft(null)}><p className="text-sm">Remove the unsaved changes for {discardingDraft.task.title || "this task"} from this device?</p><FormDialogFooter><Button variant="destructive" onClick={()=>{discardTaskDraft(draftScope,discardingDraft.task.id);setDiscardingDraft(null);}}>Discard draft</Button></FormDialogFooter></FormDialog>}
       {editing !== undefined && (!editing || !remote || role === "Admin" || tasks.some(task => task.id === editing.id && task.assignee === userId)) && (
         <TaskDialog
           key={editing?.id || "new-task"}
           task={editing}
+          draft={recoveredDraft?.task}
+          draftScope={draftScope}
           template={duplicateFrom}
           onDuplicate={duplicateTask}
           initialAssignee={newDefaults.assignee ?? (assignee === "__mine" ? userId || undefined : !["all","__unassigned"].includes(assignee) ? assignee : undefined)}
@@ -330,8 +344,7 @@ function WorkspaceContent({
                   : [...tasks, task],
                 editing || undefined,
               )
-            )
-              closeTask();
+            ){discardTaskDraft(draftScope,task.id);closeTask();}
           }}
         />
       )}
@@ -340,7 +353,7 @@ function WorkspaceContent({
 }
 
 function TaskDialog({
-  task,
+  task,draft,draftScope,
   template,
   onDuplicate,
   initialDate,
@@ -352,7 +365,7 @@ function TaskDialog({
   onClose,
   onSave,
 }: {
-  task: Task | null;
+  task: Task | null;draft?:Task;draftScope:string;
   template?: Task;
   onDuplicate: (task: Task) => void;
   initialDate: string;
@@ -365,26 +378,31 @@ function TaskDialog({
   onSave: (task: Task) => Promise<void>;
 }) {
   const { directory, tasks, remote, role, userId, saving:workspaceSaving, error, conflict, refresh, projectLoaded, progressErrors,retryProgress,discardProgress } = useWorkspaceData();
+  const [,setDraftRevision]=useState(0);
   const [submitting,setSubmitting]=useState(false);
   const saving=workspaceSaving || submitting;
   const progressError=progressErrors.find(item=>item.id===task?.id);
-  const source=task || template;
+  const source=draft || task || template;
+  const [draftId]=useState(()=>draft?.id || task?.id || localId());
+  const formRef=useRef<HTMLFormElement>(null);
+  const dirty=useRef(false);
+  const [draftStorageFailed,setDraftStorageFailed]=useState(false);
   const [description, setDescription] = useState(source?.description || "");
   const [descriptionDoc, setDescriptionDoc] = useState(source?.descriptionDoc || null);
   const [color, setColor] = useState<NonNullable<Task["color"]>>(source?.color || "blue");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [subtasks, setSubtasks] = useState(task?.subtasks ?? template?.subtasks?.map(item => ({...item,id:localId(),done:false})) ?? []);
+  const [subtasks, setSubtasks] = useState(draft?.subtasks ?? task?.subtasks ?? template?.subtasks?.map(item => ({...item,id:localId(),done:false})) ?? []);
   const progressOnly = remote && role === "Member" && !!task;
   const canAssign = !remote || role === "Admin";
   const initialEndDate = task?.endDate || task?.dueDate || "";
-  const [startDate, setStartDate] = useState(task?.date ?? initialDate);
-  const [endDate, setEndDate] = useState(task ? initialEndDate : initialFinish || initialDate);
+  const [startDate, setStartDate] = useState(draft?.date ?? task?.date ?? initialDate);
+  const [endDate, setEndDate] = useState(draft ? draft.endDate || draft.dueDate || "" : task ? initialEndDate : initialFinish || initialDate);
   const timeHint = `All day if blank · ${directory.settings.timezone || "Asia/Manila"}`;
 
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
-  const [wbs,setWbs]=useState(task?.wbs || "");
+  const [wbs,setWbs]=useState(draft?.wbs ?? task?.wbs ?? "");
   const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
   const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
   const showPlanning=!!planningProject?.construction && canAssign && !progressOnly;
@@ -393,13 +411,13 @@ function TaskDialog({
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();if(saving)return;
-    setSubmitting(true);try{await submitDraft(event);}finally{setSubmitting(false);}
+    await submitDraft(event);
   }
   async function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (progressOnly && task) {
-      await onSave({ ...task, subtasks, status: form.get("status") as Status });
+      await submitTask({ ...task, subtasks, status: form.get("status") as Status });
       return;
     }
     const blank = subtasks.findIndex(item => !item.title.trim());
@@ -418,75 +436,79 @@ function TaskDialog({
     const endTime = String(form.get("endTime") || "");
     if (date && finish && finish < date) { reportFieldError(namedField(event.currentTarget, "endDate"), "End date must be on or after start date."); return; }
     if (date && time && endTime && `${finish || date}T${endTime}` <= `${date}T${time}`) { reportFieldError(namedField(event.currentTarget, "endTime"), "End must be after start."); return; }
-    const projectValue = String(form.get("project") || "");
-    await onSave({
-      ...task,
-      id: task?.id ?? localId(),
-      title,
-      description: description.trim(), descriptionDoc, color,
-      subtasks: subtasks.map(item => ({ ...item, title: item.title.trim() })),
-      status: task ? form.get("status") as Status : "To do",
-      priority: form.get("priority") as Task["priority"],
-      assignee: canAssign ? String(form.get("assignee") || "") : userId || "",
-      project: projectValue ? remote ? directory.projects.find(project => project.id === projectValue)?.name ?? "Project" : projectValue : "No project",
-      projectId: remote ? projectValue : undefined,
-      phase:showPlanning ? String(form.get("phase") || "").trim() : task && (remote ? projectValue===task.projectId : projectValue===task.project) ? task.phase || "" : "",
-      wbs:showPlanning ? String(form.get("wbs") || "").trim() : task && (remote ? projectValue===task.projectId : projectValue===task.project) ? task.wbs || "" : "",
-      date, time, endTime, endDate: finish,
-      dueDate: !task || finish !== initialEndDate ? finish : task.dueDate || "",
-    });
+    await submitTask(readDraft(event.currentTarget));
   }
-  const [draftStatus,setDraftStatus]=useState<Status>(task?.status || "To do");
+  async function submitTask(next:Task){dirty.current=true;persistDraft();setSubmitting(true);try{await onSave(next);}finally{setSubmitting(false);}}
+  function readDraft(element:HTMLFormElement):Task {
+    const form=new FormData(element);
+    if(progressOnly&&task)return {...task,subtasks,status:derivedStatus};
+    const projectValue=String(form.get("project") || ""),date=String(form.get("date") || ""),finish=String(form.get("endDate") || "");
+    return {
+      ...task,id:draftId,title:String(form.get("title") || "").trim(),description:description.trim(),descriptionDoc,color,
+      subtasks:subtasks.map(item=>({...item,title:item.title.trim()})),status:task ? derivedStatus : "To do",priority:(form.get("priority") || source?.priority || "Low") as Task["priority"],
+      assignee:canAssign ? String(form.get("assignee") || "") : userId || "",
+      project:projectValue ? remote ? directory.projects.find(project=>project.id===projectValue)?.name || "Project" : projectValue : "No project",projectId:remote ? projectValue : undefined,
+      phase:showPlanning ? String(form.get("phase") || "").trim() : task&&(remote ? projectValue===task.projectId : projectValue===task.project) ? task.phase || "" : "",
+      wbs:showPlanning ? String(form.get("wbs") || "").trim() : task&&(remote ? projectValue===task.projectId : projectValue===task.project) ? task.wbs || "" : "",
+      date,time:String(form.get("time") || ""),endTime:String(form.get("endTime") || ""),endDate:finish,dueDate:!task || finish!==initialEndDate ? finish : task.dueDate || "",
+    };
+  }
+  function persistDraft(){if(saving||!draftScope||!dirty.current||!formRef.current)return;const value=readDraft(formRef.current);const stored=storeTaskDraft(draftScope,task,value);if(stored===draftStorageFailed)setDraftStorageFailed(!stored);}
+  useEffect(()=>{persistDraft();});
+  useEffect(()=>{const preventLoss=(event:BeforeUnloadEvent)=>{if(dirty.current){event.preventDefault();event.returnValue="";}};window.addEventListener("beforeunload",preventLoss);return ()=>window.removeEventListener("beforeunload",preventLoss);},[]);
+
+  const [draftStatus,setDraftStatus]=useState<Status>(source?.status || "To do");
   const derivedStatus=checklistStatus(draftStatus,subtasks),allChecked=subtasks.length>0&&subtasks.every(item=>item.done);
-  const statusField = <>{allChecked && <input type="hidden" name="status" value={derivedStatus} />}<FormField label="Status"><NativeSelect name={allChecked ? undefined : "status"} disabled={saving || allChecked} autoFocus={progressOnly} value={derivedStatus} onChange={event=>setDraftStatus(event.target.value as Status)}>
+  const statusField = <>{allChecked && <input type="hidden" name="status" value={derivedStatus} />}<FormField label="Status"><NativeSelect name={allChecked ? undefined : "status"} disabled={saving || allChecked} autoFocus={progressOnly} value={derivedStatus} onChange={event=>{dirty.current=true;setDraftStatus(event.target.value as Status);}}>
     {STATUSES.map(item => <option key={item} disabled={item === "Done" && subtasks.some(item=>!item.done)}>{item}</option>)}
   </NativeSelect></FormField></>;
-  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly || saving} defaultValue={source?.priority ?? "Low"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker disabled={saving} compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
+  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" onValueChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving} defaultValue={source?.priority ?? "Low"} /></FormField>;
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker disabled={saving} compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" onValueChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={draft?.assignee ?? task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
   const selectedProject = source ? source.projectId || "" : initialProject || "";
-  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={setChosenProject} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
+  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={value=>{dirty.current=true;setChosenProject(value);}} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
+            onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}}
             readOnly={progressOnly || saving}
             required
             maxLength={150}
-            defaultValue={task?.title ?? (template ? `${template.title.slice(0,143)} (copy)` : "")}
+            defaultValue={draft?.title ?? task?.title ?? (template ? `${template.title.slice(0,143)} (copy)` : "")}
             placeholder="What needs to get done?"
             autoFocus={!progressOnly}
           />
         </FormField>
-        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" value={wbs} onChange={event=>setWbs(event.target.value)} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
-        <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
+        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" value={wbs} onChange={event=>{dirty.current=true;setWbs(event.target.value);}} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
+        <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { dirty.current=true;setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
         <input type="hidden" name="description" value={description} />
-        <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={setColor} disabled={progressOnly || saving} /></FormField></div>
+        <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={value=>{dirty.current=true;setColor(value);}} disabled={progressOnly || saving} /></FormField></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-4">
           <FormField label="Start date"><Input
               name="date" type="date" disabled={progressOnly || saving}
               data-required-with="time,endTime" data-required-message="Choose a start date for the task times."
-              value={startDate} onChange={event => { const next = event.target.value; if (endDate === startDate) setEndDate(next); setStartDate(next); }}
+              value={startDate} onChange={event => { dirty.current=true;const next = event.target.value; if (endDate === startDate) setEndDate(next); setStartDate(next); }}
             /></FormField>
           <FormField label="End date"><Input name="endDate" type="date" disabled={progressOnly || saving} data-revalidate-with="date"
               data-required-with="time,endTime" data-required-message="Choose an end date for the task times."
-              value={endDate} onChange={event => setEndDate(event.target.value)}
+              value={endDate} onChange={event => {dirty.current=true;setEndDate(event.target.value);}}
             /></FormField>
           </div>
           <div className="space-y-4">
-          <FormField label="Start time"><TimePicker name="time" disabled={progressOnly || saving}
+          <FormField label="Start time"><TimePicker name="time" onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving}
               data-required-with="endTime" data-required-message="Choose a start time."
-              defaultValue={task?.time ?? initialTime ?? ""} aria-description={timeHint}
+              defaultValue={draft?.time ?? task?.time ?? initialTime ?? ""} aria-description={timeHint}
             /></FormField>
-          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
               data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
-              defaultValue={task?.endTime ?? initialEndTime ?? ""}
+              defaultValue={draft?.endTime ?? task?.endTime ?? initialEndTime ?? ""}
             /></FormField>
           </div>
         </div>
   </>;
   return (
     <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl" headerActions={task && <><Button type="button" variant="ghost" size="icon" aria-label="Duplicate task" title="Duplicate task" disabled={saving} className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => onDuplicate(task)}><Copy aria-hidden="true" /></Button>{remote && <Button type="button" variant="ghost" size="icon" disabled={saving} aria-label="View task history" title="View task history" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => setHistoryOpen(true)}><History aria-hidden="true" /></Button>}</>}>
-      <form onSubmit={submit} className="space-y-5">
+      <form ref={formRef} onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>
           {statusField}
@@ -494,10 +516,11 @@ function TaskDialog({
         {progressOnly ? <Accordion type="single" collapsible className="rounded-lg border border-border px-4">
           <AccordionItem value="details"><AccordionTrigger>View task details and schedule</AccordionTrigger><AccordionContent className="space-y-5">{taskFields}</AccordionContent></AccordionItem>
         </Accordion> : taskFields}
-        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={chosenProject ? wbs || (task && (!remote || projectLoaded(chosenProject)) ? projectWbsNumbers(tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject))[task.id] : undefined) : undefined} items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
+        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={chosenProject ? wbs || (task && (!remote || projectLoaded(chosenProject)) ? projectWbsNumbers(tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject))[task.id] : undefined) : undefined} items={subtasks} onChange={items=>{dirty.current=true;setSubtasks(items);}} progressOnly={progressOnly} disabled={saving} />}
+        {draftStorageFailed && <p role="alert" className="text-sm text-destructive">Device recovery is unavailable. Keep this page open until your task saves.</p>}
         {progressError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>Could not save checkbox changes. {progressError.message}</span><Button type="button" variant="outline" disabled={saving} onClick={()=>void retryProgress(progressError.id)}>Retry</Button><Button type="button" variant="ghost" disabled={saving} onClick={()=>discardProgress(progressError.id)}>Discard</Button></div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
+        {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { dirty.current=false;discardTaskDraft(draftScope,draftId);onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter spread controlsClassName="gap-2">
           <div className={task || !canAssign ? "flex min-w-0 flex-1 items-center gap-1.5" : "flex min-w-0 flex-1 basis-full items-center gap-1.5 min-[380px]:basis-0"}>{assigneeField}{projectField}</div>
           <Button type="submit" className="ml-auto" pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>

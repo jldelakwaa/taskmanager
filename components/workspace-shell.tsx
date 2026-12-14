@@ -4,7 +4,7 @@ import { NotificationInbox } from "./notification-inbox";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { ArrowUpRight, Building2, LogIn, Menu, Search, Settings, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Building2, CloudAlert, WifiOff, RefreshCw, LogIn, Menu, Search, Settings, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { companyLanding, companyRoleLabel } from "@/lib/role-navigation.mjs";
 import { useWorkspaceData } from "./workspace-data";
@@ -35,7 +35,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
   headerActions?: ReactNode;
   children: ReactNode;
 }) {
-  const { directory, remote, role } = useWorkspaceData();
+  const { directory, remote, role,syncStatus } = useWorkspaceData();
   const { theme } = useMarketingTheme();
   const [open, setOpen] = useState(false);
   // A resize must not leave the desktop page behind a modal navigation overlay.
@@ -81,7 +81,7 @@ export function WorkspaceShell({ title, badge, access, navigation, navigating, s
       <div className={cn("min-w-0 flex-1", calendarMode && "flex h-dvh min-h-0 flex-col")}>
         <AppHeader title={title} badge={badge} name={access?.mode === "authenticated" ? access.name : undefined} className="workspace-topbar"
           navigation={<SheetTrigger asChild><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" title="Open navigation"><Menu aria-hidden="true" /></Button></SheetTrigger>}
-          actions={<>{headerActions}{access?.mode === "authenticated" && <NotificationInbox key={`${directory.settings.companyId || "workspace"}-${role}`} />}{access?.mode === "authenticated" ? <HeaderSettingsMenu workspaceSettings={role === "Admin" ? "/admin/settings" : undefined} platformAdmin={access.platformAdmin} /> : <><ThemeToggle className="shrink-0" /><Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button></>}</>}>
+          actions={<>{syncStatus && <span role="status" title={syncStatus} className="flex shrink-0 items-center gap-1">{syncStatus.startsWith("Offline") ? <WifiOff aria-hidden="true" className="size-4" /> : syncStatus.startsWith("Reconnecting") ? <RefreshCw aria-hidden="true" className="size-4" /> : <CloudAlert aria-hidden="true" className="size-4" />}<span className="sr-only max-w-64 truncate text-xs sm:not-sr-only">{syncStatus}</span></span>}{headerActions}{access?.mode === "authenticated" && <NotificationInbox key={`${directory.settings.companyId || "workspace"}-${role}`} />}{access?.mode === "authenticated" ? <HeaderSettingsMenu workspaceSettings={role === "Admin" ? "/admin/settings" : undefined} platformAdmin={access.platformAdmin} /> : <><ThemeToggle className="shrink-0" /><Button variant="outline" asChild><Link prefetch={false} href="/sign-in">Sign In<ArrowUpRight aria-hidden="true" /></Link></Button></>}</>}>
           {showSearch && <div className="global-search relative hidden min-w-0 max-w-sm flex-1 min-[480px]:block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>}
         </AppHeader>
         <main id="main-content" tabIndex={-1} className={cn("workspace-content mx-auto min-w-0 max-w-[1600px] space-y-6 p-4 outline-none sm:p-6 lg:p-8", taskMode && "w-full max-w-none p-2 sm:p-2 lg:p-2", calendarMode && "flex w-full min-h-0 max-w-none flex-1 flex-col space-y-0 overflow-hidden p-2 sm:p-2 lg:p-2")}>{children}</main>
