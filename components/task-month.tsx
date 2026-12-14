@@ -9,7 +9,9 @@ export function TaskMonth({ tasks, today, month, onMonth, assignmentActions, inc
   tasks: Task[]; today: string; month?: string; onMonth: (value: string) => void; assignmentActions?: ReactNode;
   includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onEdit: (task: Task) => void; onUpdate: (task: Task) => Promise<boolean>;
 }) {
-  return <div className="p-2 sm:p-3"><TaskTableCard label="Monthly task list" header={month ? <div className="w-full"><TaskDateNavigation leading={assignmentActions} beforeToday={<UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} /></div> : assignmentActions}>
+  return <div className="space-y-3 p-2 sm:p-3">
+    {month ? <TaskDateNavigation leading={assignmentActions} beforeToday={<UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} /> : assignmentActions}
+    <TaskTableCard label="Monthly task list">
     <TasksTable tasks={tasks} today={today} onEdit={onEdit} onUpdate={onUpdate} />
   </TaskTableCard></div>;
 }

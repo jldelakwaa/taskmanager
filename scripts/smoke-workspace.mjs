@@ -518,7 +518,7 @@ try {
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);
   const currentMonth = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: "Asia/Manila" }).formatToParts(new Date()).filter(part => ["year", "month"].includes(part.type));
   const monthValue = `${currentMonth.find(part => part.type === "year").value}-${currentMonth.find(part => part.type === "month").value}`;
-  assert.equal(await adminPage.getByLabel("Task month", { exact: true }).inputValue(), monthValue);
+  assert.equal(await adminPage.getByLabel("Task month", { exact: true }).getAttribute("data-period-value"), monthValue);
   assert.equal(await adminPage.getByRole("button", { name: "Table", exact: true }).getAttribute("aria-pressed"), "true");
   let monthlyTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
   assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).count(), 0);

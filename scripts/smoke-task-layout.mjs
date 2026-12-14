@@ -95,9 +95,9 @@ try {
   async function checkShell(){assert.equal(await adminPage.evaluate(()=>window.taskShell===document.querySelector(".workspace-app")),true);assert.equal(await adminPage.locator(".workspace-app").isVisible(),true);assert.equal(await adminPage.locator(".page-loading:visible").count(),0);}
   holdChunks();await adminPage.getByRole("region",{name:"Task calendar",exact:true}).getByRole("button",{name:"Cold opening task",exact:true}).click();
   await Promise.race([started,new Promise((_,reject)=>setTimeout(()=>reject(new Error("No editor chunk was requested")),8000))]);
-  const details=adminPage.getByRole("dialog",{name:"Task details",exact:true});await details.waitFor();await details.getByRole("status").filter({hasText:"Loading description editor"}).waitFor();await checkShell();
+  const details=adminPage.getByRole("dialog",{name:"Task details",exact:true});await details.waitFor();const descriptionHeightBefore=await details.getByRole("status").filter({hasText:"Loading description editor"}).locator("..").evaluate(node=>node.offsetHeight);await details.getByRole("status").filter({hasText:"Loading description editor"}).waitFor();await checkShell();
   await details.getByLabel("Task name",{exact:true}).fill("Unsaved title while loading");await adminPage.screenshot({path:".artifacts/task-editor-cold-load.png",animations:"disabled"});
-  await releaseChunks();await details.getByRole("textbox",{name:"Description",exact:true}).waitFor();assert.equal(await details.getByLabel("Task name",{exact:true}).inputValue(),"Unsaved title while loading");assert.match(await details.getByRole("textbox",{name:"Description",exact:true}).innerText(),/Existing description stays intact/);await checkShell();await details.getByRole("button",{name:"Close task editor",exact:true}).click();
+  await releaseChunks();await details.getByRole("textbox",{name:"Description",exact:true}).waitFor();assert.equal(await details.getByLabel("Task name",{exact:true}).inputValue(),"Unsaved title while loading");assert.match(await details.getByRole("textbox",{name:"Description",exact:true}).innerText(),/Existing description stays intact/);const descriptionHeightAfter=await details.getByRole("textbox",{name:"Description",exact:true}).locator("../..").evaluate(node=>node.offsetHeight);assert.ok(Math.abs(descriptionHeightBefore-descriptionHeightAfter)<=1,JSON.stringify({descriptionHeightBefore,descriptionHeightAfter}));await checkShell();await details.getByRole("button",{name:"Close task editor",exact:true}).click();
   holdChunks();await adminPage.getByRole("region",{name:"Task calendar",exact:true}).getByRole("button",{name:"View tasks for 2026-12-16",exact:true}).click();
   await Promise.race([started,new Promise((_,reject)=>setTimeout(()=>reject(new Error("No day dialog chunk was requested")),8000))]);
   await adminPage.getByRole("status").filter({hasText:"Loading day tasks"}).waitFor();await checkShell();await adminPage.screenshot({path:".artifacts/day-dialog-cold-load.png",animations:"disabled"});
@@ -107,13 +107,29 @@ try {
     await adminPage.evaluate(value=>{localStorage.setItem("coliconstruct-theme",value);window.dispatchEvent(new StorageEvent("storage",{key:"coliconstruct-theme",newValue:value}));},theme);
     for(const width of [1280,390,320]){
       await adminPage.setViewportSize({width,height:844});await adminPage.goto(`${origin}/tasks`);const modes=adminPage.getByRole("group",{name:"Task view",exact:true});await modes.getByRole("button",{name:"Table",exact:true}).click();
-      const monthly=adminPage.getByRole("region",{name:"Monthly task list",exact:true}),monthHeader=monthly.locator('[data-slot="task-table-card-header"]');await monthly.waitFor();const nav=monthly.getByRole("group",{name:"Task month navigation",exact:true});const hb=await monthHeader.boundingBox(),nb=await nav.boundingBox();assert.ok(nb.y-hb.y<=9&&hb.y+hb.height-nb.y-nb.height<=9,JSON.stringify({hb,nb}));if(width>=768)assert.ok(hb.height<=58);
-      const table=monthly.getByRole("region",{name:"Tasks table",exact:true});assert.equal(await table.locator("tbody tr").count(),2);assert.ok(Math.abs((await table.boundingBox()).y-(hb.y+hb.height))<=1);
+      const monthlyUserX=(await adminPage.locator("[data-header-user]").boundingBox()).x;
+      const monthly=adminPage.getByRole("region",{name:"Monthly task list",exact:true});await monthly.waitFor();const nav=adminPage.getByRole("group",{name:"Task month navigation",exact:true});
+      assert.equal(await monthly.getByRole("group",{name:"Task month navigation",exact:true}).count(),0);assert.equal(await monthly.locator('[data-slot="task-table-card-header"]').count(),0);
+      const nb=await nav.boundingBox(),cb=await monthly.boundingBox();assert.ok(cb.y>=nb.y+nb.height&&cb.y-nb.y-nb.height<=13);
+      assert.equal(await adminPage.getByRole("button",{name:/Expand page header|Shrink page header/}).count(),0);assert.equal(await adminPage.getByLabel("Task month",{exact:true}).inputValue(),"December 2026");
+      const table=monthly.getByRole("region",{name:"Tasks table",exact:true});assert.equal(await table.locator("tbody tr").count(),2);
       await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();assert.equal(await table.locator("tbody tr").count(),1);await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();
       await adminPage.getByRole("button",{name:"Unassigned",exact:true}).click();await table.getByText("No matching tasks",{exact:true}).waitFor();await adminPage.getByRole("button",{name:"Unassigned",exact:true}).click();
       await adminPage.screenshot({path:`.artifacts/month-card-${theme}-${width}.png`,animations:"disabled"});
-      const headerClass=await monthHeader.getAttribute("class");await modes.getByRole("button",{name:"Daily",exact:true}).click();await adminPage.getByLabel("Daily date",{exact:true}).fill("2026-12-16");
-      const cards=adminPage.locator('[data-slot="task-table-card"]');assert.equal(await cards.count(),2);assert.equal(await cards.first().locator('[data-slot="task-table-card-header"]').getAttribute("class"),headerClass);
+      const cardClass=await monthly.getAttribute("class");await modes.getByRole("button",{name:"Daily",exact:true}).click();await adminPage.getByLabel("Daily date",{exact:true}).fill("2026-12-16");
+      assert.ok(Math.abs(monthlyUserX-(await adminPage.locator("[data-header-user]").boundingBox()).x)<1);
+      const cards=adminPage.locator('[data-slot="task-table-card"]');assert.equal(await cards.count(),2);assert.equal(await cards.first().getAttribute("class"),cardClass);
+      assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 16, 2026");
+      await adminPage.getByRole("button",{name:"Previous day",exact:true}).click();assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 15, 2026");await adminPage.getByRole("button",{name:"Next day",exact:true}).click();
+      await adminPage.getByLabel("Daily date",{exact:true}).fill("September 30, 2026");assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).getAttribute("data-period-value"),"2026-09-30");assert.ok(await adminPage.getByLabel("Daily date",{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+      await adminPage.getByLabel("Daily date",{exact:true}).fill("2026-12-16");await adminPage.getByLabel("Daily date",{exact:true}).fill("February 31, 2026");await adminPage.getByLabel("Daily date",{exact:true}).press("Tab");assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 16, 2026");
+      if(theme==="light"&&width===1280){
+        await adminPage.evaluate(()=>{window.originalPeriodPicker=HTMLInputElement.prototype.showPicker;HTMLInputElement.prototype.showPicker=function(){window.periodPickerOpened={type:this.type,value:this.value};};});
+        await adminPage.getByRole("button",{name:"Choose daily date",exact:true}).click();assert.deepEqual(await adminPage.evaluate(()=>window.periodPickerOpened),{type:"date",value:"2026-12-16"});
+        await adminPage.evaluate(()=>HTMLInputElement.prototype.showPicker=window.originalPeriodPicker);
+      }
+
+      assert.equal(await adminPage.locator("header.workspace-topbar").getByRole("button",{name:"Refresh data",exact:true}).count(),0);await adminPage.getByRole("group",{name:"Daily date navigation",exact:true}).getByRole("button",{name:"Refresh data",exact:true}).click();
       assert.equal(await adminPage.getByRole("button",{name:"Export PDF",exact:true}).count(),1);assert.equal(await adminPage.getByRole("button",{name:/Export PDF for/}).count(),0);
       assert.ok(await adminPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await adminPage.screenshot({path:`.artifacts/daily-card-${theme}-${width}.png`,animations:"disabled"});
     }

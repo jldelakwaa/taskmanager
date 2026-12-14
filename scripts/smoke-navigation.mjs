@@ -90,10 +90,7 @@ try {
     assert.equal(await header(page).locator('[data-header-user]').innerText(),name);
     assert.equal(await header(page).locator('[data-header-user]').isVisible(),true);
     assert.equal(Math.round((await header(page).boundingBox()).height),48);
-    await header(page).getByRole("button",{name:"Expand page header",exact:true}).click();
-    assert.equal(Math.round((await header(page).boundingBox()).height),72);
-    assert.equal(await header(page).locator('[data-header-user]').isVisible(),true);
-    await header(page).getByRole("button",{name:"Shrink page header",exact:true}).click();
+    assert.equal(await header(page).getByRole("button",{name:/Expand page header|Shrink page header/}).count(),0);
     const settings=header(page).getByRole("button",{name:"Settings menu",exact:true});
     await settings.click();await page.getByRole("menu").waitFor();
     assert.equal(await page.getByRole("menuitem",{name:"Account settings",exact:true}).isVisible(),true);

@@ -376,7 +376,7 @@ Use the suites' temporary databases; do not write production data for a UI check
 - Task descriptions use a lazy-loaded Tiptap editor with shared toolbar buttons.
   Store a validated document alongside canonical plain text; render rich content
   through React without arbitrary HTML. Legacy notes and plain-text exports stay.
-- Calendar mode fills the viewport, has an expandable compact page header, and
+- Calendar mode fills the viewport, has a fixed compact page header, and
   omits the deadline/search/New task strip. All week rows fit; overflow tasks
   open through More. Mobile month columns fit the screen; To do opens in a modal.
 - Dragging empty date cells creates a draft with normalized start/end dates.
@@ -386,8 +386,8 @@ Use the suites' temporary databases; do not write production data for a UI check
   members of the selected company. Birthday items are separate from tasks.
 
 - All workspace, management and account pages share the compact sticky AppHeader.
-  Its expand control uses the same sizing everywhere; the user name remains visible.
-  The measured header height controls sticky toolbar offsets.
+  Headers stay 48px tall without an expand control; the user name remains visible.
+  Sticky toolbars use this same fixed header offset.
 - The header Settings menu contains workspace settings (Company Admin only),
   account settings and sign out. Account settings also stays in the sidebar.
   Workspace settings is removed from sidebar navigation; direct routes retain permissions.
@@ -418,10 +418,17 @@ Use the suites' temporary databases; do not write production data for a UI check
   events and completion controls keep their normal actions. Touch scrolling stays
   native, and each hour label is a keyboard/touch shortcut for one-hour creation.
 
-- Table and Daily use the same TaskTableCard surface/header. Monthly controls live
-  in the compact card header (8px vertical padding); advanced filters stay above
+- Table and Daily use the same TaskTableCard surface. Date navigation and task
+  shortcuts live above the cards in both modes; advanced filters stay above
   the card, and clearing filters uses the table action row. Keep Table combined
   sorting and Daily's assignee groups. Daily has one PDF action for the full date.
 - Lazy task descriptions load inside the modal's field-level boundary; day-dialog
   code loads inside a closable dialog boundary. Opening either must never replace
   the workspace with the route loading screen. Keep editor and PDF bundles lazy.
+
+- Task modes use the shared PeriodPicker: month names are words in both month and
+  daily fields (December 2026 / December 14, 2026), with matching width, arrows,
+  keyboard/ISO entry and the native date/month chooser. Keep controls outside
+  the table card; do not put Table shortcuts inside a differently padded header.
+- Daily refresh lives beside its date/PDF controls, keeping the page header's
+  user name and Settings action in the same position across task modes.

@@ -1,3 +1,4 @@
+import { parsePeriod, formatPeriod } from "../lib/period-picker.ts";
 import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
 import test from "node:test";
 import { validateRichDocument, richTextPlainText, plainTextDocument } from "../lib/task-rich-text.mjs";
@@ -265,4 +266,12 @@ test("timeline selections snap to quarters, normalize reverse drags and carry mi
   assert.equal(timelineSelection("2026-12-13",540,540).endTime,"10:00");
   assert.equal(timelineSelection("2026-12-31",1425,1440).endDate,"2027-01-01");assert.equal(timelineSelection("2026-12-31",1425,1425).endTime,"00:00");
   assert.equal(timelineSelection("2028-02-28",1380,1440).endDate,"2028-02-29");
+});
+
+test("period navigation accepts readable dates and ISO entry without coercing invalid dates", () => {
+  assert.equal(formatPeriod("2026-12","month"),"December 2026");assert.equal(formatPeriod("2026-12-14","date"),"December 14, 2026");
+  assert.equal(parsePeriod("December 2026","month"),"2026-12");assert.equal(parsePeriod("December 14, 2026","date"),"2026-12-14");
+  assert.equal(parsePeriod("2026-12","month"),"2026-12");assert.equal(parsePeriod("2028-02-29","date"),"2028-02-29");assert.equal(parsePeriod("february 29 2028","date"),"2028-02-29");
+  for(const date of ["February 29, 2027","2026-02-30","2026-13-01","February 31, 2026","12/14/2026","December","December 0, 2026"])assert.equal(parsePeriod(date,"date"),null);
+  assert.equal(parsePeriod("2026-13","month"),null);assert.equal(parsePeriod("February 2026","month"),"2026-02");
 });

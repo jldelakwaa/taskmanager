@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
+import { PeriodPicker } from "./ui/period-picker";
 
 /** One date-navigation layout across Table, Board, Calendar and Daily. */
 export function TaskDateNavigation({ value, today, unit = "month", label, previousLabel, nextLabel, onChange, onToday, actions, leading, beforeToday }: {
@@ -25,12 +25,12 @@ export function TaskDateNavigation({ value, today, unit = "month", label, previo
       </div>
     </div>
     <div className="flex items-center justify-center gap-1 md:col-start-2 md:row-start-1">
-      <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={previousLabel} title={previousLabel} onClick={() => shift(-1)}><ChevronLeft aria-hidden="true" /></Button>
-      <Input type={unit} className="w-44 min-w-0" aria-label={label} value={unit === "month" ? value.slice(0, 7) : value} onChange={event => {
-        const date = unit === "month" ? event.target.value + "-01" : event.target.value;
+      <Button variant="ghost" size="icon" aria-label={previousLabel} title={previousLabel} onClick={() => shift(-1)}><ChevronLeft aria-hidden="true" /></Button>
+      <PeriodPicker unit={unit} label={label} value={unit === "month" ? value.slice(0, 7) : value} onChange={next => {
+        const date = unit === "month" ? next + "-01" : next;
         if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date) onChange(date);
       }} />
-      <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={nextLabel} title={nextLabel} onClick={() => shift(1)}><ChevronRight aria-hidden="true" /></Button>
+      <Button variant="ghost" size="icon" aria-label={nextLabel} title={nextLabel} onClick={() => shift(1)}><ChevronRight aria-hidden="true" /></Button>
     </div>
   </div>;
 }

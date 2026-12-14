@@ -15,6 +15,7 @@ import { TimePicker } from "./ui/time-picker";
 import dynamic from "next/dynamic";
 import { TaskColorPicker } from "./ui/task-color-picker";
 import { RichTextView } from "./rich-text-view";
+import { RichTextLoading } from "./rich-text-loading";
 import { SearchPicker } from "./ui/search-picker";
 import { PrioritySelect } from "./ui/priority-select";
 import { NativeSelect } from "./ui/native-select";
@@ -79,7 +80,7 @@ const navItems: { id: Page; label: string; icon: LucideIcon }[] = [
 ];
 const companyIcons: Record<string, LucideIcon> = {overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
 const RichTextEditor = dynamic(() => import("./rich-text-editor").then(module => module.RichTextEditor), {
-  loading: () => <div role="status" className="min-h-40 rounded-md border border-input bg-background p-3 text-sm text-muted-foreground">Loading description editor…</div>,
+  loading: () => <RichTextLoading />,
 });
 type WorkspaceProps = {
   today: string;
@@ -242,7 +243,7 @@ function WorkspaceContent({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      headerActions={!calendarMode && view !== "table" || !isTaskPage || page === "reports" ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
+      headerActions={!isTaskPage || page === "reports" || view === "board" ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}
           {notice && (
             <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">
