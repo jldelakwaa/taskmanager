@@ -11,6 +11,7 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./
 import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { TimePicker } from "./ui/time-picker";
 import dynamic from "next/dynamic";
 import { TaskColorPicker } from "./ui/task-color-picker";
 import { RichTextView } from "./rich-text-view";
@@ -118,7 +119,7 @@ function WorkspaceContent({
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [includeEarlier, setIncludeEarlier] = useState(true);
   const [dailyDate, setDailyDate] = useState(today);
-  const [newDefaults, setNewDefaults] = useState<{date?: string; endDate?: string; assignee?: string}>({});
+  const [newDefaults, setNewDefaults] = useState<{date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string}>({});
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [notice, setNotice] = useState("");
@@ -190,7 +191,7 @@ function WorkspaceContent({
     }
   }
 
-  function openNew(defaults: { date?: string; endDate?: string; assignee?: string } = {}) {
+  function openNew(defaults: { date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string } = {}) {
     if (saving) return;
     setNewDefaults(defaults);
     setEditing(null);
@@ -261,7 +262,7 @@ function WorkspaceContent({
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace">
             <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate) => openNew({ date, endDate })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
               : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
               : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
@@ -274,6 +275,8 @@ function WorkspaceContent({
           task={editing}
           initialAssignee={newDefaults.assignee}
           initialEndDate={newDefaults.endDate}
+          initialTime={newDefaults.time}
+          initialEndTime={newDefaults.endTime}
           initialDate={newDefaults.date ?? (page === "reports" ? selectedDate && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : reportDate : (page === "tasks" || page === "calendar") && month.slice(0, 7) !== today.slice(0, 7) ? month : today)}
           onClose={() => setEditing(undefined)}
           onSave={async (task) => {
@@ -303,6 +306,8 @@ function TaskDialog({
   task,
   initialDate,
   initialEndDate: initialFinish,
+  initialTime,
+  initialEndTime,
   initialAssignee,
   onClose,
   onSave,
@@ -310,6 +315,8 @@ function TaskDialog({
   task: Task | null;
   initialDate: string;
   initialEndDate?: string;
+  initialTime?: string;
+  initialEndTime?: string;
   initialAssignee?: string;
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
@@ -405,13 +412,13 @@ function TaskDialog({
             /></FormField>
           </div>
           <div className="space-y-4">
-          <FormField label="Start time"><Input name="time" type="time" disabled={progressOnly}
+          <FormField label="Start time"><TimePicker name="time" disabled={progressOnly}
               data-required-with="endTime" data-required-message="Choose a start time."
-              defaultValue={task?.time ?? ""} aria-description={timeHint}
+              defaultValue={task?.time ?? initialTime ?? ""} aria-description={timeHint}
             /></FormField>
-          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><Input name="endTime" type="time" disabled={progressOnly} data-revalidate-with="date,endDate,time"
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" disabled={progressOnly} data-revalidate-with="date,endDate,time"
               data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
-              defaultValue={task?.endTime ?? ""}
+              defaultValue={task?.endTime ?? initialEndTime ?? ""}
             /></FormField>
           </div>
         </div>

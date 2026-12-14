@@ -210,7 +210,7 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
 }
 
 export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarlier, tasks, today, month, onMonth, onEdit, onReport, onReschedule, onNew }: {
-  assignmentActions?: ReactNode; includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string, endDate?: string) => void;
+  assignmentActions?: ReactNode; includeEarlier: boolean; onIncludeEarlier: (value: boolean) => void; onReschedule: (task: Task) => Promise<boolean>; onNew: (date: string, endDate?: string, time?: string, endTime?: string) => void;
   tasks: Task[]; today: string; month: string; onMonth: (month: string) => void; onEdit: (task: Task) => void; onReport: (date: string) => void;
 }) {
   const { directory, remote, role, saving, refreshing, refresh, error: saveError } = useWorkspaceData();

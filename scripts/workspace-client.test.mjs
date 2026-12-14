@@ -1,3 +1,4 @@
+import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
 import test from "node:test";
 import { validateRichDocument, richTextPlainText, plainTextDocument } from "../lib/task-rich-text.mjs";
 import { birthdaysOnDate } from "../lib/birthdays.ts";
@@ -254,4 +255,14 @@ test("birthdays recur annually without years and hide inactive users or invalid 
   assert.deepEqual(birthdaysOnDate(members,"2032-02-29").map(member=>member.id),["a"]);
   assert.deepEqual(birthdaysOnDate(members,"2027-02-29"),[]);
   assert.deepEqual(birthdaysOnDate(members,"2028-03-01"),[]);
+});
+
+test("timeline selections snap to quarters, normalize reverse drags and carry midnight into the next date", () => {
+  assert.equal(snapTimelineMinute(548,true),540);assert.equal(snapTimelineMinute(638),645);
+  assert.equal(snapTimelineMinute(-50),0);assert.equal(snapTimelineMinute(2000),1440);assert.equal(snapTimelineMinute(1440,true),1425);
+  assert.deepEqual(timelineSelection("2026-12-13",540,630),{date:"2026-12-13",endDate:"2026-12-13",time:"09:00",endTime:"10:30",start:540,end:630,label:"09:00–10:30"});
+  assert.deepEqual(timelineSelection("2026-12-13",630,540),timelineSelection("2026-12-13",540,630));
+  assert.equal(timelineSelection("2026-12-13",540,540).endTime,"10:00");
+  assert.equal(timelineSelection("2026-12-31",1425,1440).endDate,"2027-01-01");assert.equal(timelineSelection("2026-12-31",1425,1425).endTime,"00:00");
+  assert.equal(timelineSelection("2028-02-28",1380,1440).endDate,"2028-02-29");
 });

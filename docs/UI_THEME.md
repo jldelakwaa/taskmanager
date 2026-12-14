@@ -408,3 +408,12 @@ Use the suites' temporary databases; do not write production data for a UI check
   The shared popover offers swatches, a native custom picker and hex entry.
   Custom event/card fills mix the selected color with the current theme surface
   and use the normal foreground for contrast. Preserve legacy preset values.
+
+- Task start/end times use the shared TimePicker following shadcn's native time-input
+  pattern, with minute precision and existing blank/all-day, validation, disabled and
+  timezone behavior. Do not add a separate time-control implementation per modal.
+- Day Timeline supports dragging empty space in 15-minute increments to create a
+  timed draft, with reverse selection, edge scrolling and Escape cancellation.
+  A single click defaults to one hour; midnight ends on the next date. Existing
+  events and completion controls keep their normal actions. Touch scrolling stays
+  native, and each hour label is a keyboard/touch shortcut for one-hour creation.

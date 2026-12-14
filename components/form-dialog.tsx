@@ -12,7 +12,7 @@ import {
 const FooterHost = createContext<{ host: HTMLElement | null; busy: boolean }>({ host: null, busy: false });
 
 /** Shared form modal: preserve drafts and prevent dismissal during a save. */
-export function FormDialog({ title, closeLabel, busy = false, onClose, children, className, headerActions, fallbackFocus }: {
+export function FormDialog({ title, closeLabel, busy = false, onClose, children, className, headerActions, fallbackFocus, onEscapeKeyDown }: {
   title: string;
   closeLabel: string;
   busy?: boolean;
@@ -21,6 +21,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
   className?: string;
   headerActions?: ReactNode;
   fallbackFocus?: () => HTMLElement | null;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
@@ -33,7 +34,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden border-0 bg-card p-0 text-card-foreground", className)}
         onOpenAutoFocus={() => { previousFocus.current = document.activeElement as HTMLElement; }}
         onCloseAutoFocus={(event) => { event.preventDefault(); const previous = previousFocus.current; (previous?.isConnected && !previous.matches(":disabled") ? previous : fallbackFocus?.())?.focus(); }}
-        onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
+        onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); onEscapeKeyDown?.(event); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
         <DialogHeader className={cn("relative shrink-0 border-b border-primary/30 bg-primary px-6 py-4 pr-16 text-left text-primary-foreground", headerActions && "pr-28")}>
