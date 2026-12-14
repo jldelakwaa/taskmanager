@@ -5,7 +5,7 @@ import { validateRichDocument, richTextPlainText, plainTextDocument } from "../l
 import { birthdaysOnDate } from "../lib/birthdays.ts";
 import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
-import { summarizeTasks, taskInPeriod, sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
+import { mergePeriodSnapshot, summarizeTasks, taskInPeriod, sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks, calendarDays } from "../lib/preview-tasks.ts";
 
@@ -302,4 +302,15 @@ test("period summaries stay accurate after optimistic task updates without downl
   assert.equal(summary.total,1);assert.equal(summary.projects.project.done,0);
   assert.equal(taskInPeriod(before,{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),true);
   assert.equal(taskInPeriod({...before,status:"Done"},{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),false);
+});
+
+
+test("period caches discard tasks and privileged totals on role, user or company changes", () => {
+  const directory={settings:{companyId:"one",timezone:"Asia/Manila"},members:[],projects:[]};
+  const prior={directory,role:"Admin",userId:"user",tasks:[{id:"private",version:1,assignee:"someone",date:"2020-01-01",endDate:"2020-01-01",status:"Done"}],summaries:{"2020-01":{total:10}}};
+  const next={directory,role:"Member",userId:"user",tasks:[],period:{month:"2026-12",from:"2026-12-01",to:"2026-12-31"},summaries:{"2026-12":{total:0}}};
+  assert.equal(mergePeriodSnapshot(prior,next),next);
+  assert.equal(mergePeriodSnapshot(prior,{...next,role:"Admin",userId:"other"}).tasks.length,0);
+  assert.equal(mergePeriodSnapshot(prior,{...next,role:"Admin",directory:{...directory,settings:{...directory.settings,companyId:"two"}}}).tasks.length,0);
+  const same=mergePeriodSnapshot(prior,{...next,role:"Admin"});assert.equal(same.tasks.length,1);assert.equal(same.summaries["2020-01"].total,10);
 });

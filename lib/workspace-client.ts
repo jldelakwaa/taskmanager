@@ -160,6 +160,16 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
   return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId, ...(period ? { period } : {}), ...(summary ? { summary, summaries: { [summary.month]: summary } } : {}), ...(notificationUnread !== undefined ? { notificationUnread } : {}) };
 }
 
+/** Cached periods belong to one company/user/role scope. Never retain privileged data after a scope change. */
+export function mergePeriodSnapshot(current: WorkspaceSnapshot | null, next: WorkspaceSnapshot): WorkspaceSnapshot {
+  if (!current || current.role !== next.role || current.userId !== next.userId || current.directory.settings.companyId !== next.directory.settings.companyId) return next;
+  const returned=new Map(next.tasks.map(task => [task.id,task]));
+  const tasks=current.tasks.filter(task => !next.period || !taskInPeriod(task,next.period) || returned.has(task.id));
+  const merged=new Map(tasks.map(task => [task.id,task]));
+  for (const task of next.tasks) if ((merged.get(task.id)?.version || 0) <= (task.version || 0)) merged.set(task.id,task);
+  return {...next,tasks:[...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId),summaries:{...current.summaries,...next.summaries}};
+}
+
 /** Map the authoritative mutation response using the same rules as initial load. */
 export function mapTaskRow(row: TaskRow, directory: Directory): Task {
   const start = row.scheduled_start ? zonedParts(row.scheduled_start, directory.settings.timezone || "Asia/Manila") : null;

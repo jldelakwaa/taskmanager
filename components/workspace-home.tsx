@@ -300,7 +300,7 @@ function WorkspaceContent({
 
           {page === "overview" && !calendarMode && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={openTask} />}
           {!remote && !calendarMode && <footer className="flex flex-wrap justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground"><span>Demo data stays in this browser.</span><span>COLICONSTRUCT · TASK MANAGER</span></footer>}
-      {editing !== undefined && (
+      {editing !== undefined && (!editing || !remote || role === "Admin" || tasks.some(task => task.id === editing.id && task.assignee === userId)) && (
         <TaskDialog
           key={editing?.id || "new-task"}
           task={editing}

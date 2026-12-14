@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
-import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, taskInPeriod, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, mergePeriodSnapshot, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
 import { SignOutButton } from "./sign-out-button";
 import { WorkspaceLoading } from "./workspace-loading";
 
@@ -100,15 +100,9 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
         let next = await loadWorkspace(month);
         if (generation.current !== started) {started=generation.current;next=await loadWorkspace(month);}
         if (generation.current !== started) {setError("Tasks changed while loading. Refresh to load this month.");return false;}
-        setSnapshot(current => {
-          if (generation.current !== started) return current;
-          if (!current) return next;
-          const returned = new Map(next.tasks.map(task => [task.id,task]));
-          const tasks = current.tasks.filter(task => !next.period || !taskInPeriod(task,next.period) || returned.has(task.id));
-          const merged = new Map(tasks.map(task => [task.id,task]));
-          for (const task of next.tasks) if ((merged.get(task.id)?.version || 0) <= (task.version || 0)) merged.set(task.id,task);
-          return { ...next,tasks: [...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId),summaries: { ...current.summaries,...next.summaries } };
-        });
+        const previous=snapshotRef.current;
+        if (previous && (previous.role !== next.role || previous.userId !== next.userId || previous.directory.settings.companyId !== next.directory.settings.companyId)) loadedMonths.current.clear();
+        setSnapshot(current => generation.current === started ? mergePeriodSnapshot(current,next) : current);
         loadedMonths.current.add(month);setError("");return true;
       } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load this month's tasks.");if(cause instanceof WorkspaceRequestError && [401,403].includes(cause.status)) setSnapshot(null);return false; }
       finally { periodRequests.current.delete(month);setLoadingTasks(periodRequests.current.size > 0); }

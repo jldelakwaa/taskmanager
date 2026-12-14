@@ -58,7 +58,7 @@ Existing records and historical activity are preserved.
 
 ## Validation
 
-- Lint, production build and 78 workspace/client/database tests passed.
+- Lint, production build and 79 workspace/client/database tests passed.
 - Full workspace, company, navigation, task-layout and improvements browser suites passed.
 - Improvements cover the 400-record scope fixture, project/member URLs and Back,
   duplicate resets and original preservation, None-project preservation, notification
