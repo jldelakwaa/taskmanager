@@ -96,7 +96,7 @@ try {
     assert.equal(await page.getByRole("menuitem",{name:"Account settings",exact:true}).isVisible(),true);
     assert.equal(await page.getByRole("menuitem",{name:"Sign out",exact:true}).isVisible(),true);
     await page.keyboard.press("Escape");await page.getByRole("menu").waitFor({state:"hidden"});
-    assert.equal(await settings.evaluate(node=>node===document.activeElement),true);
+    await page.waitForFunction(node=>node===document.activeElement,await settings.elementHandle());
     assert.equal(await header(page).getByRole("button",{name:"Sign out",exact:true}).count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }

@@ -988,12 +988,8 @@ try {
       assert.notEqual(await sundayHoliday.evaluate(el => getComputedStyle(el).borderTopColor), "rgba(0, 0, 0, 0)");
       assert.equal(await adminPage.getByText(/Tasks use their scheduled dates/).count(), 0);
       assert.equal(await adminPage.getByText(/Auto-check every 15 minutes/).count(), 0);
-      await adminPage.getByRole("button", { name: "Holiday types and sources", exact: true }).click();
-      const infoDialog = adminPage.getByRole("dialog", { name: "Holiday types and sources", exact: true });
-      await infoDialog.getByRole("link", { name: "Office Holidays", exact: true }).waitFor();
-      await infoDialog.getByRole("button", { name: /^Close / }).click();
-      await infoDialog.waitFor({ state: "hidden" });
-      await adminPage.waitForFunction(() => !document.body.hasAttribute("data-scroll-locked"));
+      assert.equal(await adminPage.getByRole("button", { name: "Holiday types and sources", exact: true }).count(), 0);
+      assert.equal(await adminPage.getByRole("dialog", { name: "Holiday types and sources", exact: true }).count(), 0);
       assert.equal(await adminPage.locator(".page-heading").count(), 0);
       assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
       const calendarDaysVisible = await calendar.getByRole("group", { name: /^Calendar day / }).evaluateAll(elements => elements.every(element => { const rect=element.getBoundingClientRect(); return rect.top>=0 && rect.bottom<=innerHeight+1; }));

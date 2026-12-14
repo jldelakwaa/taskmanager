@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Info } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { officialHolidays, HOLIDAY_LABELS, type Holiday, type HolidayCalendar } from "@/lib/ph-holidays.mjs";
 import { cn } from "@/lib/utils";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
@@ -78,18 +78,10 @@ export function usePhilippineHolidays(yearKey: string, enabled = true) {
 }
 
 export function HolidayStatus({ loading, stale, covered }: { loading: boolean; stale: boolean; covered: boolean }) {
-  const [infoOpen, setInfoOpen] = useState(false);
-  return <div className="flex flex-wrap items-center gap-1">
+  return <>
     <span role="status" className="sr-only">{loading ? "Checking holidays" : "Holidays updated"}</span>
-    <Button type="button" variant="ghost" size="icon" aria-label="Holiday types and sources" title="Holiday types and sources" onClick={() => setInfoOpen(true)}><Info aria-hidden="true" /></Button>
     {!loading && (stale || !covered) && <p role="status" className="basis-full max-w-sm text-xs text-muted-foreground">{stale ? "Some holiday sources are unavailable. Showing available dates." : "No published holiday dates are available for this year."}</p>}
-    {infoOpen && <FormDialog title="Holiday types and sources" closeLabel="Close holiday information" onClose={() => setInfoOpen(false)}>
-      <div className="flex flex-wrap gap-2" aria-label="Holiday legend">{Object.entries(HOLIDAY_LABELS).map(([kind, label]) => <Badge key={kind} variant="outline" className={holidayClasses[kind as Holiday["kind"]]}>{label}</Badge>)}</div>
-      <p className="text-sm leading-relaxed text-muted-foreground">Local dates apply only to the named areas. Tentative dates may change. Select a holiday to view its source.</p>
-      <p className="text-sm leading-relaxed text-muted-foreground">Sources: <a className="text-primary underline" href="https://www.officeholidays.com/countries/philippines" target="_blank" rel="noopener noreferrer">Office Holidays</a>, <a className="text-primary underline" href="https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com" target="_blank" rel="noopener noreferrer">Google Calendar</a>, and linked proclamations.</p>
-      <FormDialogFooter></FormDialogFooter>
-    </FormDialog>}
-  </div>;
+  </>;
 }
 
 /** Only confirmed nationwide non-working holidays tint a whole day. */

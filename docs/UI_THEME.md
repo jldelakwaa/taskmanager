@@ -449,4 +449,6 @@ Use the suites' temporary databases; do not write production data for a UI check
   role protection.
 
 - Calendar uses one refresh action for both workspace tasks and Philippine holidays.
-  Keep holiday information/status, loading protection and automatic checks.
+  Keep loading/error status and automatic checks. Do not show a separate holiday
+  types/source information icon or legend modal. Individual holiday details stay
+  available from their calendar dates.
