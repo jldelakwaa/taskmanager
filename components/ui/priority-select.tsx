@@ -13,7 +13,7 @@ export function PriorityLabel({ priority }: { priority: Priority }) {
 }
 export function PrioritySelect({ id, name, defaultValue = "Low", value, onValueChange, disabled, className, appearance = "field", "aria-label": label, "aria-describedby": describedBy }: {
   id?: string; name?: string; defaultValue?: Priority; value?: Priority; onValueChange?: (value: Priority) => void;
-  disabled?: boolean; className?: string; appearance?: "field" | "pill"; "aria-label"?: string; "aria-describedby"?: string;
+  disabled?: boolean; className?: string; appearance?: "field" | "pill" | "inline"; "aria-label"?: string; "aria-describedby"?: string;
 }) {
   const [selected, setSelected] = useState(defaultValue);
   return <Select name={name} value={value ?? selected} disabled={disabled} onValueChange={next => { setSelected(next as Priority); onValueChange?.(next as Priority); }}>

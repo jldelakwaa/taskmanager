@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, 
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
 import { taskColor } from "@/lib/task-colors";
-import { taskColorHex } from "@/lib/task-color-values.mjs";
+import { TaskSchedulePopover } from "./task-schedule-popover";
 import { TaskStatusSelect, statusPillColors } from "./ui/task-status-select";
 import { cn } from "@/lib/utils";
 import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
@@ -168,7 +168,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
           {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{task.description}</p>}
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays aria-hidden="true" className="size-3" />{displayDate(task.date, today)}</span></div>
         </article>)}
-        {canManage && status === "To do" && <Button variant="ghost" className="w-full" disabled={newDisabled} onClick={() => onNew(status)}><Plus aria-hidden="true" />Add task</Button>}
+        {canManage && status === "To do" && <Button variant="ghost" className="w-full" disabled={newDisabled} onClick={() => onNew(status)} aria-label="Add task" title="Add task"><Plus aria-hidden="true" />Task</Button>}
       </section>;
     })}
   </div>;
@@ -185,25 +185,25 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
   };
   return <div>
     <Table className="min-w-[850px]" containerProps={{ role: "region", "aria-label": label, tabIndex: 0 }}>
-      <TableHeader className="bg-table-head text-table-head-foreground"><TableRow className="border-border">
+      <TableHeader className="bg-shell-header text-shell-header-foreground"><TableRow className="border-shell-header-foreground/15 hover:bg-transparent">
         <TableHead scope="col" className="w-12 px-2"><span className="sr-only">Complete</span></TableHead>
-        {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className="px-4 font-semibold text-table-head-foreground">{label}</TableHead>)}
+        {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className="px-4 font-semibold text-shell-header-foreground">{label}</TableHead>)}
         {([{ key: "priority", label: "Priority" }, { key: "deadline", label: "Deadline" }] as const).map(column => {
           const active = sort?.key === column.key;
           const Icon = active ? sort.descending ? ArrowDown : ArrowUp : ArrowUpDown;
-          return <TableHead key={column.key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : "none"} className="px-4 font-semibold text-table-head-foreground"><Button variant="ghost" className="-ml-3" onClick={() => toggleSort(column.key)} aria-label={`Sort by ${column.label.toLowerCase()}`} title={column.key === "priority" ? "Toggle highest or lowest priority first" : "Toggle earliest or latest deadline first"}>{column.label}<Icon aria-hidden="true" /></Button></TableHead>;
+          return <TableHead key={column.key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : "none"} className="px-4 font-semibold text-shell-header-foreground"><Button variant="ghost" className="-ml-3 hover:bg-shell-header-foreground/10 hover:text-shell-header-foreground" onClick={() => toggleSort(column.key)} aria-label={`Sort by ${column.label.toLowerCase()}`} title={column.key === "priority" ? "Toggle highest or lowest priority first" : "Toggle earliest or latest deadline first"}>{column.label}<Icon aria-hidden="true" /></Button></TableHead>;
         })}
-        <TableHead scope="col" className="px-4 font-semibold text-table-head-foreground">Scheduled date</TableHead>
-        <TableHead scope="col" className="sticky right-0 bg-table-head px-4 font-semibold text-table-head-foreground">Actions</TableHead>
+        <TableHead scope="col" className="px-4 font-semibold text-shell-header-foreground">Scheduled date</TableHead>
+        <TableHead scope="col" className="sticky right-0 bg-shell-header px-4 font-semibold text-shell-header-foreground">Actions</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{sorted.map(task => <TableRow key={task.id} data-task-status={task.status} className={cn("group/task-row cursor-pointer border-border hover:bg-surface-toolbar focus-within:bg-surface-toolbar focus-visible:bg-surface-toolbar focus-visible:outline-2 focus-visible:outline-ring", task.status === "Done" && "bg-task-complete-bg text-task-complete-fg [&_.text-muted-foreground]:text-task-complete-fg")} tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
-        <TableCell className="relative w-12 px-2"><span aria-hidden="true" data-task-accent={task.id} className={cn("pointer-events-none absolute inset-y-0 left-0 w-1", task.status === "Done" && "opacity-60")} style={{ backgroundColor: taskColorHex(task.color) }} /><TaskCompletionCheckbox task={task} onUpdate={onUpdate} /></TableCell>
-        <TableCell className="min-w-52 max-w-sm whitespace-normal px-4 py-3 wrap-anywhere"><Button variant="link" className={cn("block h-auto min-h-8 w-full px-0 text-left font-medium whitespace-normal", task.status === "Done" ? "text-task-complete-fg" : "text-foreground")} onClick={() => onEdit(task)}>{task.title}</Button><p className="mt-1 text-xs text-muted-foreground">{task.project}</p><TaskChecklist task={task} disabled={saving} onUpdate={onUpdate} /></TableCell>
+      <TableBody>{sorted.map(task => <TableRow key={task.id} data-task-status={task.status} className="group/task-row cursor-pointer border-border hover:bg-surface-toolbar focus-within:bg-surface-toolbar focus-visible:bg-surface-toolbar focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
+        <TableCell className="w-12 px-2"><TaskCompletionCheckbox task={task} onUpdate={onUpdate} /></TableCell>
+        <TableCell className="min-w-52 max-w-sm whitespace-normal px-4 py-3 wrap-anywhere"><div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1"><Button variant="link" className="h-auto min-h-8 max-w-full px-0 text-left font-medium whitespace-normal text-foreground" onClick={() => onEdit(task)}>{task.title}</Button>{task.project && task.project !== "No project" && <><span aria-hidden="true" className="text-muted-foreground">-</span><Badge variant="secondary" className="max-w-full rounded-full whitespace-normal wrap-anywhere">{task.project}</Badge></>}</div><TaskChecklist task={task} disabled={saving} onUpdate={onUpdate} /></TableCell>
         <TableCell className="min-w-36 px-4 py-3"><Assignee id={task.assignee} nameVisible /></TableCell>
-        <TableCell className="min-w-40 px-4 py-3">{onUpdate ? <TaskStatusSelect label={`Status for ${task.title}`} disabled={saving} value={task.status} onValueChange={status => void onUpdate({ ...task, status })} /> : <TaskStatus status={task.status} />}</TableCell><TableCell className="min-w-36 px-4 py-3">{onUpdate && (!remote || role === "Admin") ? <PrioritySelect appearance="pill" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onValueChange={priority => void onUpdate({ ...task, priority })} /> : <Priority task={task} />}</TableCell>
-        <TableCell className="min-w-36 px-4 py-3">{task.dueDate ? <Deadline task={task} today={today} /> : <span className="text-xs text-muted-foreground">No deadline</span>}</TableCell>
-        <TableCell className="px-4 py-3">{displayDate(task.date, today)}</TableCell>
-        <TableCell className={cn("sticky right-0 p-3 group-hover/task-row:bg-surface-toolbar group-focus-within/task-row:bg-surface-toolbar", task.status === "Done" ? "bg-task-complete-bg" : "bg-card")}><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
+        <TableCell className="min-w-40 px-4 py-3">{onUpdate ? <TaskStatusSelect appearance="inline" label={`Status for ${task.title}`} disabled={saving} value={task.status} onValueChange={status => void onUpdate({ ...task, status })} /> : <TaskStatus status={task.status} />}</TableCell><TableCell className="min-w-36 px-4 py-3">{onUpdate && (!remote || role === "Admin") ? <PrioritySelect appearance="inline" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onValueChange={priority => void onUpdate({ ...task, priority })} /> : <span className="text-xs"><PriorityLabel priority={task.priority} /></span>}</TableCell>
+        <TableCell className="min-w-36 px-4 py-3" onClick={event => event.stopPropagation()}><TaskSchedulePopover task={task} field="deadline" onUpdate={onUpdate}>{task.dueDate ? <Deadline task={task} today={today} /> : <span className="text-xs text-muted-foreground">No deadline</span>}</TaskSchedulePopover></TableCell>
+        <TableCell className="px-4 py-3" onClick={event => event.stopPropagation()}><TaskSchedulePopover task={task} field="schedule" onUpdate={onUpdate}>{displayDate(task.date, today)}</TaskSchedulePopover></TableCell>
+        <TableCell className="sticky right-0 bg-card p-3 group-hover/task-row:bg-surface-toolbar group-focus-within/task-row:bg-surface-toolbar"><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
       </TableRow>)}
       {!tasks.length && <TableRow><TableCell colSpan={8} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3></TableCell></TableRow>}
       </TableBody>

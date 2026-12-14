@@ -37,10 +37,10 @@ export function TaskDaily({ assignmentActions, tasks, today, date, onDate, onEdi
   return <div className="space-y-3 p-2 sm:p-3">
     <TaskDateNavigation leading={assignmentActions} value={date} today={today} unit="date" label="Daily date" previousLabel="Previous day" nextLabel="Next day" onChange={onDate} actions={<>{remote && <Button variant="ghost" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : ""} /></Button>}<Button variant="outline" disabled={exporting || !groups.length} aria-busy={exporting} onClick={() => void exportPdf()}><Download aria-hidden="true" /><span className="hidden sm:inline">Export PDF</span><span className="sr-only sm:hidden">Export PDF</span></Button></>} />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {!groups.length && <div className="space-y-3 py-8 text-center"><p className="text-sm text-muted-foreground">No tasks scheduled.</p>{canManage && <Button variant="outline" disabled={saving} onClick={() => onNew(date, "")}><Plus aria-hidden="true" />Add task</Button>}</div>}
+    {!groups.length && <div className="space-y-3 py-8 text-center"><p className="text-sm text-muted-foreground">No tasks scheduled.</p>{canManage && <Button variant="outline" disabled={saving} onClick={() => onNew(date, "")} aria-label="Add task" title="Add task"><Plus aria-hidden="true" />Task</Button>}</div>}
     {groups.map(group => <TaskTableCard key={group.id || "unassigned"} label={`Daily tasks for ${group.name}`} header={<>
       <h3 className="min-w-0 flex-1 font-semibold wrap-anywhere">{group.name}</h3>
-      {canManage && <Button variant="outline" disabled={saving || (!!group.id && !directory.members.some(member => member.id === group.id && member.active))} onClick={() => onNew(date, group.id)}><Plus aria-hidden="true" />Add task</Button>}
+      {canManage && <Button variant="outline" disabled={saving || (!!group.id && !directory.members.some(member => member.id === group.id && member.active))} onClick={() => onNew(date, group.id)} aria-label="Add task" title="Add task"><Plus aria-hidden="true" />Task</Button>}
     </>}>
       <TasksTable tasks={group.tasks} today={today} onEdit={onEdit} onUpdate={onUpdate} label={`Daily table for ${group.name}`} order={orders[group.id] || null} onOrder={order => setOrders(previous => ({ ...previous, [group.id]: order }))} />
     </TaskTableCard>)}

@@ -7,6 +7,6 @@ const icons = { "To do": Circle, "In progress": Clock3, Done: CheckCheck, "On Ho
 export function StatusLabel({ status }: { status: Status }) {
   const Icon = icons[status];return <span className="inline-flex items-center gap-1.5"><Icon aria-hidden="true" className="size-3.5" />{status}</span>;
 }
-export function TaskStatusSelect({ value, onValueChange, disabled, label }: { value: Status; onValueChange: (value: Status) => void; disabled?: boolean; label: string }) {
-  return <Select value={value} disabled={disabled} onValueChange={value => onValueChange(value as Status)}><SelectTrigger appearance="pill" aria-label={label} title={label} className={statusPillColors[value]}><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map(status => <SelectItem key={status} value={status}><StatusLabel status={status} /></SelectItem>)}</SelectContent></Select>;
+export function TaskStatusSelect({ value, onValueChange, disabled, label, appearance = "pill" }: { value: Status; onValueChange: (value: Status) => void; disabled?: boolean; label: string; appearance?: "pill" | "inline" }) {
+  return <Select value={value} disabled={disabled} onValueChange={value => onValueChange(value as Status)}><SelectTrigger appearance={appearance} aria-label={label} title={label} className={appearance === "pill" ? statusPillColors[value] : "text-foreground"}><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map(status => <SelectItem key={status} value={status}><StatusLabel status={status} /></SelectItem>)}</SelectContent></Select>;
 }
