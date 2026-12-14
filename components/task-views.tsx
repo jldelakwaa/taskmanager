@@ -60,12 +60,13 @@ function Deadline({ task, today }: { task: Task; today: string }) {
   return deadline === "overdue" ? <Badge variant="outline" className="border-destructive/25 bg-destructive/10 text-destructive">{text}</Badge> : deadline === "today" ? <Badge variant="outline" className="border-primary/25 bg-primary/10 text-task-blue-fg">{text}</Badge> : <span className="text-xs leading-relaxed text-muted-foreground">{text}</span>;
 }
 
-export function TaskAssignmentShortcuts({ assignee, onAssignee }: { assignee: string; onAssignee: (value: string) => void }) {
+export function TaskAssignmentShortcuts({ assignee, onAssignee, projectPicker }: { assignee: string; onAssignee: (value: string) => void; projectPicker?: ReactNode }) {
   const { remote, role, userId } = useWorkspaceData();
   const canManage = !remote || role === "Admin";
   return <div className="flex flex-wrap gap-2" role="group" aria-label="Task assignment shortcuts">
       {userId && <Button className="px-3" variant={assignee === "__mine" ? "secondary" : "outline"} aria-pressed={assignee === "__mine"} onClick={() => onAssignee(assignee === "__mine" ? "all" : "__mine")}>My tasks</Button>}
-      {canManage && <Button className="px-3" variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
+      {!projectPicker && canManage && <Button className="px-3" variant={assignee === "__unassigned" ? "secondary" : "outline"} aria-pressed={assignee === "__unassigned"} onClick={() => onAssignee(assignee === "__unassigned" ? "all" : "__unassigned")}>Unassigned</Button>}
+      {projectPicker}
     </div>;
 }
 
@@ -303,6 +304,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
   return <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:p-3">
     <h3 className="sr-only" aria-live="polite">{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(month + "T12:00:00"))}</h3>
     <TaskDateNavigation beforeToday={<div className="hidden sm:block"><UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} /></div>} leading={<div className="hidden flex-wrap items-center gap-2 sm:flex">{assignmentActions}<div className="w-36"><NativeSelect size="button" aria-label="Calendar date mode" value={dateMode} onChange={event => setDateMode(event.target.value as CalendarDateMode)}><option value="start">Start dates</option><option value="duration">Duration</option><option value="deadline">Deadlines</option></NativeSelect></div></div>} actions={<><Button variant="ghost" size="icon" aria-label="Refresh data" title="Refresh data" aria-description="Refresh tasks and Philippine holidays" disabled={saving || refreshing || holidays.loading} onClick={() => { holidays.refresh(); void refresh(); }}><RefreshCw aria-hidden="true" className={refreshing || holidays.loading ? "motion-safe:animate-spin" : ""} /></Button><HolidayStatus loading={holidays.loading} stale={holidays.stale} covered={holidays.covered} /></>} value={month} today={today} label="Calendar month" previousLabel="Previous month" nextLabel="Next month" onChange={onMonth} onToday={() => requestAnimationFrame(() => calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" }))} />
+    <div className="shrink-0 sm:hidden">{assignmentActions}</div>
     <div role="group" aria-label="Mobile calendar view" className="flex shrink-0 items-center gap-1 rounded-lg bg-secondary p-0.5 sm:hidden">
       <Button variant="ghost" size="icon-sm" aria-label="To do" title="To do" onClick={() => setPoolOpen(true)}><List aria-hidden="true" /></Button>
       <Button aria-label="Agenda" title="Agenda" size="icon-sm" variant={mobileView === "agenda" ? "outline" : "ghost"} aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}><List aria-hidden="true" /></Button>

@@ -246,3 +246,23 @@ export function dayTaskTime(task: Task, date: string) {
   if (!task.time) return "All day";
   return `${task.date === date ? task.time : "00:00"}–${(task.endDate || task.date) === date ? task.endTime || task.time : "24:00"}`;
 }
+
+const DAY=86400000;
+export function ganttDay(value: string) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const time=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===value ? time / DAY : null;
+}
+export function ganttRange(task: Task) {
+  const start=ganttDay(task.date),end=ganttDay(taskScheduleEnd(task));
+  if(start===null && end===null) return null;
+  const from=start ?? end!;
+  return {start:from,end:Math.max(from,end ?? from),startOnly:end===null,endOnly:start===null};
+}
+export function projectGanttRange(tasks: Task[],today: string) {
+  const ranges=tasks.map(ganttRange).filter(value=>value!==null);
+  const start=ranges.length ? Math.min(...ranges.map(value=>value.start))-1 : ganttDay(today)!-1;
+  const end=ranges.length ? Math.max(...ranges.map(value=>value.end))+1 : start+14;
+  return {start,end,days:end-start+1};
+}
+export function ganttDate(day: number) {return new Date(day*DAY).toISOString().slice(0,10);}

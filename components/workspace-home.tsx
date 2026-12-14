@@ -106,7 +106,7 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
+  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNavigation] = useTransition();
@@ -159,7 +159,7 @@ function WorkspaceContent({
       (page !== "tasks" || (view === "calendar" || view === "daily") || taskInMonth(task, month, today, includeEarlier)) &&
       (assignee === "all" || (assignee === "__mine" ? task.assignee === userId : assignee === "__unassigned" ? !task.assignee : task.assignee === assignee)) &&
       (view !== "table" || status === "all" || task.status === status) &&
-      (view !== "table" || projectFilter === "all" || (task.projectId === projectFilter || task.project === projectFilter)) &&
+      ((view !== "table" && view !== "calendar" && page !== "calendar") || projectFilter === "all" || (task.projectId === projectFilter || task.project === projectFilter)) &&
       (view !== "table" || deadline === "all" || taskDeadline(task, today) === deadline) &&
       (view !== "table" || `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
@@ -263,6 +263,7 @@ function WorkspaceContent({
 
   const calendarMode = isTaskPage && page !== "reports" && (page === "calendar" || view === "calendar");
   const refreshAction = remote && <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
+  const calendarAssignmentActions=<TaskAssignmentShortcuts assignee={assignee} onAssignee={value=>{setAssignee(value);updateUrl({user:value});}} projectPicker={<div className="w-40"><SearchPicker name="calendarProject" title="Filter by project" searchLabel="Search projects" closeLabel="Close project filter" aria-label="Filter calendar by project" noneLabel="All projects" emptyMessage="No projects found." variant="outline" value={projectFilter === "all" ? "" : projectFilter} onValueChange={value=>{setProjectFilter(value || "all");updateUrl({project:value || null});}} options={directory.projects.filter(project=>!project.archived).map(project=>({value:remote ? project.id : project.name,label:project.name}))} /></div>} />;
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
     <TaskActionsProvider create={openNew} open={openTask} update={updateTask}><WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
@@ -293,7 +294,7 @@ function WorkspaceContent({
           </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace" aria-busy={loadingTasks}>
             <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "board" || view === "table") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={changeMonth} query={query} onQuery={value => {setQuery(value);updateUrl({q:value});}} project={projectFilter} onProject={value => {setProjectFilter(value);updateUrl({project:value});}} assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} status={status} onStatus={value => {setStatus(value);updateUrl({status:value});}} deadline={deadline} onDeadline={value => {changeDeadline(value);updateUrl({deadline:value});}} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all");updateUrl({q:null,user:null,status:null,deadline:null,project:null}); }} />
             {loadingTasks && <p role="status" className="px-3 py-1 text-xs text-muted-foreground">Loading tasks…</p>}
-            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={changeMonth} onEdit={openTask} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={calendarAssignmentActions} tasks={filtered} today={today} month={month} onMonth={changeMonth} onEdit={openTask} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={value => {setDailyDate(value);updateUrl({date:value});}} onEdit={openTask} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
               : view === "table" ? <TaskMonth tasks={filtered} today={today} assignmentActions={page !== "tasks" ? assignmentActions : undefined} onEdit={openTask} onUpdate={updateTask} />
               : <TaskBoard tasks={filtered} today={today} onEdit={openTask} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}

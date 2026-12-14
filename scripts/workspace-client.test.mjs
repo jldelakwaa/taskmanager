@@ -1,3 +1,4 @@
+import { ganttDay, ganttRange, projectGanttRange } from "../lib/workspace-client.ts";
 import { parsePeriod, formatPeriod } from "../lib/period-picker.ts";
 import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
 import test from "node:test";
@@ -324,4 +325,13 @@ test("complete project lists replace stale rows without losing other projects or
   const result=mergeProjectTasks(snapshot,"a",[row,{...row,id:"incoming",version:1},{...row,id:"wrong",project_id:"b"}]);
   assert.deepEqual(result.tasks.map(task=>task.id),["kept","other","incoming"]);assert.equal(result.tasks[0].title,"Newer");assert.deepEqual(result.loadedProjects,["a"]);assert.equal(snapshot.tasks.length,3);
   const empty=mergeProjectTasks(result,"a",[]);assert.deepEqual(empty.tasks.map(task=>task.id),["other"]);assert.deepEqual(empty.loadedProjects,["a"]);
+});
+
+test("Gantt uses inclusive UTC dates, preserves undated work and covers full project history",()=>{
+  const base={date:"2024-02-28",endDate:"2024-03-01",dueDate:"",time:""};
+  const range=ganttRange(base);assert.equal(range.end-range.start+1,3);
+  assert.equal(ganttDay("2026-02-30"),null);assert.equal(ganttRange({...base,date:"",endDate:""}),null);
+  assert.equal(ganttRange({...base,endDate:""}).startOnly,true);
+  assert.equal(ganttRange({...base,date:""}).endOnly,true);
+  const full=projectGanttRange([base,{...base,date:"2000-01-01",endDate:"2000-01-01"}],"2026-12-14");assert.equal(full.start,ganttDay("1999-12-31"));assert.equal(full.end,ganttDay("2024-03-02"));
 });

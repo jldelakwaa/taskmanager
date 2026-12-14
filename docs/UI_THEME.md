@@ -482,7 +482,7 @@ Use the suites' temporary databases; do not write production data for a UI check
   Fetch all active tasks for that project on demand through the paginated,
   admin-only project filter; preserve company scope and record versions. Cache
   reopening and retry failures in place. Keep lifetime totals aligned with the
-  default All tasks scope; Month is an optional local filter.
+  full project history scope. Do not add a Month filter to Projects.
 - Expanded projects use the same TasksTable, completion/checklist controls,
   status/priority/date editors and shared Task details/Create task modals as Tasks.
   + Task preselects the project. Task saves update the same records without leaving
@@ -497,3 +497,11 @@ and schedule/priority/name sorting without re-fetching task history. Empty filte
 results offer Clear filters. The shared TasksTable projectContext variant omits the
 redundant project badge and puts editable status/schedule beneath task names on mobile;
 other task tables keep their existing layout.
+
+Projects offers Table and lazily loaded Gantt views over the same full project history,
+local search/status/sort state and shared task details. Gantt uses actual inclusive start/end
+dates, existing task colors, Fit/Days/Weeks/Months zoom, Today, and undated rows.
+Calendar keeps My tasks and replaces Unassigned with the shared SearchPicker project
+filter, including All projects. Keep this available on mobile, persist routed selection
+in the project URL parameter, and filter both events and the To do list. Table/Daily
+retain their existing assignment controls.

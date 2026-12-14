@@ -18,7 +18,7 @@ Existing records and historical activity are preserved.
 
 ## Navigation and Overview
 
-- Projects expand an inline task table with full history loaded on demand, optional month filtering, and shared task creation/details controls. Member totals open Table mode with stable IDs in URL filters.
+- Projects expand an inline task table with full history loaded on demand, Table/Gantt views, and shared task creation/details controls. Member totals open Table mode with stable IDs in URL filters.
 - Filters survive reload and Back. Local query updates are synchronous and do
   not cause a server navigation per search/filter change.
 - Overview has month navigation and Today, Overdue and Unassigned shortcuts.
