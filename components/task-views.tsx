@@ -100,6 +100,7 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
         {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
     </div>
+    {tableMode && month && onMonth && today && <div className="border-b border-border px-3 py-2 sm:px-5"><TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} /></div>}
     {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
       <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{hasFilters && <Button variant="ghost" size="icon" aria-label="Clear filters" title="Clear filters" onClick={onClear}><X aria-hidden="true" /></Button>}{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
@@ -112,8 +113,8 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
       });
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}{actions}
     </div>}
-    {!calendarOnly && (view === "table" || view === "board") && <div hidden={!month && !(view === "board" && hasFilters) && !filtersOpen && !showAssignment} className="space-y-3 border-b border-border px-3 py-2 sm:px-5">
-    {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
+    {!calendarOnly && (view === "table" || view === "board") && <div hidden={tableMode ? !filtersOpen : !month && !(view === "board" && hasFilters) && !filtersOpen && !showAssignment} className="space-y-3 border-b border-border px-3 py-2 sm:px-5">
+    {!tableMode && month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
     {view === "board" && hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
     {tableMode && <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>

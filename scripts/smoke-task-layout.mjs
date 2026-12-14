@@ -110,7 +110,7 @@ try {
       const monthlyUserX=(await adminPage.locator("[data-header-user]").boundingBox()).x;
       const monthly=adminPage.getByRole("region",{name:"Monthly task list",exact:true});await monthly.waitFor();const nav=adminPage.getByRole("group",{name:"Task month navigation",exact:true});
       assert.equal(await monthly.getByRole("group",{name:"Task month navigation",exact:true}).count(),0);assert.equal(await monthly.locator('[data-slot="task-table-card-header"]').count(),0);
-      const nb=await nav.boundingBox(),cb=await monthly.boundingBox();assert.ok(cb.y>=nb.y+nb.height&&cb.y-nb.y-nb.height<=13);
+      const nb=await nav.boundingBox(),ab=await adminPage.getByRole("toolbar",{name:"Task table actions",exact:true}).boundingBox(),cb=await monthly.boundingBox();assert.ok(ab.y>=nb.y+nb.height,JSON.stringify({theme,width,nav:nb,actions:ab}));assert.ok(cb.y>=ab.y+ab.height&&cb.y-ab.y-ab.height<=13);
       assert.equal(await adminPage.getByRole("button",{name:/Expand page header|Shrink page header/}).count(),0);assert.equal(await adminPage.getByLabel("Task month",{exact:true}).inputValue(),"December 2026");
       const table=monthly.getByRole("region",{name:"Tasks table",exact:true});assert.equal(await table.locator("tbody tr").count(),2);
       await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();assert.equal(await table.locator("tbody tr").count(),1);await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();
@@ -142,7 +142,7 @@ try {
       await adminPage.screenshot({path:`.artifacts/month-card-${theme}-${width}.png`,animations:"disabled"});
       const cardClass=await monthly.getAttribute("class");await modes.getByRole("button",{name:"Daily",exact:true}).click();await adminPage.getByLabel("Daily date",{exact:true}).fill("2026-12-16");
       assert.ok(Math.abs(monthlyUserX-(await adminPage.locator("[data-header-user]").boundingBox()).x)<1);
-      const cards=adminPage.locator('[data-slot="task-table-card"]');assert.equal(await cards.count(),2);assert.equal(await cards.first().getAttribute("class"),cardClass);
+      const cards=adminPage.locator('[data-slot="task-table-card"]');assert.equal(await cards.count(),2);assert.equal(await cards.first().getAttribute("class"),cardClass);assert.equal(await cards.locator('[data-slot="task-table-card-header"]').count(),0);const dailyGroup=adminPage.getByRole("region",{name:"Daily tasks for Seed Admin",exact:true});const dailyGroupCard=dailyGroup.locator('[data-slot="task-table-card"]');assert.equal(await dailyGroupCard.getByRole("button",{name:"Add task",exact:true}).count(),0);const addBox=await dailyGroup.getByRole("button",{name:"Add task",exact:true}).boundingBox();assert.ok(addBox.y+addBox.height<=(await dailyGroupCard.boundingBox()).y);
       assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 16, 2026");
       await adminPage.getByRole("button",{name:"Previous day",exact:true}).click();assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 15, 2026");await adminPage.getByRole("button",{name:"Next day",exact:true}).click();
       await adminPage.getByLabel("Daily date",{exact:true}).fill("September 30, 2026");assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).getAttribute("data-period-value"),"2026-09-30");assert.ok(await adminPage.getByLabel("Daily date",{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth+1));
