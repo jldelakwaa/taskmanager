@@ -1,3 +1,4 @@
+import {rebaseTaskEdit} from "../lib/task-edit.ts";
 import {taskMutation} from "../lib/workspace-client.ts";
 import {checklistStatus} from "../lib/task-checklist-status.mjs";
 import test from 'node:test';import assert from 'node:assert/strict';
@@ -52,4 +53,38 @@ test('checklist status completes and reopens the parent without overriding an un
 test('member creation retains the To do transport rule while checked children determine stored completion',()=>{
  const row={...task('new'),status:'Done',subtasks:[{id:'one',title:'One',done:true}],projectId:'project',assignee:'member',date:'',time:'',description:'',priority:'Low'};
  const body=taskMutation(row,undefined,'Asia/Manila','Member');assert.equal(body.status,'To do');assert.equal(checklistStatus(body.status,body.subtasks),'Done');
+});
+
+
+test('details edits wait for progress, preserve latest checkbox values, and serialize later clicks',async()=>{
+ let row={...task('a'),title:'Original',priority:'Low'},release,releaseEdit;
+ const calls=[];const queue=new TaskProgressQueue({scope:()=> 'scope',task:()=>row,change(){},reload:async()=>{},write:async(_id,body)=>{calls.push(body);if(calls.length===1)await new Promise(resolve=>release=resolve);assert.equal(body.version,row.version);row={...row,...body,version:row.version+1};}},1);
+ try{
+ queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>release);
+ const base=queue.optimistic(row),desired={...base,title:'Edited immediately'};
+ const edit=queue.runAfterProgress('a',async()=>{assert.equal(calls.length,1);assert.equal(queue.canRebase('a',base.version,row.version),true);const merged=rebaseTaskEdit(base,desired,row);await new Promise(resolve=>releaseEdit=resolve);const version=row.version;row={...merged,version:version+1};queue.recordVersion('a',version,row.version);return true;});
+ assert.equal(row.title,'Original');release();await until(()=>releaseEdit);queue.enqueue('a',{subtaskId:'two',done:true});await sleep(15);assert.equal(calls.length,1);releaseEdit();assert.equal(await edit,true);await until(()=>!queue.hasPending());
+ assert.equal(row.title,'Edited immediately');assert.deepEqual(row.subtasks.map(item=>item.done),[true,true,false]);assert.equal(calls[1].version,3);assert.equal(queue.canRebase('a',1,4),true);assert.equal(queue.canRebase('a',1,5),false);
+ }finally{queue.dispose();}
+});
+
+test('rebase applies only explicit edits, preserves newer sibling checks and checklist titles',()=>{
+ const base={...task('a'),description:'Before',priority:'Low'};
+ const latest={...base,version:3,title:'Latest title',subtasks:base.subtasks.map(item=>({...item,title:item.title+' renamed',done:item.id==='two'}))};
+ const desired={...base,description:'Edited',subtasks:base.subtasks.map(item=>({...item,done:item.id==='one'}))};
+ const merged=rebaseTaskEdit(base,desired,latest);assert.equal(merged.version,3);assert.equal(merged.title,'Latest title');assert.equal(merged.description,'Edited');assert.deepEqual(merged.subtasks.map(item=>item.done),[true,true,false]);assert.equal(merged.subtasks[1].title,'Two renamed');
+ const structure=rebaseTaskEdit(base,{...base,subtasks:[{...base.subtasks[1],title:'Explicit rename'}]},latest);assert.deepEqual(structure.subtasks,[{id:'two',title:'Explicit rename',done:true}]);
+});
+
+test('failed progress and scope reset cancel queued edits without writing metadata or hanging',async()=>{
+ let scope='one',row=task('a'),release,edited=0;
+ const queue=new TaskProgressQueue({scope:()=>scope,task:()=>row,change(){},reload:async()=>{},write:async()=>{await new Promise(resolve=>release=resolve);throw Error('Offline');}},1);
+ try{queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>release);const edit=queue.runAfterProgress('a',async()=>{edited++;return true;});release();assert.equal(await edit,false);assert.equal(edited,0);queue.discard('a');queue.enqueue('a',{subtaskId:'two',done:true});const canceled=queue.runAfterProgress('a',async()=>{edited++;return true;});scope='two';queue.reset();assert.equal(await canceled,false);assert.equal(edited,0);assert.equal(queue.canRebase('a',1,2),false);}finally{queue.dispose();}
+});
+
+
+test('version lineage uses the committed response and never bridges an intervening external edit',async()=>{
+ let row=task('a');
+ const queue=new TaskProgressQueue({scope:()=> 'scope',task:()=>row,change(){},reload:async()=>{},write:async(_id,body)=>{row={...row,...body,version:3,title:'External edit after our response'};return 2;}},1);
+ try{queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>!queue.hasPending());assert.equal(queue.canRebase('a',1,2),true);assert.equal(queue.canRebase('a',1,3),false);}finally{queue.dispose();}
 });

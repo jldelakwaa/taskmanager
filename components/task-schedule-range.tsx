@@ -13,7 +13,7 @@ function dateLabel(date: string, time?: string, compact = false) {
 }
 
 /** One compact schedule range for both Table and Daily. */
-export function TaskScheduleRange({ task, today, onUpdate, wrap = false, metrics = false }: { task: Task; today: string; wrap?: boolean; metrics?: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskScheduleRange({ task, today, onUpdate, wrap = false, metrics = false }: { task: Task; today: string; wrap?: boolean; metrics?: boolean; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean> }) {
   const end = taskScheduleEnd(task);
   const duration=taskDurationDays(task);
   const deadline = taskDeadline({ ...task, dueDate: end }, today);

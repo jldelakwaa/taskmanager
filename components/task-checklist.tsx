@@ -34,7 +34,7 @@ export function ChecklistEditor({ items, onChange, progressOnly, disabled, wbsPr
 }
 
 /** Table and Daily share compact completion controls; titles remain available in details. */
-export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix, alwaysVisible = false }: { task: Task; disabled: boolean; wbsPrefix?: string; alwaysVisible?: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix, alwaysVisible = false }: { task: Task; disabled: boolean; wbsPrefix?: string; alwaysVisible?: boolean; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean> }) {
   const {progress}=useTaskActions();
   const {progressPending}=useWorkspaceData();
   const items = task.subtasks ?? [];

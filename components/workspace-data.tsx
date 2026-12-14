@@ -7,6 +7,7 @@ import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
 import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, mergePeriodSnapshot, mergeProjectTasks, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import {rebaseTaskEdit} from "@/lib/task-edit";
 import {checklistStatus} from "@/lib/task-checklist-status.mjs";
 import { applyProgressView,TaskProgressQueue, type ProgressChange } from "@/lib/task-progress-queue";
 import { SignOutButton } from "./sign-out-button";
@@ -17,7 +18,7 @@ type Data = {
   saving: boolean; refreshing: boolean; error: string; conflict: boolean;
   refresh: () => Promise<void>;
   saveDirectory: (value: Directory) => Promise<boolean>;
-  saveTasks: (tasks: Task[]) => Promise<boolean>;
+  saveTasks: (tasks: Task[], baseTask?:Task) => Promise<boolean>;
   enqueueProgress:(id:string,change:ProgressChange)=>void;
   progressPending:(id:string)=>boolean;
   progressErrors:{id:string;title:string;message:string}[];
@@ -77,6 +78,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
   const periodRequests = useRef(new Map<string, Promise<boolean>>());
   const [loadingTasks,setLoadingTasks] = useState(false);
   const busy = useRef(false);
+  const mutationTail=useRef<Promise<unknown>>(Promise.resolve());
   const generation = useRef(0);
   const initialRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
   const refreshRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
@@ -92,6 +94,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       if(!alive.current || scope()!==startedScope)return;
       generation.current++;refreshRequest.current=null;setRefreshing(false);
       setSnapshot(current=>current ? applySavedTask(current,row,id) : current);
+      return row.version;
     },
     reload:async id=>{
       const startedScope=scope();const row=await workspaceRequest<TaskRow>(`/tasks/${encodeURIComponent(id)}`);
@@ -188,14 +191,17 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     projectRequests.current.set(id,request);return request;
   },[setSnapshot]);
   const loadTask = useCallback(async (id: string) => {
+    const started=snapshotRef.current;
     try {
       const row = await workspaceRequest<TaskRow>(`/tasks/${encodeURIComponent(id)}`);
-      const current = snapshotRef.current;if (!current || (current.role !== "Admin" && row.assignee_id !== current.userId)) return null;
-      const task = mapTaskRow(row,current.directory);
+      const current = snapshotRef.current;if (!alive.current || !current || current.directory.settings.companyId!==started?.directory.settings.companyId || current.userId!==started?.userId || current.role!==started?.role || (current.role !== "Admin" && row.assignee_id !== current.userId)) return null;
+      const incoming = mapTaskRow(row,current.directory);
+      const known=current.tasks.find(task=>task.id===id);
+      const task=known && (known.version || 0)>(incoming.version || 0) ? known : incoming;
       setSnapshot(value => value ? { ...value,tasks: [...value.tasks.filter(item => item.id !== task.id),task] } : value);
-      return task;
+      return progress.optimistic(task);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Task is unavailable.");return null; }
-  }, [setSnapshot]);
+  }, [setSnapshot,progress]);
   useEffect(() => {
     const requestGeneration = generation;
     const current = ++requestGeneration.current;
@@ -213,11 +219,13 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     return () => { requestGeneration.current++; window.removeEventListener("focus", onFocus); };
   }, [refresh, initialSnapshot,progress,setSnapshot]);
 
-  async function mutate<T,>(action: () => Promise<T>, apply?: (result: T) => void) {
-    if (busy.current) return false;
+  async function performMutation<T,>(action: () => Promise<T>, apply?: (result: T) => void) {
+    const startedScope=progressScope;
+    const stillCurrent=()=>{const value=snapshotRef.current;return alive.current && !!value && `${value.directory.settings.companyId}:${value.userId}:${value.role}`===startedScope;};
     busy.current = true; setSaving(true); setError(""); setConflict(false);
     try {
       const result = await action();
+      if(!stillCurrent())return false;
       if (apply) {
         // A task response already contains the committed row/version. Invalidate any
         // older in-flight snapshot so it cannot overwrite the confirmed result.
@@ -231,11 +239,21 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       }
       return true;
     } catch (cause) {
+      if(!stillCurrent())return false;
       setError(cause instanceof Error ? cause.message : "Unable to save. Please try again.");
       setConflict(cause instanceof WorkspaceRequestError && cause.status === 409);
       if (cause instanceof WorkspaceRequestError && [401, 403].includes(cause.status)) setSnapshot(null);
       return false;
     } finally { busy.current = false; setSaving(false); }
+  }
+  function mutate<T,>(action:()=>Promise<T>,apply?:(result:T)=>void){
+    const scope=progressScope;
+    const job=mutationTail.current.then(()=>{
+      const current=snapshotRef.current;
+      if(!alive.current||!current||`${current.directory.settings.companyId}:${current.userId}:${current.role}`!==scope)return false;
+      return performMutation(action,apply);
+    });
+    mutationTail.current=job.catch(()=>false);return job;
   }
   if (!snapshot && refreshing) return <WorkspaceLoading />;
   if (!snapshot) return <StatusScreen className="workspace-data-state" title="Unable to load your team’s data" description="We couldn’t load your company records. Try again to reconnect.">
@@ -244,17 +262,24 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     <div className="flex flex-wrap items-center gap-3"><Button variant="outline" asChild><Link href="/sign-in">Sign In</Link></Button><SignOutButton /></div>
   </StatusScreen>;
 
-  async function saveTasks(next: Task[]) {
+  async function saveTasks(next: Task[], baseTask?:Task) {
     if (!snapshot) return false;
     const content=(task:Task | undefined)=>task ? JSON.stringify({...task,version:undefined}) : "";
     const canonical=next.map(task=>{const base=snapshot.tasks.find(old=>old.id===task.id);return base && progress.pending(task.id) && content(task)===content(progress.optimistic(base)) ? base : task;});
-    const changed = canonical.filter(task => content(task)!==content(snapshot.tasks.find(old => old.id === task.id)));
+    const changed = baseTask ? next.filter(task=>task.id===baseTask.id) : canonical.filter(task => content(task)!==content(snapshot.tasks.find(old => old.id === task.id)));
     if (!changed.length && next.length === snapshot.tasks.length) return true;
     if (changed.length !== 1 || next.length < snapshot.tasks.length) { setError("Save one task at a time."); return false; }
-    const task = changed[0];if(progress.pending(task.id)){setError("This task is still saving its checkbox changes. Try again shortly.");return false;} const old = snapshot.tasks.find(item => item.id === task.id);
-    return mutate(() => workspaceRequest<TaskRow>(old ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks", old ? "PATCH" : "POST",
-      taskMutation(task, old, snapshot.directory.settings.timezone || "Asia/Manila", snapshot.role)),
-      row => setSnapshot(current => current ? applySavedTask(current, row, task.id) : current));
+    const desired=changed[0],base=baseTask || snapshot.tasks.find(item=>item.id===desired.id);
+    return progress.runAfterProgress(desired.id,()=>mutate(async()=>{
+      const current=snapshotRef.current!;
+      const latest=current.tasks.find(item=>item.id===desired.id);
+      if(base && (!latest || !progress.canRebase(desired.id,base.version,latest.version)))throw new WorkspaceRequestError(409,"This task changed. Discard the draft and reload before saving.");
+      const task=base && latest ? rebaseTaskEdit(base,desired,latest) : desired;
+      if(latest && content(task)===content(latest))return null;
+      const row=await workspaceRequest<TaskRow>(base ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks",base ? "PATCH" : "POST",taskMutation(task,latest,current.directory.settings.timezone || "Asia/Manila",current.role));
+      const active=snapshotRef.current;
+      if(alive.current && active?.directory.settings.companyId===current.directory.settings.companyId && active?.userId===current.userId && active?.role===current.role)progress.recordVersion(task.id,latest?.version,row.version);return row;
+    },row=>{if(row)setSnapshot(current=>current ? applySavedTask(current,row,desired.id) : current);} ));
   }
   async function saveDirectory(next: Directory) {
     if (!snapshot) return false;

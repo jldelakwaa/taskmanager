@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 
 export function CalendarDayDialog({ date, onDate, tasks, holidays, onClose, onEdit, onUpdate, onNew, onReport }: {
   date: string; onDate: (date: string) => void; tasks: Task[]; holidays: Holiday[];
-  onClose: () => void; onEdit: (task: Task) => void; onUpdate: (task: Task) => Promise<boolean>; onNew: (date: string, endDate?: string, time?: string, endTime?: string) => void; onReport: (date: string) => void;
+  onClose: () => void; onEdit: (task: Task) => void; onUpdate: (task: Task, baseTask?:Task) => Promise<boolean>; onNew: (date: string, endDate?: string, time?: string, endTime?: string) => void; onReport: (date: string) => void;
 }) {
   const { directory, saving } = useWorkspaceData();
   const [view, setView] = useState("table");

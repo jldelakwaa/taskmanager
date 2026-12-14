@@ -12,7 +12,7 @@ import { TaskDateNavigation } from "./task-date-navigation";
 
 export function TaskDaily({ assignmentActions, tasks, today, date, onDate, onEdit, onUpdate, onNew }: {
   assignmentActions?: ReactNode; tasks: Task[]; today: string; date: string; onDate: (date: string) => void; onEdit: (task: Task) => void;
-  onUpdate: (task: Task) => Promise<boolean>; onNew: (date: string, assignee: string) => void;
+  onUpdate: (task: Task, baseTask?:Task) => Promise<boolean>; onNew: (date: string, assignee: string) => void;
 }) {
   const { directory, role, remote, saving, refreshing, refresh } = useWorkspaceData();
   const [orders, setOrders] = useState<Record<string, TaskSort>>({});

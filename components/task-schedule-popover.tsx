@@ -11,7 +11,7 @@ import { TimePicker } from "./ui/time-picker";
 
 /** A small schedule editor shared by Table and Daily; saves through the normal versioned task handler. */
 export function TaskSchedulePopover({ task, field, onUpdate, children }: {
-  task: Task; field: "deadline" | "schedule"; onUpdate?: (task: Task) => Promise<boolean>; children: ReactNode;
+  task: Task; field: "deadline" | "schedule"; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean>; children: ReactNode;
 }) {
   const { saving, remote, role, directory, error: workspaceError } = useWorkspaceData();
   const [open, setOpen] = useState(false);
@@ -43,7 +43,7 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
         if (time && endTime && `${endDate}T${endTime}` <= `${date}T${time}`) return invalid("endTime", "End must be after start.");
         setPending(true); setFailed(false);
         try {
-          const saved = await onUpdate({ ...task, date, endDate, time, endTime, dueDate: endDate !== initialEnd ? endDate : task.dueDate || "" });
+          const saved = await onUpdate({ ...task, date, endDate, time, endTime, dueDate: endDate !== initialEnd ? endDate : task.dueDate || "" },task);
           if (saved) setOpen(false); else setFailed(true);
         } catch { setFailed(true); } finally { setPending(false); }
       }} onInput={event => {

@@ -568,3 +568,10 @@ The server enforces this on edits; never rewrite historical records merely on re
 Save checkbox changes quietly without per-click spinners or layout shifts. Retain
 immediate optimistic feedback, batched background saves, aria-busy, Retry/Discard,
 version checks, role scope and atomic actor-attributed parent/child activity snapshots.
+
+Task details open immediately during background checkbox saves and show the optimistic
+checks. Further metadata edits queue behind that task's progress and reapply only the
+fields explicitly edited, retaining later checkbox changes. Only locally confirmed version
+transitions may rebase a draft; other users' changes retain conflict protection. Keep Save's
+pending state local while queued. Real checkbox failures offer Retry/Discard inside the
+open dialog as well as on the page; never show a waiting error for a healthy pending save.

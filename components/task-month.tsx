@@ -6,7 +6,7 @@ import { TaskTableCard } from "./task-table-card";
 
 export function TaskMonth({ tasks, today, assignmentActions, onEdit, onUpdate }: {
   tasks: Task[]; today: string; assignmentActions?: ReactNode;
-  onEdit: (task: Task) => void; onUpdate: (task: Task) => Promise<boolean>;
+  onEdit: (task: Task) => void; onUpdate: (task: Task, baseTask?:Task) => Promise<boolean>;
 }) {
   return <div className="space-y-3 p-2 sm:p-3">
     {assignmentActions}

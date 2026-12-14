@@ -6,7 +6,7 @@ import { useWorkspaceData } from "./workspace-data";
 import { useTaskActions } from "./task-actions";
 import { Checkbox } from "./ui/checkbox";
 
-export function TaskCompletionCheckbox({ task, onUpdate }: { task: Task; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskCompletionCheckbox({ task, onUpdate }: { task: Task; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean> }) {
   const { saving,progressPending } = useWorkspaceData();
   const {progress}=useTaskActions();
   const pending=progressPending(task.id);

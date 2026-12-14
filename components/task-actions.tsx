@@ -5,7 +5,7 @@ import type { ProgressChange } from "@/lib/task-progress-queue";
 import type { Task } from "@/lib/preview-tasks";
 
 export type NewTaskDefaults = { date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string; project?: string };
-type Actions = { progress:(task:Task,change:ProgressChange)=>Promise<void>; create: (defaults?: NewTaskDefaults) => void; open: (task: Task) => void; update: (task: Task) => Promise<boolean> };
+type Actions = { progress:(task:Task,change:ProgressChange)=>Promise<void>; create: (defaults?: NewTaskDefaults) => void; open: (task: Task) => void; update: (task: Task, baseTask?:Task) => Promise<boolean> };
 const TaskActions = createContext<Actions | null>(null);
 
 export function TaskActionsProvider({ children, ...actions }: Actions & { children: ReactNode }) {

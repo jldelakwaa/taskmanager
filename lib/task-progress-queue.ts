@@ -4,14 +4,24 @@ export type ProgressChange={status:Status}|{subtaskId:string;done:boolean};
 type Field<T>={value:T;sequence:number};
 type Entry={id:string;scope:string;status?:Field<Status>;checks:Map<string,Field<boolean>>;running:boolean;ready:boolean;failed:boolean;reloading:boolean;message:string;timer?:ReturnType<typeof setTimeout>};
 export type ProgressView={id:string;scope:string;status?:Status;checks:Record<string,boolean>;pending:boolean;failed:boolean;message:string};
-type Dependencies={scope:()=>string;task:(id:string)=>Task|undefined;write:(id:string,body:{version:number|undefined;status?:Status;subtasks?:Task['subtasks']})=>Promise<void>;reload:(id:string)=>Promise<void>;change:()=>void;fatal?:(id:string,error:unknown)=>void};
+type Dependencies={scope:()=>string;task:(id:string)=>Task|undefined;write:(id:string,body:{version:number|undefined;status?:Status;subtasks?:Task['subtasks']})=>Promise<number|void>;reload:(id:string)=>Promise<void>;change:()=>void;fatal?:(id:string,error:unknown)=>void};
 /** Checkbox intents are merged by field and serialized per task, with bounded parallelism. */
 export class TaskProgressQueue {
+ private jobs=new Map<string,Promise<boolean>>();private holds=new Set<string>();private waiters=new Set<()=>void>();private epoch=0;
+ private versions=new Map<string,Map<number|undefined,number|undefined>>();
+ recordVersion(id:string,from:number|undefined,to:number|undefined){if(from===to)return;let links=this.versions.get(id);if(!links){links=new Map();this.versions.set(id,links);}links.set(from,to);}
+ canRebase(id:string,from:number|undefined,to:number|undefined){const seen=new Set<number|undefined>();while(from!==to){if(seen.has(from)||!this.versions.get(id)?.has(from))return false;seen.add(from);from=this.versions.get(id)!.get(from);}return true;}
+ private settled(id:string,scope:string,epoch:number):Promise<boolean>{return new Promise(resolve=>{const check=()=>{if(this.disposed||epoch!==this.epoch||this.deps.scope()!==scope){this.waiters.delete(check);resolve(false);return;}const entry=this.entries.get(id);if(entry?.failed&&!entry.reloading){this.waiters.delete(check);resolve(false);}else if(!entry){this.waiters.delete(check);resolve(true);}};this.waiters.add(check);check();});}
+ runAfterProgress(id:string,action:()=>Promise<boolean>):Promise<boolean>{
+  const scope=this.deps.scope(),epoch=this.epoch,previous=this.jobs.get(id);
+  const job=(async()=>{if(previous)await previous.catch(()=>false);if(!await this.settled(id,scope,epoch))return false;this.holds.add(id);try{return await action();}finally{if(epoch===this.epoch){this.holds.delete(id);this.pump();}}})();
+  this.jobs.set(id,job);void job.finally(()=>{if(this.jobs.get(id)===job)this.jobs.delete(id);}).catch(()=>{});return job;
+ }
  private entries=new Map<string,Entry>();private sequence=0;private active=0;private disposed=false;private listeners=new Set<()=>void>();private view:ProgressView[]=[];
  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
  getSnapshot=()=>this.view;
  activate(){this.disposed=false;}
- private publish(){this.view=[...this.entries.values()].map(e=>({id:e.id,scope:e.scope,status:e.status?.value,checks:Object.fromEntries([...e.checks].map(([id,field])=>[id,field.value])),pending:!e.failed||e.reloading,failed:e.failed,message:e.message}));this.deps.change();for(const listener of this.listeners)listener();}
+ private publish(){for(const check of this.waiters)check();this.view=[...this.entries.values()].map(e=>({id:e.id,scope:e.scope,status:e.status?.value,checks:Object.fromEntries([...e.checks].map(([id,field])=>[id,field.value])),pending:!e.failed||e.reloading,failed:e.failed,message:e.message}));this.deps.change();for(const listener of this.listeners)listener();}
  private deps:Dependencies;private delay:number;private concurrency:number;
  constructor(deps:Dependencies={scope:()=>"",task:()=>undefined,write:async()=>{},reload:async()=>{},change:()=>{}},delay=100,concurrency=3){this.deps=deps;this.delay=delay;this.concurrency=concurrency;}
  configure(deps:Dependencies){this.deps=deps;}
@@ -30,15 +40,15 @@ export class TaskProgressQueue {
  optimistic(task:Task){const e=this.entries.get(task.id);if(!e||e.scope!==this.deps.scope()||e.failed)return task;return applyProgressView(task,{id:e.id,scope:e.scope,status:e.status?.value,checks:Object.fromEntries([...e.checks].map(([id,field])=>[id,field.value])),pending:true,failed:false,message:''});}
  pending(id:string){const e=this.entries.get(id);return !!e&&e.scope===this.deps.scope()&&(!e.failed||e.reloading);}
  hasPending(){return [...this.entries.keys()].some(id=>this.pending(id));}
- hasUnsaved(){return [...this.entries.values()].some(e=>e.scope===this.deps.scope());}
+ hasUnsaved(){return this.jobs.size>0 || [...this.entries.values()].some(e=>e.scope===this.deps.scope());}
  errors(){return [...this.entries.values()].filter(e=>e.scope===this.deps.scope()&&e.failed&&!e.reloading).map(e=>({id:e.id,title:this.deps.task(e.id)?.title||'Task',message:e.message}));}
  discard(id:string){const e=this.entries.get(id);if(!e||e.running||e.reloading)return;if(e.timer)clearTimeout(e.timer);this.entries.delete(id);this.publish();}
  async retry(id:string){const e=this.entries.get(id);if(!e||!e.failed||e.reloading)return;e.reloading=true;this.publish();try{await this.deps.reload(id);if(!this.valid(e))return;e.failed=false;e.message='';e.ready=true;}catch(error){if(this.valid(e))this.fail(e,error);}finally{e.reloading=false;if(this.valid(e)){this.publish();this.pump();}}}
- reset(){for(const e of this.entries.values())if(e.timer)clearTimeout(e.timer);if(this.entries.size){this.entries.clear();this.publish();}}
- dispose(){this.disposed=true;for(const e of this.entries.values())if(e.timer)clearTimeout(e.timer);this.entries.clear();this.view=[];this.listeners.clear();}
+ reset(){this.epoch++;this.versions.clear();this.jobs.clear();this.holds.clear();for(const e of this.entries.values())if(e.timer)clearTimeout(e.timer);this.entries.clear();this.publish();}
+ dispose(){this.disposed=true;this.epoch++;for(const check of this.waiters)check();this.jobs.clear();this.holds.clear();this.versions.clear();for(const e of this.entries.values())if(e.timer)clearTimeout(e.timer);this.entries.clear();this.view=[];this.listeners.clear();}
  private valid(e:Entry){return !this.disposed&&this.entries.get(e.id)===e&&e.scope===this.deps.scope();}
  private fail(e:Entry,error:unknown){e.failed=true;e.ready=false;e.message=error instanceof Error?error.message:'Could not save checkbox changes.';this.deps.fatal?.(e.id,error);}
- private pump(){if(this.disposed)return;for(const e of this.entries.values()){if(this.active>=this.concurrency)break;if(!this.valid(e)||e.running||e.failed||e.reloading||!e.ready)continue;void this.flush(e);}}
+ private pump(){if(this.disposed)return;for(const e of this.entries.values()){if(this.active>=this.concurrency)break;if(!this.valid(e)||this.holds.has(e.id)||e.running||e.failed||e.reloading||!e.ready)continue;void this.flush(e);}}
  private async flush(e:Entry){e.running=true;e.ready=false;this.active++;this.publish();try{
   while(this.valid(e)){
    const base=this.deps.task(e.id);if(!base)throw new Error('This task is no longer available.');
@@ -48,7 +58,7 @@ export class TaskProgressQueue {
    const desired=this.optimistic(base),body:{version:number|undefined;status?:Status;subtasks?:Task['subtasks']}={version:base.version};
    if((status||checks.size)&&desired.status!==base.status)body.status=desired.status;
    if(checks.size&&JSON.stringify(desired.subtasks)!==JSON.stringify(base.subtasks))body.subtasks=desired.subtasks;
-   if(body.status!==undefined||body.subtasks!==undefined)await this.deps.write(e.id,body);
+   if(body.status!==undefined||body.subtasks!==undefined){const version=await this.deps.write(e.id,body);if(this.valid(e))this.recordVersion(e.id,base.version,typeof version === "number" ? version : this.deps.task(e.id)?.version);}
    if(!this.valid(e))return;
    if(status?.sequence===e.status?.sequence)e.status=undefined;
    for(const [id,value] of checks)if(e.checks.get(id)?.sequence===value.sequence)e.checks.delete(id);
