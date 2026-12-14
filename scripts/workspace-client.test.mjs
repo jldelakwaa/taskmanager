@@ -5,7 +5,7 @@ import { validateRichDocument, richTextPlainText, plainTextDocument } from "../l
 import { birthdaysOnDate } from "../lib/birthdays.ts";
 import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
-import { loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
+import { sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks, calendarDays } from "../lib/preview-tasks.ts";
 
@@ -274,4 +274,19 @@ test("period navigation accepts readable dates and ISO entry without coercing in
   assert.equal(parsePeriod("2026-12","month"),"2026-12");assert.equal(parsePeriod("2028-02-29","date"),"2028-02-29");assert.equal(parsePeriod("february 29 2028","date"),"2028-02-29");
   for(const date of ["February 29, 2027","2026-02-30","2026-13-01","February 31, 2026","12/14/2026","December","December 0, 2026"])assert.equal(parsePeriod(date,"date"),null);
   assert.equal(parsePeriod("2026-13","month"),null);assert.equal(parsePeriod("February 2026","month"),"2026-02");
+});
+
+
+test("schedule sorting follows displayed end dates and leaves undated tasks last", () => {
+  const tasks = [
+    { id: "late", title: "Late", endDate: "2026-12-20", dueDate: "2026-12-01", date: "2026-12-10", time: "09:00" },
+    { id: "early", title: "Early", endDate: "2026-12-15", dueDate: "2026-12-30", date: "2026-12-10", time: "" },
+    { id: "legacy", title: "Legacy", dueDate: "2026-12-18", date: "", time: "" },
+    { id: "timed", title: "Timed", date: "2026-12-16", time: "09:00" },
+    { id: "none", title: "None", date: "", time: "" },
+  ];
+  assert.equal(taskScheduleEnd(tasks[0]), "2026-12-20");
+  assert.deepEqual(sortTaskRows(tasks, { key: "schedule", descending: false }).map(task => task.id), ["early", "timed", "legacy", "late", "none"]);
+  assert.deepEqual(sortTaskRows(tasks, { key: "schedule", descending: true }).map(task => task.id), ["late", "legacy", "timed", "early", "none"]);
+  assert.equal(tasks[0].id, "late");
 });

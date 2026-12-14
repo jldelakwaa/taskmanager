@@ -23,7 +23,7 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
   const [endTime, setEndTime] = useState(task.endTime || "");
   const form = useRef<HTMLFormElement>(null);
   const initialEnd = task.endDate || task.dueDate || "";
-  const label = field === "deadline" ? "deadline" : "scheduled date";
+  const label = field === "deadline" ? "end date" : "start date";
   const busy = pending || saving;
   if (!onUpdate || (remote && role !== "Admin")) return <span>{children}</span>;
   return <Popover open={open} onOpenChange={next => {
@@ -31,7 +31,7 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
     if (next) { setDate(task.date); setEndDate(initialEnd); setTime(task.time); setEndTime(task.endTime || ""); setFailed(false); }
     setOpen(next);
   }}>
-    <PopoverTrigger asChild><Button type="button" variant="ghost" className="-ml-2 h-auto min-h-9 justify-start px-2 text-left text-xs font-normal whitespace-normal" disabled={busy} aria-label={`Edit ${label} for ${task.title}`} title={`Edit ${label} for ${task.title}`}>{children}</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button type="button" variant="ghost" className="h-auto min-h-9 justify-start px-0 text-left text-xs font-normal whitespace-normal hover:bg-transparent" disabled={busy} aria-label={`Edit ${label} for ${task.title}`} title={`Edit ${label} for ${task.title}`}>{children}</Button></PopoverTrigger>
     <PopoverContent aria-label={`Edit ${label}`} className="max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto" collisionPadding={16} onOpenAutoFocus={event => {
       event.preventDefault(); form.current?.querySelector<HTMLInputElement>(`[name="${field === "deadline" ? "endDate" : "date"}"]`)?.focus();
     }} onInteractOutside={event => { if (busy) event.preventDefault(); }} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>

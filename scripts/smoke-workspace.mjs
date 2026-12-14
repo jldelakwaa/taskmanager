@@ -859,11 +859,11 @@ try {
       assert.equal(await taskTable.getByRole("columnheader").filter({ hasText: "Priority" }).getAttribute("aria-sort"), "ascending");
       await taskTable.getByRole("button", { name: "Sort by priority", exact: true }).click();
       assert.match(await firstTask.innerText(), /Shared inspection/);
-      await taskTable.getByRole("button", { name: "Sort by deadline", exact: true }).click();
+      await taskTable.getByRole("button", { name: "Sort by schedule", exact: true }).click();
       assert.match(await firstTask.innerText(), /Shared inspection/);
-      await taskTable.getByRole("button", { name: "Sort by deadline", exact: true }).click();
+      await taskTable.getByRole("button", { name: "Sort by schedule", exact: true }).click();
       assert.match(await firstTask.innerText(), /Shared inspection/);
-      assert.match(await taskTable.locator("tbody tr").last().innerText(), /No deadline/);
+      assert.match(await taskTable.locator("tbody tr").last().innerText(), /No end/);
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const editTaskBox = await taskTable.getByRole("button", { name: "Edit Unscheduled review", exact: true }).boundingBox();
       assert.ok(editTaskBox.x >= 0 && editTaskBox.x + editTaskBox.width <= width, "Task table actions stay visible on mobile");

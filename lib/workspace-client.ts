@@ -75,13 +75,19 @@ export function returnTaskToTodo(task: Task): Task {
   return { ...task, status: "To do", date: "", time: "", endDate: "", endTime: "", ...(task.endDate && task.endDate === task.dueDate ? { dueDate: "" } : {}) };
 }
 
-export type TaskSort = { key: "priority" | "deadline"; descending: boolean } | null;
+export type TaskSort = { key: "priority" | "deadline" | "schedule"; descending: boolean } | null;
+export function taskScheduleEnd(task: Pick<Task, "endDate" | "dueDate" | "date" | "time">) {
+  return task.endDate || task.dueDate || (task.time ? task.date : "");
+}
+
 export function sortTaskRows(tasks: Task[], sort: TaskSort) {
   if (!sort) return tasks;
   const rank = { High: 0, Medium: 1, Low: 2 };
   return [...tasks].sort((a, b) => {
-    if (sort.key === "deadline") { if (!a.dueDate && b.dueDate) return 1; if (a.dueDate && !b.dueDate) return -1; }
-    const comparison = sort.key === "priority" ? rank[a.priority] - rank[b.priority] : (a.dueDate || "").localeCompare(b.dueDate || "");
+    const aDate = sort.key === "schedule" ? taskScheduleEnd(a) : a.dueDate || "";
+    const bDate = sort.key === "schedule" ? taskScheduleEnd(b) : b.dueDate || "";
+    if (sort.key !== "priority") { if (!aDate && bDate) return 1; if (aDate && !bDate) return -1; }
+    const comparison = sort.key === "priority" ? rank[a.priority] - rank[b.priority] : aDate.localeCompare(bDate);
     return comparison ? comparison * (sort.descending ? -1 : 1) : a.title.localeCompare(b.title);
   });
 }

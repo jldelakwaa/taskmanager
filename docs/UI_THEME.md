@@ -438,7 +438,9 @@ Use the suites' temporary databases; do not write production data for a UI check
 - Table and Daily use solid brand-blue headers and neutral rows. Keep status and
   priority edits compact and transparent; project bubbles sit beside task names
   and are omitted when no project is assigned. Creation shortcuts read + Task.
-  Date cells open a compact schedule popover, preserving role permissions,
+  Keep task rows compact with 8px vertical cell padding. A single Schedule column
+  shows start/end date bubbles (including times when set), each opening the compact
+  schedule popover. End dates retain overdue emphasis and sorting. Preserve role permissions,
   date/time validation, versioned saves, visible pending/error states and timezone.
   Calendar retains the task palette and quiet completed-event colors.
 - Checklist editing uses shared success-ghost/destructive-ghost icon variants:

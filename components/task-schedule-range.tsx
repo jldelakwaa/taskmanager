@@ -1,0 +1,28 @@
+"use client";
+
+import type { Task } from "@/lib/preview-tasks";
+import { taskDeadline, taskScheduleEnd } from "@/lib/workspace-client";
+import { cn } from "@/lib/utils";
+import { TaskSchedulePopover } from "./task-schedule-popover";
+import { Badge } from "./ui/badge";
+
+function dateLabel(date: string, time?: string) {
+  const value = new Date(`${date}T${time || "12:00"}:00`);
+  if (!Number.isFinite(value.getTime())) return date;
+  return new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", ...(time ? { hour: "numeric", minute: "2-digit" } : {}) }).format(value);
+}
+
+/** One compact schedule range for both Table and Daily. */
+export function TaskScheduleRange({ task, today, onUpdate }: { task: Task; today: string; onUpdate?: (task: Task) => Promise<boolean> }) {
+  const end = taskScheduleEnd(task);
+  const deadline = taskDeadline({ ...task, dueDate: end }, today);
+  return <div className="flex items-center gap-1.5 whitespace-nowrap" aria-label="Task schedule">
+    <TaskSchedulePopover task={task} field="schedule" onUpdate={onUpdate}>
+      <Badge variant="outline" className="rounded-full bg-muted/50 font-normal" title={task.date ? `Start: ${dateLabel(task.date, task.time)}` : "No start date"}>{task.date ? dateLabel(task.date, task.time) : "No start"}</Badge>
+    </TaskSchedulePopover>
+    <span aria-hidden="true" className="text-muted-foreground">–</span>
+    <TaskSchedulePopover task={task} field="deadline" onUpdate={onUpdate}>
+      <Badge variant="outline" className={cn("rounded-full bg-primary/10 font-normal text-task-blue-fg", deadline === "overdue" && "border-destructive/25 bg-destructive/10 text-destructive")} title={end ? `End: ${dateLabel(end, task.endTime)}${deadline === "overdue" ? " · Overdue" : deadline === "today" ? " · Due today" : ""}` : "No end date"}>{end ? dateLabel(end, task.endTime) : "No end"}</Badge>
+    </TaskSchedulePopover>
+  </div>;
+}
