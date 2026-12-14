@@ -459,7 +459,8 @@ Use the suites' temporary databases; do not write production data for a UI check
   unfinished carryover and unscheduled work. Other periods load on demand inside
   the existing shell. Keep version/race protection and server role scope. Monthly
   overview metrics and lifetime project/member totals come from server aggregates.
-- Project/member counts link to /tasks with stable IDs, month and Table mode.
+- Member counts link to /tasks with stable IDs, month and Table mode.
+  Project rows and task counts expand their own task table in place.
   Task filters live in URL parameters and survive refresh/Back. Native history
   updates avoid a server navigation on each filter/search change.
 - Overview uses shared month navigation and Today/Overdue/Unassigned shortcuts.
@@ -476,3 +477,17 @@ Use the suites' temporary databases; do not write production data for a UI check
   updates always recheck company membership and current task visibility.
 - Reports uses the shared worded PeriodPicker with a keyboard-accessible native
   chooser and the existing date validation.
+
+- Projects expands one project at a time using accessible name/chevron controls.
+  Fetch all active tasks for that project on demand through the paginated,
+  admin-only project filter; preserve company scope and record versions. Cache
+  reopening and retry failures in place. Keep lifetime totals aligned with the
+  default All tasks scope; Month is an optional local filter.
+- Expanded projects use the same TasksTable, completion/checklist controls,
+  status/priority/date editors and shared Task details/Create task modals as Tasks.
+  + Task preselects the project. Task saves update the same records without leaving
+  Projects. Bound the inner table's scroll area and keep its header visible.
+- Projects keeps totals/progress visible beneath the name on mobile, rather than
+  requiring horizontal scrolling to read project summaries. Task tables retain
+  their own horizontal scroll and action column. Task creation/details preserve
+  the expanded project and page position; no archive controls are restored.

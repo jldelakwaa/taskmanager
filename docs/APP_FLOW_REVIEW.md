@@ -18,7 +18,7 @@ Existing records and historical activity are preserved.
 
 ## Navigation and Overview
 
-- Project/member totals open Table mode with stable IDs in URL filters.
+- Projects expand an inline task table with full history loaded on demand, optional month filtering, and shared task creation/details controls. Member totals open Table mode with stable IDs in URL filters.
 - Filters survive reload and Back. Local query updates are synchronous and do
   not cause a server navigation per search/filter change.
 - Overview has month navigation and Today, Overdue and Unassigned shortcuts.
@@ -58,7 +58,7 @@ Existing records and historical activity are preserved.
 
 ## Validation
 
-- Lint, production build and 79 workspace/client/database tests passed.
+- Lint, production build and 81 workspace/client/database tests passed.
 - Full workspace, company, navigation, task-layout and improvements browser suites passed.
 - Improvements cover the 400-record scope fixture, project/member URLs and Back,
   duplicate resets and original preservation, None-project preservation, notification

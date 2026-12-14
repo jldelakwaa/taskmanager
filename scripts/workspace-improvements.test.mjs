@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { migrateWorkspace } from "./migrate-workspace.mjs";
-import { bootstrapWorkspace, mutateRecord, readWorkspaceSnapshot, readTask } from "../lib/workspace-store.mjs";
+import { bootstrapWorkspace, mutateRecord, readWorkspaceSnapshot, readTask, listRecords } from "../lib/workspace-store.mjs";
 import { readNotifications, updateNotifications } from "../lib/notification-store.mjs";
 
 test("monthly loading, summaries and private notifications",async t => {
@@ -36,6 +36,19 @@ test("monthly loading, summaries and private notifications",async t => {
       assert.equal((await readTask(pool,"one","member",current.id)).id,current.id);await assert.rejects(readTask(pool,"two","member",current.id),reject(404));await assert.rejects(readTask(pool,"one","member",old.id),reject(404));
       const midnight=await save("admin",null,{title:"Midnight boundary",status:"Done",scheduledStart:"2026-12-31T15:00:00Z",scheduledEnd:"2026-12-31T16:00:00Z"});
       const january=await readWorkspaceSnapshot(pool,"one","admin",{month:"2027-01"});assert.equal(january.summary.completed,0);assert.equal(january.tasks.some(row => row.id===midnight.id),true,"padding still supplies adjacent-month calendar cells");
+    });
+    await t.test("project lists include full history with pagination and enforce company/admin scope",async() => {
+      const project=await mutateRecord(pool,"one","admin","projects",null,{name:"Project history"});
+      const otherProject=await mutateRecord(pool,"one","admin","projects",null,{name:"Other project"});
+      await query(`INSERT INTO tm_task(id,workspace_id,project_id,title,status,priority,all_day_date,due_date,completed_at,created_by) SELECT md5('project-page-' || n)::uuid,'one',$1,'Project row ' || n,'Done','Low','2000-01-01','2000-01-01',now(),'admin' FROM generate_series(1,102) n`,[project.id]);
+      await save("admin",null,{title:"Other project record",projectId:otherProject.id});
+      await save("admin",null,{title:"Archived history",projectId:project.id,archived:true});
+      const first=await listRecords(pool,"one","admin","tasks",{project:project.id,limit:"100"});assert.equal(first.items.length,100);assert.ok(first.items.every(row=>row.project_id===project.id && !row.archived_at));assert.ok(first.nextCursor);
+      const next=await listRecords(pool,"one","admin","tasks",{project:project.id,limit:"100",cursor:first.nextCursor});assert.equal(next.items.length,2);assert.equal(next.nextCursor,null);assert.equal(new Set([...first.items,...next.items].map(row=>row.id)).size,102);
+      await assert.rejects(listRecords(pool,"one","member","tasks",{project:project.id}),reject(403));
+      await assert.rejects(listRecords(pool,"two","other","tasks",{project:project.id}),reject(404));
+      await assert.rejects(listRecords(pool,"one","admin","tasks",{project:"invalid"}),reject(400));
+      await assert.rejects(listRecords(pool,"one","admin","tasks",{project:project.id,archived:"true"}),reject(400));
     });
     await t.test("notifications are deduplicated, tenant-private and filtered by current task access",async() => {
       let inbox=await readNotifications(pool,"one","member");assert.equal(inbox.items.length,1);assert.equal(inbox.items[0].kind,"assigned");

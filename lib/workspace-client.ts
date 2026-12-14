@@ -142,7 +142,7 @@ type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owne
 type MemberRow = { birthday_month?: number; birthday_day?: number; user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
 export type TaskRow = { color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
-export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
+export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; loadedProjects?: string[]; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[]; period?: TaskPeriod; summary?: WorkspaceSummary; notificationUnread?: number };
 
 export async function loadWorkspace(month?: string): Promise<WorkspaceSnapshot> {
@@ -168,6 +168,14 @@ export function mergePeriodSnapshot(current: WorkspaceSnapshot | null, next: Wor
   const merged=new Map(tasks.map(task => [task.id,task]));
   for (const task of next.tasks) if ((merged.get(task.id)?.version || 0) <= (task.version || 0)) merged.set(task.id,task);
   return {...next,tasks:[...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId),summaries:{...current.summaries,...next.summaries}};
+}
+
+/** Replace one complete project list while preserving other projects and newer saved rows. */
+export function mergeProjectTasks(snapshot: WorkspaceSnapshot, projectId: string, rows: TaskRow[]): WorkspaceSnapshot {
+  const received=new Map(rows.filter(row => !row.archived_at && row.project_id === projectId).map(row => [row.id,mapTaskRow(row,snapshot.directory)]));
+  const merged=new Map(snapshot.tasks.filter(task => task.projectId !== projectId || received.has(task.id)).map(task => [task.id,task]));
+  for(const task of received.values()) if((merged.get(task.id)?.version || 0)<=(task.version || 0)) merged.set(task.id,task);
+  return {...snapshot,tasks:[...merged.values()].filter(task => snapshot.role === "Admin" || task.assignee === snapshot.userId),loadedProjects:[...new Set([...(snapshot.loadedProjects || []),projectId])]};
 }
 
 /** Map the authoritative mutation response using the same rules as initial load. */

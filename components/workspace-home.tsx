@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskActionsProvider, type NewTaskDefaults } from "./task-actions";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { companyLanding, companyNavigation } from "@/lib/role-navigation.mjs";
@@ -125,7 +126,7 @@ function WorkspaceContent({
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [includeEarlier, setIncludeEarlier] = useState(true);
   const [localDailyDate, setDailyDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : today);
-  const [newDefaults, setNewDefaults] = useState<{date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string}>({});
+  const [newDefaults, setNewDefaults] = useState<NewTaskDefaults>({});
   const [localMonth, setMonth] = useState(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(params.get("month") || "") ? params.get("month") + "-01" : today.slice(0, 7) + "-01");
   const [duplicateFrom, setDuplicateFrom] = useState<Task | undefined>();
   const openedTask = useRef<string | null>(null);
@@ -207,7 +208,7 @@ function WorkspaceContent({
     }
   }
 
-  function openNew(defaults: { date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string } = {}) {
+  function openNew(defaults: NewTaskDefaults = {}) {
     if (saving) return;
     setDuplicateFrom(undefined);setNewDefaults(defaults);
     setEditing(null);
@@ -264,7 +265,7 @@ function WorkspaceContent({
   const refreshAction = remote && <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
-    <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
+    <TaskActionsProvider create={openNew} open={openTask} update={updateTask}><WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
@@ -307,7 +308,7 @@ function WorkspaceContent({
           template={duplicateFrom}
           onDuplicate={duplicateTask}
           initialAssignee={newDefaults.assignee ?? (assignee === "__mine" ? userId || undefined : !["all","__unassigned"].includes(assignee) ? assignee : undefined)}
-          initialProject={projectFilter !== "all" ? projectFilter : undefined}
+          initialProject={newDefaults.project ?? (projectFilter !== "all" ? projectFilter : undefined)}
           initialEndDate={newDefaults.endDate}
           initialTime={newDefaults.time}
           initialEndTime={newDefaults.endTime}
@@ -332,7 +333,7 @@ function WorkspaceContent({
           <Button onClick={() => { completion.resolve(true); setCompletion(null); }}>Mark task Done</Button>
         </FormDialogFooter>
       </FormDialog>}
-    </WorkspaceShell>
+    </WorkspaceShell></TaskActionsProvider>
   );
 }
 
@@ -426,7 +427,7 @@ function TaskDialog({
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={source?.priority ?? "Low"} /></FormField>;
   const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
   const selectedProject = source ? source.projectId || "" : initialProject || "";
-  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source?.project === "No project" ? "" : source?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
+  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"

@@ -5,7 +5,7 @@ import { validateRichDocument, richTextPlainText, plainTextDocument } from "../l
 import { birthdaysOnDate } from "../lib/birthdays.ts";
 import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
-import { mergePeriodSnapshot, summarizeTasks, taskInPeriod, sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
+import { mergeProjectTasks, mergePeriodSnapshot, summarizeTasks, taskInPeriod, sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks, calendarDays } from "../lib/preview-tasks.ts";
 
@@ -313,4 +313,15 @@ test("period caches discard tasks and privileged totals on role, user or company
   assert.equal(mergePeriodSnapshot(prior,{...next,role:"Admin",userId:"other"}).tasks.length,0);
   assert.equal(mergePeriodSnapshot(prior,{...next,role:"Admin",directory:{...directory,settings:{...directory.settings,companyId:"two"}}}).tasks.length,0);
   const same=mergePeriodSnapshot(prior,{...next,role:"Admin"});assert.equal(same.tasks.length,1);assert.equal(same.summaries["2020-01"].total,10);
+});
+
+
+test("complete project lists replace stale rows without losing other projects or newer saved versions", () => {
+  const directory={settings:{companyId:"one",timezone:"Asia/Manila"},members:[],projects:[{id:"a",name:"A"},{id:"b",name:"B"}]};
+  const base={id:"kept",version:3,title:"Newer",projectId:"a",project:"A",date:"2000-01-01",status:"Done",assignee:"admin"};
+  const snapshot={directory,role:"Admin",userId:"admin",tasks:[base,{...base,id:"moved",version:1},{...base,id:"other",projectId:"b",project:"B"}]};
+  const row={id:"kept",version:2,title:"Older",project_id:"a",assignee_id:"admin",description:"",status:"Done",priority:"Low",all_day_date:"2000-01-01",due_date:"2000-01-01",scheduled_start:null,scheduled_end:null,archived_at:null};
+  const result=mergeProjectTasks(snapshot,"a",[row,{...row,id:"incoming",version:1},{...row,id:"wrong",project_id:"b"}]);
+  assert.deepEqual(result.tasks.map(task=>task.id),["kept","other","incoming"]);assert.equal(result.tasks[0].title,"Newer");assert.deepEqual(result.loadedProjects,["a"]);assert.equal(snapshot.tasks.length,3);
+  const empty=mergeProjectTasks(result,"a",[]);assert.deepEqual(empty.tasks.map(task=>task.id),["other"]);assert.deepEqual(empty.loadedProjects,["a"]);
 });

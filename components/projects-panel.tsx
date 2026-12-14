@@ -1,87 +1,56 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { FolderClosed, Pencil, Plus, Search } from "lucide-react";
-import Link from "next/link";
+import { Fragment, useEffect, useId, useState } from "react";
+import { ChevronDown, ChevronRight, FolderClosed, Pencil, Plus, Search } from "lucide-react";
 import { workspaceToday } from "@/lib/workspace-client";
 import type { Project } from "@/lib/workspace-directory";
 import { useWorkspaceData } from "./workspace-data";
+import { useTaskActions } from "./task-actions";
+import { ProjectTasks } from "./project-tasks";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Progress } from "./ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
-export function ProjectsPanel({ onEdit }: {
-  onEdit: (project: Project | null) => void;
-}) {
-  const { directory, saving, remote, summaryFor, ensureMonth } = useWorkspaceData();
-  const month=workspaceToday(directory.settings.timezone).slice(0,7);
+export function ProjectsPanel({ onEdit }: {onEdit:(project:Project | null)=>void}) {
+  const {directory,saving,remote,summaryFor,ensureMonth}=useWorkspaceData();
+  const actions=useTaskActions();
+  const today=workspaceToday(directory.settings.timezone),month=today.slice(0,7);
   useEffect(() => {void ensureMonth(month);},[month,ensureMonth]);
   const summary=summaryFor(month);
-  const [query, setQuery] = useState("");
-  const id = useId();
-  const projects = directory.projects.filter(project =>
-    !project.archived &&
-    `${project.name} ${project.description}`.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-
-  return (
-    <section aria-label="Project directory" className="min-w-0 space-y-4 text-sm text-foreground">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground" role="status">{projects.length} {projects.length === 1 ? "project" : "projects"}</p>
-        <Button disabled={saving} onClick={() => onEdit(null)}><Plus aria-hidden="true" />New project</Button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="relative w-full sm:max-w-xs">
-          <Label htmlFor={`${id}-search`} className="sr-only">Search projects</Label>
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-          <Input id={`${id}-search`} placeholder="Find a project…" className="bg-card pl-9" value={query} onChange={event => setQuery(event.target.value)} />
-        </div>
-      </div>
-      <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-        <Table className="min-w-[720px]" containerProps={{ role: "region", "aria-label": "Projects table", tabIndex: 0 }}>
-          <TableHeader>
-            <TableRow className="border-border">
-              <TableHead scope="col" className="px-4 text-shell-header-foreground">Project</TableHead>
-              <TableHead scope="col" className="px-4 text-shell-header-foreground" title="All recorded tasks">Total tasks</TableHead>
-              <TableHead scope="col" className="px-4 text-shell-header-foreground">Completion</TableHead>
-              <TableHead scope="col" className="sticky right-0 bg-shell-header px-4 text-shell-header-foreground">Actions</TableHead>
+  const [query,setQuery]=useState("");
+  const [expanded,setExpanded]=useState<string | null>(null);
+  const id=useId();
+  const projects=directory.projects.filter(project => !project.archived && `${project.name} ${project.description}`.toLowerCase().includes(query.trim().toLowerCase()));
+  function toggle(project:Project) {setExpanded(current => current === project.id ? null : project.id);}
+  return <section aria-label="Project directory" className="min-w-0 space-y-4 text-sm text-foreground">
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="relative min-w-0 flex-1 basis-full sm:basis-0 sm:max-w-xs"><Label htmlFor={`${id}-search`} className="sr-only">Search projects</Label><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input id={`${id}-search`} placeholder="Find a project…" className="bg-card pl-9" value={query} onChange={event=>setQuery(event.target.value)} /></div>
+      <span className="text-xs text-muted-foreground" role="status">{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
+      <Button className="ml-auto" disabled={saving} onClick={()=>onEdit(null)}><Plus aria-hidden="true" />New project</Button>
+    </div>
+    <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+      <Table className="table-fixed" containerProps={{role:"region","aria-label":"Projects table",tabIndex:0}}>
+        <colgroup><col /><col className="w-0 md:w-28" /><col className="w-0 md:w-52" /><col className="w-24" /></colgroup>
+        <TableHeader><TableRow className="border-border"><TableHead scope="col" className="px-3">Project</TableHead><TableHead scope="col" className="px-0 md:px-3" title="All recorded tasks"><span className="hidden md:inline">Total tasks</span></TableHead><TableHead scope="col" className="px-0 md:px-3"><span className="hidden md:inline">Completion</span></TableHead><TableHead scope="col" className="px-3">Actions</TableHead></TableRow></TableHeader>
+        <TableBody>{projects.map(project=>{
+          const counts=summary?.projects[project.id] || summary?.projects[project.name] || {total:0,done:0};
+          const percent=counts.total ? Math.round(counts.done/counts.total*100) : 0;
+          const open=expanded === project.id,panelId=`${id}-tasks-${project.id}`,Icon=open ? ChevronDown : ChevronRight;
+          return <Fragment key={project.id}>
+            <TableRow className={open ? "border-border bg-secondary/30" : "border-border"}>
+              <TableCell className="whitespace-normal px-3 py-3"><div className="flex min-w-0 items-start gap-1"><Button variant="ghost" size="icon" aria-label={`${open ? "Collapse" : "Expand"} tasks for ${project.name}`} title={`${open ? "Collapse" : "Expand"} tasks for ${project.name}`} aria-expanded={open} aria-controls={panelId} onClick={()=>toggle(project)}><Icon aria-hidden="true" /></Button><div className="min-w-0 flex-1"><Button variant="link" className="h-auto min-h-9 max-w-full justify-start px-0 text-left font-medium whitespace-normal text-foreground wrap-anywhere" aria-expanded={open} aria-controls={panelId} onClick={()=>toggle(project)}>{project.name}</Button>{project.description && <p className="line-clamp-1 text-xs text-muted-foreground" title={project.description}>{project.description}</p>}<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:hidden"><span>{summary ? counts.total : "—"} {counts.total === 1 ? "task" : "tasks"}</span>{counts.total>0 && <><span>{percent}%</span><Progress aria-label={`${project.name} completion`} value={percent} className="h-1.5 w-20" /></>}</div></div></div></TableCell>
+              <TableCell className="px-0 py-3 tabular-nums md:px-3"><div className="hidden md:block"><Button variant="link" className="h-8 px-0" aria-label={`View tasks for ${project.name}`} title={`View tasks for ${project.name}`} aria-expanded={open} aria-controls={panelId} onClick={()=>setExpanded(project.id)}>{summary ? counts.total : "—"}</Button></div></TableCell>
+              <TableCell className="px-0 py-3 md:px-3"><div className="hidden md:block">{counts.total ? <div className="space-y-2"><div className="flex justify-between gap-2 text-xs text-muted-foreground"><span>{counts.done}/{counts.total}</span><span>{percent}%</span></div><Progress aria-label={`${project.name} completion`} value={percent} className="h-1.5" /></div> : <span className="text-muted-foreground">—</span>}</div></TableCell>
+              <TableCell className="px-2 py-3"><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`} disabled={saving} onClick={()=>{setExpanded(project.id);actions.create({project:remote ? project.id : project.name,date:today});}}><Plus aria-hidden="true" /></Button><Button variant="ghost" size="icon" aria-label={`Edit ${project.name}`} title={`Edit ${project.name}`} disabled={saving} onClick={()=>onEdit(project)}><Pencil aria-hidden="true" /></Button></div></TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {projects.map(project => {
-              const assigned = summary?.projects[project.id] || summary?.projects[project.name] || {total:0,done:0};
-              const done = assigned.done;
-              const percent = assigned.total ? Math.round(done / assigned.total * 100) : 0;
-              return (
-                <TableRow key={project.id} className="border-border">
-                  <TableCell className="min-w-60 max-w-sm whitespace-normal p-4 wrap-anywhere">
-                    <strong className="font-medium">{project.name}</strong>
-                    {project.description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{project.description}</p>}
-                  </TableCell>
-                  <TableCell className="p-4 tabular-nums">{remote ? <Button variant="link" className="h-8 px-0" asChild><Link prefetch={false} href={`/tasks?view=table&project=${encodeURIComponent(project.id)}&month=${month}`} aria-label={`View tasks for ${project.name}`} title={`View tasks for ${project.name}`}>{summary ? assigned.total : "—"}</Link></Button> : assigned.total}</TableCell>
-                  <TableCell className="p-4">
-                    <div className="grid min-w-36 gap-2">
-                      <span className="text-xs text-muted-foreground">{done} of {assigned.total} completed</span>
-                      <Progress aria-label={`${project.name} completion`} value={percent} className="h-1.5" />
-                    </div>
-                  </TableCell>
-                  <TableCell className="sticky right-0 bg-card p-3">
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" aria-label={`Edit ${project.name}`} title={`Edit ${project.name}`} disabled={saving} onClick={() => onEdit(project)}><Pencil aria-hidden="true" /></Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {!projects.length && <TableRow><TableCell colSpan={4} className="h-40 p-6 text-center">
-              <FolderClosed aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" />
-              <h3 className="font-medium">No matching projects</h3>
-            </TableCell></TableRow>}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
-  );
+            {open && <TableRow className="hover:bg-transparent"><TableCell colSpan={4} className="bg-muted/30 p-0"><div id={panelId} className="min-w-0"><ProjectTasks project={project} today={today} /></div></TableCell></TableRow>}
+          </Fragment>;
+        })}
+        {!projects.length && <TableRow><TableCell colSpan={4} className="h-40 p-6 text-center"><FolderClosed aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">{query ? "No matching projects" : "No projects yet"}</h3></TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </div>
+  </section>;
 }

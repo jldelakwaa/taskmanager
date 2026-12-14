@@ -173,7 +173,7 @@ export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
   </div>;
 }
 
-export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks table", order, onOrder }:  { tasks: Task[]; today: string; onEdit: (task: Task) => void; onUpdate?: (task: Task) => Promise<boolean>; label?: string; order?: TaskSort; onOrder?: (sort: TaskSort) => void }) {
+export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks table", order, onOrder, scrollClassName, emptyLabel = "No matching tasks" }:    { tasks: Task[]; today: string; onEdit: (task: Task) => void; onUpdate?: (task: Task) => Promise<boolean>; label?: string; order?: TaskSort; onOrder?: (sort: TaskSort) => void; scrollClassName?: string; emptyLabel?: string }) {
   const { saving, remote, role } = useWorkspaceData();
   const [localSort, setLocalSort] = useState<TaskSort>(null);
   const sort = order === undefined ? localSort : order;
@@ -183,8 +183,8 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
     if (onOrder) onOrder(next); else setLocalSort(next);
   };
   return <div>
-    <Table className="min-w-[800px]" containerProps={{ role: "region", "aria-label": label, tabIndex: 0 }}>
-      <TableHeader className="bg-shell-header text-shell-header-foreground"><TableRow className="border-shell-header-foreground/15 hover:bg-transparent">
+    <Table className="min-w-[800px]" containerProps={{ role: "region", "aria-label": label, tabIndex: 0, className: scrollClassName }}>
+      <TableHeader className={cn("bg-shell-header text-shell-header-foreground",scrollClassName && "sticky top-0 z-10")}><TableRow className="border-shell-header-foreground/15 hover:bg-transparent">
         <TableHead scope="col" className="w-12 px-2"><span className="sr-only">Complete</span></TableHead>
         {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className="px-4 font-semibold text-shell-header-foreground">{label}</TableHead>)}
         {([{ key: "priority", label: "Priority" }, { key: "schedule", label: "Schedule" }] as const).map(column => {
@@ -202,7 +202,7 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
         <TableCell className="min-w-60 px-3 py-2" onClick={event => event.stopPropagation()}><TaskScheduleRange task={task} today={today} onUpdate={onUpdate} /></TableCell>
         <TableCell className="sticky right-0 bg-card px-3 py-2 group-hover/task-row:bg-surface-toolbar group-focus-within/task-row:bg-surface-toolbar"><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
       </TableRow>)}
-      {!tasks.length && <TableRow><TableCell colSpan={7} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">No matching tasks</h3></TableCell></TableRow>}
+      {!tasks.length && <TableRow><TableCell colSpan={7} className="h-40 p-6 text-center"><Search aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="font-medium">{emptyLabel}</h3></TableCell></TableRow>}
       </TableBody>
     </Table>
   </div>;

@@ -751,7 +751,7 @@ try {
       await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
       const projectTable = adminPage.getByRole("region", { name: "Projects table", exact: true });
       await projectTable.getByRole("row").filter({ hasText: "Live project" }).waitFor();
-      assert.match(await projectTable.innerText(), /1 of 2 completed/);
+      assert.match(await projectTable.innerText(), /50%/);
       assert.equal(await projectTable.getByRole("progressbar").getAttribute("aria-valuenow"), "50");
       const editBox = await projectTable.getByRole("button", { name: "Edit Live project", exact: true }).boundingBox();
       assert.ok(editBox.x >= 0 && editBox.x + editBox.width <= width, "Project actions remain visible on mobile");
