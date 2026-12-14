@@ -110,18 +110,46 @@ export function zonedInstant(date: string, time: string, timezone: string) {
   throw new Error("This local time does not exist in the workspace timezone. Choose another time.");
 }
 
+export type TaskPeriod = { month: string; from: string; to: string };
+export type TaskCounts = { total: number; done: number };
+export type WorkspaceSummary = { month: string; todayDate: string; total: number; inProgress: number; completed: number; onHold: number; overdue: number; unassigned: number; today: number; projects: Record<string, TaskCounts>; members: Record<string, TaskCounts> };
+export function workspaceToday(timezone = "Asia/Manila") {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(part => [part.type,part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+export function taskInPeriod(task: Task, period: TaskPeriod) {
+  return !task.date || !!task.dueDate && task.dueDate >= period.from && task.dueDate <= period.to || task.date <= period.to && (task.endDate || task.date) >= period.from || task.status !== "Done" && task.date < period.from;
+}
+export function summarizeTasks(tasks: Task[], month: string, today: string): WorkspaceSummary {
+  const result: WorkspaceSummary = { month, todayDate: today, total: 0, inProgress: 0, completed: 0, onHold: 0, overdue: 0, unassigned: 0, today: 0, projects: {}, members: {} };
+  for (const task of tasks.filter(task => taskInMonth(task,month,today))) {
+    result.total++;result.inProgress += Number(task.status === "In progress");result.completed += Number(task.status === "Done");result.onHold += Number(task.status === "On Hold");result.overdue += Number(taskDeadline(task,today) === "overdue");result.unassigned += Number(!task.assignee);result.today += Number(plannedOnDate(task,today));
+  }
+  for (const task of tasks) {
+    for (const [collection,key] of [[result.projects,task.projectId || task.project || ""],[result.members,task.assignee]] as const) { const counts = collection[key] ??= { total: 0, done: 0 };counts.total++;counts.done += Number(task.status === "Done"); }
+  }
+  return result;
+}
+function updateSummary(summary: WorkspaceSummary, before: Task | undefined, after: Task | undefined) {
+  const previous = summarizeTasks(before ? [before] : [],summary.month,summary.todayDate),next = summarizeTasks(after ? [after] : [],summary.month,summary.todayDate);
+  const result = { ...summary, projects: { ...summary.projects }, members: { ...summary.members } };
+  for (const key of ["total","inProgress","completed","onHold","overdue","unassigned","today"] as const) result[key] = Math.max(0,summary[key] - previous[key] + next[key]);
+  for (const group of ["projects","members"] as const) for (const id of new Set([...Object.keys(previous[group]),...Object.keys(next[group])])) result[group][id] = { total: Math.max(0,(summary[group][id]?.total || 0) - (previous[group][id]?.total || 0) + (next[group][id]?.total || 0)),done: Math.max(0,(summary[group][id]?.done || 0) - (previous[group][id]?.done || 0) + (next[group][id]?.done || 0)) };
+  return result;
+}
+
 type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { birthday_month?: number; birthday_day?: number; user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { id: string; name: string; description: string; archived_at: string | null; version: number };
 export type TaskRow = { color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
-export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string };
-export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[] };
+export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
+export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[]; period?: TaskPeriod; summary?: WorkspaceSummary; notificationUnread?: number };
 
-export async function loadWorkspace(): Promise<WorkspaceSnapshot> {
-  return mapWorkspaceSnapshot(await workspaceRequest<WorkspacePayload>("/snapshot"));
+export async function loadWorkspace(month?: string): Promise<WorkspaceSnapshot> {
+  return mapWorkspaceSnapshot(await workspaceRequest<WorkspacePayload>(`/snapshot${month ? `?month=${encodeURIComponent(month)}` : ""}`));
 }
 
-export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows }: WorkspacePayload): WorkspaceSnapshot {
+export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows, period, summary, notificationUnread }: WorkspacePayload): WorkspaceSnapshot {
   const directory: Directory = {
     settings: { companyId:workspace.id,slug:workspace.slug,logoUrl:workspace.logo_url||"",ownerUserId:workspace.owner_user_id,name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
     members: members.map((row, index) => ({ id: row.user_id, name: row.name, birthdayMonth: row.birthday_month, birthdayDay: row.birthday_day, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,
@@ -129,7 +157,7 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
     projects: projects.map(row => ({ id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
   };
   const tasks = rows.filter(row => !row.archived_at).map(row => mapTaskRow(row, directory));
-  return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId };
+  return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId, ...(period ? { period } : {}), ...(summary ? { summary, summaries: { [summary.month]: summary } } : {}), ...(notificationUnread !== undefined ? { notificationUnread } : {}) };
 }
 
 /** Map the authoritative mutation response using the same rules as initial load. */
@@ -150,7 +178,9 @@ export function applySavedTask(snapshot: WorkspaceSnapshot, row: TaskRow, previo
   if (!row.archived_at && (snapshot.role === "Admin" || row.assignee_id === snapshot.userId)) {
     tasks.splice(previousIndex < 0 ? tasks.length : Math.min(previousIndex, tasks.length), 0, mapTaskRow(row, snapshot.directory));
   }
-  return { ...snapshot, tasks };
+  const after = tasks.find(task => task.id === row.id);
+  const summaries = snapshot.summaries ? Object.fromEntries(Object.entries(snapshot.summaries).map(([month, summary]) => [month,updateSummary(summary,existing,after)])) : undefined;
+  return { ...snapshot, tasks, ...(summaries ? { summaries, summary: snapshot.summary ? summaries[snapshot.summary.month] : undefined } : {}) };
 }
 
 export function taskMutation(task: Task, old: Task | undefined, timezone: string, role: AccessRole) {

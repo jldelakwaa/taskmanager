@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
-import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, taskInPeriod, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
 import { SignOutButton } from "./sign-out-button";
 import { WorkspaceLoading } from "./workspace-loading";
 
@@ -16,7 +16,11 @@ type Data = {
   refresh: () => Promise<void>;
   saveDirectory: (value: Directory) => Promise<boolean>;
   saveTasks: (tasks: Task[]) => Promise<boolean>;
-  setTaskArchived: (id: string, version: number, archived: boolean) => Promise<boolean>;
+  notificationUnread: number;
+  loadingTasks: boolean;
+  ensureMonth: (month: string) => Promise<boolean>;
+  loadTask: (id: string) => Promise<Task | null>;
+  summaryFor: (month: string) => WorkspaceSummary | null;
 };
 const Context = createContext<Data | null>(null);
 function subscribe(callback: () => void) {
@@ -46,7 +50,7 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
     try { storeTasks(value, taskKey); setError(""); return true; }
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
-  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, saveDirectory, saveTasks, setTaskArchived: async () => false }}>{children}</Context>;
+  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks }}>{children}</Context>;
 }
 function RemoteData({ children, initialSnapshot }: { children: ReactNode; initialSnapshot?: WorkspaceSnapshot }) {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(initialSnapshot ?? null);
@@ -54,6 +58,12 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(!initialSnapshot);
+  const snapshotRef = useRef(snapshot);
+  useEffect(() => {snapshotRef.current=snapshot;},[snapshot]);
+  const activeMonth = useRef(initialSnapshot?.period?.month);
+  const loadedMonths = useRef(new Set(initialSnapshot?.period ? [initialSnapshot.period.month] : []));
+  const periodRequests = useRef(new Map<string, Promise<boolean>>());
+  const [loadingTasks,setLoadingTasks] = useState(false);
   const busy = useRef(false);
   const generation = useRef(0);
   const initialRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
@@ -63,10 +73,11 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     // even if a focus-triggered read was already in flight.
     if (afterMutation && refreshRequest.current) await refreshRequest.current.catch(() => {});
     const current = ++generation.current;
-    const request = refreshRequest.current ??= loadWorkspace();
+    const request = refreshRequest.current ??= loadWorkspace(activeMonth.current);
     try {
       const next = await request;
       if (generation.current !== current) return;
+      loadedMonths.current = new Set(next.period ? [next.period.month] : []);
       setSnapshot(next); setError(""); setConflict(false);
     } catch (cause) {
       if (generation.current !== current) return;
@@ -76,6 +87,42 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       if (refreshRequest.current === request) refreshRequest.current = null;
       if (generation.current === current) setRefreshing(false);
     }
+  }, []);
+  const ensureMonth = useCallback(async (month: string) => {
+    if (!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
+    activeMonth.current = month;
+    if (loadedMonths.current.has(month)) return true;
+    const pending = periodRequests.current.get(month);if (pending) return pending;
+    let started = generation.current;
+    setLoadingTasks(true);
+    const request = (async () => {
+      try {
+        let next = await loadWorkspace(month);
+        if (generation.current !== started) {started=generation.current;next=await loadWorkspace(month);}
+        if (generation.current !== started) {setError("Tasks changed while loading. Refresh to load this month.");return false;}
+        setSnapshot(current => {
+          if (generation.current !== started) return current;
+          if (!current) return next;
+          const returned = new Map(next.tasks.map(task => [task.id,task]));
+          const tasks = current.tasks.filter(task => !next.period || !taskInPeriod(task,next.period) || returned.has(task.id));
+          const merged = new Map(tasks.map(task => [task.id,task]));
+          for (const task of next.tasks) if ((merged.get(task.id)?.version || 0) <= (task.version || 0)) merged.set(task.id,task);
+          return { ...next,tasks: [...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId),summaries: { ...current.summaries,...next.summaries } };
+        });
+        loadedMonths.current.add(month);setError("");return true;
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load this month's tasks.");if(cause instanceof WorkspaceRequestError && [401,403].includes(cause.status)) setSnapshot(null);return false; }
+      finally { periodRequests.current.delete(month);setLoadingTasks(periodRequests.current.size > 0); }
+    })();
+    periodRequests.current.set(month,request);return request;
+  }, []);
+  const loadTask = useCallback(async (id: string) => {
+    try {
+      const row = await workspaceRequest<TaskRow>(`/tasks/${encodeURIComponent(id)}`);
+      const current = snapshotRef.current;if (!current || (current.role !== "Admin" && row.assignee_id !== current.userId)) return null;
+      const task = mapTaskRow(row,current.directory);
+      setSnapshot(value => value ? { ...value,tasks: [...value.tasks.filter(item => item.id !== task.id),task] } : value);
+      return task;
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Task is unavailable.");return null; }
   }, []);
   useEffect(() => {
     const requestGeneration = generation;
@@ -159,8 +206,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
         weekStartsOn: next.settings.weekStartsOn, logoUrl:next.settings.logoUrl, version: next.settings.version });
     });
   }
-  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory,
-    setTaskArchived: (id, version, archived) => mutate(() => workspaceRequest(`/tasks/${encodeURIComponent(id)}`, "PATCH", { version, archived })) }}>{children}</Context>;
+  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, notificationUnread: snapshot.notificationUnread || 0, loadingTasks, ensureMonth, loadTask, summaryFor: month => snapshot.summaries?.[month] || (snapshot.summary?.month === month ? snapshot.summary : null), refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory }}>{children}</Context>;
 }
 export function useWorkspaceData() {
   const value = useContext(Context);

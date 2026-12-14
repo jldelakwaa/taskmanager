@@ -128,7 +128,7 @@ export function CompanySettings({
         {loading ? <ContentLoading label="Loading invitations…" /> : !page.items.length ? <p className="py-6 text-center text-muted-foreground">No invitations yet.</p> :
           <div className="overflow-hidden rounded-lg border border-border">
             <Table className="min-w-[560px]" containerProps={{ role: "region", "aria-label": "Invitations table", tabIndex: 0 }}>
-              <TableHeader className="bg-muted/50"><TableRow className="border-border"><TableHead scope="col" className="px-4">Invited email</TableHead><TableHead scope="col" className="px-4">Role</TableHead><TableHead scope="col" className="px-4">Status</TableHead><TableHead scope="col" className="sticky right-0 bg-card px-4">Actions</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow className="border-border"><TableHead scope="col" className="px-4">Invited email</TableHead><TableHead scope="col" className="px-4">Role</TableHead><TableHead scope="col" className="px-4">Status</TableHead><TableHead scope="col" className="sticky right-0 bg-shell-header px-4">Actions</TableHead></TableRow></TableHeader>
               <TableBody>{page.items.map(invitation => {
                 const status = invitation.accepted_at ? "Accepted" : invitation.revoked_at ? "Revoked" : new Date(invitation.expires_at) < new Date() ? "Expired" : "Pending";
                 return <TableRow key={invitation.id} className="border-border">

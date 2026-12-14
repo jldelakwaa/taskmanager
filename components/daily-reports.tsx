@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PeriodPicker } from "./ui/period-picker";
 import { plannedOnDate } from "@/lib/workspace-client";
 import { STATUSES, type Task } from "@/lib/preview-tasks";
 import type { TaskActivity } from "@/lib/activity-types";
@@ -10,7 +11,6 @@ import { ActivityFeed, TaskHistoryDialog } from "./task-history";
 import { FormField } from "./form-field";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
@@ -54,13 +54,13 @@ export function DailyReports({ initialDate, routed, onDateChange, onOpenTask }: 
   const revision = tasks.map(task => `${task.id}:${task.version}`).join("|");
   return <div className="min-w-0 space-y-5 p-4 text-sm text-foreground sm:p-5">
     <div className="grid gap-4 sm:grid-cols-3">
-      <FormField label="Report date"><Input id="report-date" type="date" required value={date} onChange={event => { if (validDate(event.target.value)) update({ date: event.target.value }); }} /></FormField>
+      <FormField label="Report date"><PeriodPicker id="report-date" unit="date" label="Report date" value={date} onChange={value => {if(validDate(value)) update({date:value});}} /></FormField>
       <FormField label={mode === "activity" ? "Changed by" : "Assigned to"}><NativeSelect aria-label="Report user" value={person} onChange={event => update({ person: event.target.value })}>
         {(!remote || role !== "Member") && <option value="all">All users</option>}
         {members.map(member => <option key={member.id} value={member.id}>{member.name}{member.active ? "" : " (inactive)"}</option>)}
       </NativeSelect></FormField>
       <FormField label="Project"><NativeSelect aria-label="Report project" value={project} onChange={event => update({ project: event.target.value })}>
-        <option value="all">All projects</option>{directory.projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? " (archived)" : ""}</option>)}
+        <option value="all">All projects</option>{directory.projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </NativeSelect></FormField>
     </div>
     <Tabs value={mode} onValueChange={mode => update({ mode })} className="min-w-0 gap-4">

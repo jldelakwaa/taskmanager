@@ -1,8 +1,9 @@
 "use client";
 
+import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { companyLanding, companyNavigation } from "@/lib/role-navigation.mjs";
-import { redirect, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { redirect, usePathname, useRouter } from "next/navigation";
 import { WorkspaceDataProvider, useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
 import { DailyReports } from "./daily-reports";
 import { TaskHistoryDialog } from "./task-history";
@@ -59,6 +60,7 @@ import {
   Settings2,
   ShieldCheck,
   RefreshCw,
+  Copy,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -103,28 +105,38 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh } = useWorkspaceData();
+  const { saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNavigation] = useTransition();
-  const params = useSearchParams();
+  const params = useUrlQuery();
   const tasks = useWorkspaceTasks();
   const [previewPage, setPage] = useState<Page>(initialPage);
   const page = routed ? (Object.entries(WORKSPACE_ROUTES).find(([, route]) => pathname === route || pathname.startsWith(route + "/"))?.[0] as Page | undefined) ?? initialPage : previewPage;
   const [selectedView, setView] = useState<{ path: string; view: View }>({ path: pathname, view: page === "overview" ? "board" : "calendar" });
   const requestedView = params.get("view");
   const view: View = page === "calendar" ? "calendar" : ["table", "daily", "calendar", "board"].includes(requestedView || "") ? requestedView as View : selectedView.path === pathname ? selectedView.view : page === "overview" ? "board" : "calendar";
-  const [query, setQuery] = useState("");
-  const [assignee, setAssignee] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [deadline, setDeadline] = useState("all");
-  const [projectFilter, setProjectFilter] = useState("all");
+  const [localQuery, setQuery] = useState(params.get("q") || "");
+  const [localAssignee, setAssignee] = useState(params.get("user") || "all");
+  const [localStatus, setStatus] = useState(params.get("status") || "all");
+  const [localDeadline, setDeadline] = useState(params.get("deadline") || "all");
+  const [localProject, setProjectFilter] = useState(params.get("project") || "all");
   const selectedDate = params.get("date");
   const [reportDate, setReportDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) && new Date(selectedDate).toISOString().slice(0, 10) === selectedDate ? selectedDate : today);
   const [includeEarlier, setIncludeEarlier] = useState(true);
-  const [dailyDate, setDailyDate] = useState(today);
+  const [localDailyDate, setDailyDate] = useState(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : today);
   const [newDefaults, setNewDefaults] = useState<{date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string}>({});
-  const [month, setMonth] = useState(today.slice(0, 7) + "-01");
+  const [localMonth, setMonth] = useState(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(params.get("month") || "") ? params.get("month") + "-01" : today.slice(0, 7) + "-01");
+  const [duplicateFrom, setDuplicateFrom] = useState<Task | undefined>();
+  const openedTask = useRef<string | null>(null);
+  const routedTasks=routed && page === "tasks";
+  const query=routedTasks ? params.get("q") || "" : localQuery;
+  const assignee=routedTasks ? params.get("user") || "all" : localAssignee;
+  const status=routedTasks ? params.get("status") || "all" : localStatus;
+  const deadline=routedTasks ? params.get("deadline") || "all" : localDeadline;
+  const projectFilter=routedTasks ? params.get("project") || "all" : localProject;
+  const month=routedTasks ? /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(params.get("month") || "") ? params.get("month") + "-01" : today.slice(0,7)+"-01" : localMonth;
+  const dailyDate=routedTasks && selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : localDailyDate;
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [notice, setNotice] = useState("");
   const [completion, setCompletion] = useState<{ task: Task; resolve: (value: boolean) => void } | null>(null);
@@ -146,7 +158,7 @@ function WorkspaceContent({
       (page !== "tasks" || (view === "calendar" || view === "daily") || taskInMonth(task, month, today, includeEarlier)) &&
       (assignee === "all" || (assignee === "__mine" ? task.assignee === userId : assignee === "__unassigned" ? !task.assignee : task.assignee === assignee)) &&
       (view !== "table" || status === "all" || task.status === status) &&
-      (view !== "table" || projectFilter === "all" || task.project === projectFilter) &&
+      (view !== "table" || projectFilter === "all" || (task.projectId === projectFilter || task.project === projectFilter)) &&
       (view !== "table" || deadline === "all" || taskDeadline(task, today) === deadline) &&
       (view !== "table" || `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
@@ -197,7 +209,7 @@ function WorkspaceContent({
 
   function openNew(defaults: { date?: string; endDate?: string; time?: string; endTime?: string; assignee?: string } = {}) {
     if (saving) return;
-    setNewDefaults(defaults);
+    setDuplicateFrom(undefined);setNewDefaults(defaults);
     setEditing(null);
   }
 
@@ -215,15 +227,28 @@ function WorkspaceContent({
     return save(tasks.map(item => item.id === task.id ? task : item));
   }
 
-  function changeView(nextView: View) {
-    setView({ path: pathname, view: nextView });
-    setQuery(""); setProjectFilter("all"); setStatus("all"); setDeadline("all");
-    if (routed && params.has("view")) { const next = new URLSearchParams(params.toString()); next.delete("view"); router.replace(pathname + (next.size ? "?" + next.toString() : "")); }
+  function updateUrl(values: Record<string,string | null>) {
+    if (!routed || page !== "tasks") return;
+    const next = new URLSearchParams(window.location.search);
+    for (const [key,value] of Object.entries(values)) if (!value || value === "all") next.delete(key);else next.set(key,value);
+    replaceUrlQuery(pathname,next);
   }
+  function changeMonth(value: string) { setMonth(value);setDeadline("all");updateUrl({month:value.slice(0,7),deadline:null}); }
+  function openTask(task: Task) { openedTask.current=task.id;setEditing(task);updateUrl({task:task.id}); }
+  function closeTask() { setEditing(undefined);openedTask.current=null;updateUrl({task:null}); }
+  function duplicateTask(task: Task) { if (saving) return;setDuplicateFrom(task);setNewDefaults({date: today});setEditing(null);updateUrl({task:null}); }
+  function changeView(nextView: View) {
+    setView({path:pathname,view:nextView});setQuery("");setProjectFilter("all");setAssignee("all");setStatus("all");setDeadline("all");
+    updateUrl({view:nextView,project:null,user:null,status:null,deadline:null,q:null});
+  }
+  const requestedTask=params.get("task");
+  useEffect(() => { if (requestedTask && requestedTask !== openedTask.current) { let active=true;openedTask.current=requestedTask;void loadTask(requestedTask).then(task => { if(active && task) setEditing(task); });return () => {active=false;}; } },[requestedTask,loadTask]);
+  const visibleMonth = (page === "reports" ? reportDate : view === "daily" ? dailyDate : month).slice(0,7);
+  useEffect(() => { if (page === "tasks" || page === "calendar" || page === "reports" || page === "overview") void ensureMonth(visibleMonth); },[page,visibleMonth,ensureMonth]);
   function changeDeadline(next: string) {
     setDeadline(next);
     if (next !== "all" && page === "tasks") {
-      setMonth(today.slice(0, 7) + "-01");
+      setMonth(today.slice(0, 7) + "-01");updateUrl({month:today.slice(0,7),deadline:next});
       if (view === "calendar") changeView("table");
     }
   }
@@ -237,7 +262,7 @@ function WorkspaceContent({
 
   const calendarMode = isTaskPage && page !== "reports" && (page === "calendar" || view === "calendar");
   const refreshAction = remote && <Button variant="outline" size="icon" aria-label="Refresh data" title="Refresh data" disabled={saving || refreshing} onClick={() => void refresh()}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>;
-  const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={setAssignee} /> : undefined;
+  const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
     <WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
@@ -264,25 +289,30 @@ function WorkspaceContent({
 
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
-          </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace">
-            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "board" || view === "table") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
-            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
-              : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
-              : view === "table" ? <TaskMonth tasks={filtered} today={today} assignmentActions={page !== "tasks" ? assignmentActions : undefined} onEdit={setEditing} onUpdate={updateTask} />
-              : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
+          </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace" aria-busy={loadingTasks}>
+            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "board" || view === "table") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={changeMonth} query={query} onQuery={value => {setQuery(value);updateUrl({q:value});}} project={projectFilter} onProject={value => {setProjectFilter(value);updateUrl({project:value});}} assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} status={status} onStatus={value => {setStatus(value);updateUrl({status:value});}} deadline={deadline} onDeadline={value => {changeDeadline(value);updateUrl({deadline:value});}} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all");updateUrl({q:null,user:null,status:null,deadline:null,project:null}); }} />
+            {loadingTasks && <p role="status" className="px-3 py-1 text-xs text-muted-foreground">Loading tasks…</p>}
+            {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={changeMonth} onEdit={openTask} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
+              : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={value => {setDailyDate(value);updateUrl({date:value});}} onEdit={openTask} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
+              : view === "table" ? <TaskMonth tasks={filtered} today={today} assignmentActions={page !== "tasks" ? assignmentActions : undefined} onEdit={openTask} onUpdate={updateTask} />
+              : <TaskBoard tasks={filtered} today={today} onEdit={openTask} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}
 
-          {page === "overview" && !calendarMode && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={setEditing} />}
+          {page === "overview" && !calendarMode && <TaskOverviewPanels today={today} onCalendar={() => navigate("calendar")} onEdit={openTask} />}
           {!remote && !calendarMode && <footer className="flex flex-wrap justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground"><span>Demo data stays in this browser.</span><span>COLICONSTRUCT · TASK MANAGER</span></footer>}
       {editing !== undefined && (
         <TaskDialog
+          key={editing?.id || "new-task"}
           task={editing}
-          initialAssignee={newDefaults.assignee}
+          template={duplicateFrom}
+          onDuplicate={duplicateTask}
+          initialAssignee={newDefaults.assignee ?? (assignee === "__mine" ? userId || undefined : !["all","__unassigned"].includes(assignee) ? assignee : undefined)}
+          initialProject={projectFilter !== "all" ? projectFilter : undefined}
           initialEndDate={newDefaults.endDate}
           initialTime={newDefaults.time}
           initialEndTime={newDefaults.endTime}
           initialDate={newDefaults.date ?? (page === "reports" ? selectedDate && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : reportDate : (page === "tasks" || page === "calendar") && month.slice(0, 7) !== today.slice(0, 7) ? month : today)}
-          onClose={() => setEditing(undefined)}
+          onClose={closeTask}
           onSave={async (task) => {
             if (
               await save(
@@ -291,7 +321,7 @@ function WorkspaceContent({
                   : [...tasks, task],
               )
             )
-              setEditing(undefined);
+              closeTask();
           }}
         />
       )}
@@ -308,29 +338,36 @@ function WorkspaceContent({
 
 function TaskDialog({
   task,
+  template,
+  onDuplicate,
   initialDate,
   initialEndDate: initialFinish,
   initialTime,
   initialEndTime,
   initialAssignee,
+  initialProject,
   onClose,
   onSave,
 }: {
   task: Task | null;
+  template?: Task;
+  onDuplicate: (task: Task) => void;
   initialDate: string;
   initialEndDate?: string;
   initialTime?: string;
   initialEndTime?: string;
   initialAssignee?: string;
+  initialProject?: string;
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
   const { directory, remote, role, userId, saving, error, conflict, refresh } = useWorkspaceData();
-  const [description, setDescription] = useState(task?.description || "");
-  const [descriptionDoc, setDescriptionDoc] = useState(task?.descriptionDoc || null);
-  const [color, setColor] = useState<NonNullable<Task["color"]>>(task?.color || "blue");
+  const source=task || template;
+  const [description, setDescription] = useState(source?.description || "");
+  const [descriptionDoc, setDescriptionDoc] = useState(source?.descriptionDoc || null);
+  const [color, setColor] = useState<NonNullable<Task["color"]>>(source?.color || "blue");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
+  const [subtasks, setSubtasks] = useState(task?.subtasks ?? template?.subtasks?.map(item => ({...item,id:localId(),done:false})) ?? []);
   const progressOnly = remote && role === "Member" && !!task;
   const canAssign = !remote || role === "Admin";
   const initialEndDate = task?.endDate || task?.dueDate || "";
@@ -386,16 +423,17 @@ function TaskDialog({
   const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? "To do"}>
     {STATUSES.map(item => <option key={item}>{item}</option>)}
   </NativeSelect></FormField>;
-  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={task?.priority ?? "Low"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
-  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? task?.projectId ?? "" : task?.project === "No project" ? "" : task?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
+  const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={source?.priority ?? "Low"} /></FormField>;
+  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
+  const selectedProject = source ? source.projectId || "" : initialProject || "";
+  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source?.project === "No project" ? "" : source?.project ?? ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
             readOnly={progressOnly}
             required
             maxLength={150}
-            defaultValue={task?.title ?? ""}
+            defaultValue={task?.title ?? (template ? `${template.title.slice(0,143)} (copy)` : "")}
             placeholder="What needs to get done?"
             autoFocus={!progressOnly}
           />
@@ -428,7 +466,7 @@ function TaskDialog({
         </div>
   </>;
   return (
-    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl" headerActions={remote && task && <Button type="button" variant="ghost" size="icon" disabled={saving} aria-label="View task history" title="View task history" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => setHistoryOpen(true)}><History aria-hidden="true" /></Button>}>
+    <FormDialog title={task ? "Task details" : "Create a task"} closeLabel="Close task editor" busy={saving} onClose={onClose} className="sm:max-w-2xl" headerActions={task && <><Button type="button" variant="ghost" size="icon" aria-label="Duplicate task" title="Duplicate task" disabled={saving} className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => onDuplicate(task)}><Copy aria-hidden="true" /></Button>{remote && <Button type="button" variant="ghost" size="icon" disabled={saving} aria-label="View task history" title="View task history" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => setHistoryOpen(true)}><History aria-hidden="true" /></Button>}</>}>
       <form onSubmit={submit} className="space-y-5">
         {progressOnly && <div className="space-y-4 rounded-lg border border-border bg-muted/50 p-4">
           <p className="font-medium wrap-anywhere">{task?.title}</p>

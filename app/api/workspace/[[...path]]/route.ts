@@ -1,7 +1,8 @@
 import { authConfigured, getAuth } from "@/lib/auth";
 import { pool } from "@/lib/auth-options.mjs";
 import { passwordSetupRequired } from "@/lib/password-setup.mjs";
-import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, WorkspaceError } from "@/lib/workspace-store.mjs";
+import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, readTask, WorkspaceError } from "@/lib/workspace-store.mjs";
+import { readNotifications, updateNotifications } from "@/lib/notification-store.mjs";
 import { getSessionCookie } from "better-auth/cookies";
 import { readActivity } from "@/lib/workspace-reports.mjs";
 import { selectedCompany } from "@/lib/company-selection";
@@ -44,15 +45,17 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const workspaceId = await selectedCompany(session.user.id,expectedCompany);
     const parts = (await context.params).path ?? [];
     const [resource = "workspace", id] = parts;
-    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot"].includes(resource)) {
+    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot", "notifications"].includes(resource)) {
       return json({ message: "Resource not found." }, 404);
     }
     if (request.method === "GET") {
+      if (resource === "tasks" && id) return json(await readTask(pool,workspaceId,session.user.id,id));
       if (id) return json({ message: "Use the paginated collection endpoint." }, 404);
       const query = Object.fromEntries(new URL(request.url).searchParams);
+      if (resource === "notifications") return json(await readNotifications(pool,workspaceId,session.user.id,query));
       if (resource === "snapshot") {
-        if (Object.keys(query).length) return json({ message: "Unexpected query parameters." }, 400);
-        return json(await readWorkspaceSnapshot(pool, workspaceId, session.user.id));
+        if (Object.keys(query).some(key => key !== "month")) return json({ message: "Unexpected query parameters." }, 400);
+        return json(await readWorkspaceSnapshot(pool, workspaceId, session.user.id,query));
       }
       if (["report", "history"].includes(resource)) return json(await readActivity(pool, workspaceId, session.user.id, resource, query));
       if (Object.keys(query).some(key => !(resource === "accounts" ? ["limit", "cursor", "status", "search"] : resource === "tasks" ? ["limit", "cursor", "archived"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
@@ -62,7 +65,7 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const origin = request.headers.get("origin");
     const allowedOrigin = new URL(process.env.BETTER_AUTH_URL!).origin;
     if (origin !== allowedOrigin) return json({ message: "Request origin is not allowed." }, 403);
-    const validPath = request.method === "POST"
+    const validPath = resource === "notifications" && request.method === "PATCH" ? true : request.method === "POST"
       ? !id && ["tasks", "projects", "member-lookup"].includes(resource)
       : request.method === "PUT"
         ? Boolean(id) && resource === "members"
@@ -70,6 +73,7 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     if (!validPath) return json({ message: "Method not allowed for this resource." }, 405);
     if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ message: "Use application/json." }, 415);
     const body = await readBody(request);
+    if (resource === "notifications") return json(await updateNotifications(pool,workspaceId,session.user.id,id,body));
     if (resource === "member-lookup") return json(await lookupAccount(pool, workspaceId, session.user.id, body));
     return json(await mutateRecord(pool, workspaceId, session.user.id, resource, id, body), request.method === "POST" ? 201 : 200);
   } catch (error) {

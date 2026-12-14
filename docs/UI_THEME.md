@@ -81,7 +81,7 @@ Completed foundation:
 - Projects directory and create/edit project form.
 - Mobile Projects table scroll guidance and fixed action column.
 - Task and member editors, including schedules, member-only progress controls,
-  draft/conflict handling, and task archive confirmation.
+  draft/conflict handling and completion confirmation.
 - Company creation, join request, company code editing, and company access
   confirmation modals. `AppDialog` now delegates to `FormDialog`.
 - Task history dialog and shared activity feed presentation.
@@ -90,11 +90,11 @@ Completed foundation:
   Mobile member/invitation tables keep their action column visible.
 - Member deactivation and invitation revocation use confirmation dialogs.
 - Company ownership controls use shared fields/buttons and preserve atomic handover.
-- Tasks board/table, filters, calendar navigation, and archived-task list.
+- Tasks board/table, filters and calendar navigation.
   Board cards stack on phones; table actions remain visible during horizontal scrolling.
 - Task status selects and drag/drop preserve the same save and permission paths.
-- Task restoration uses a shared confirmation dialog in Filters → Archived tasks;
-  focus returns to the archive refresh action after a restored row disappears.
+- Tasks and Projects have no archive/restore controls or archived-list filters.
+  Preserve existing archived records and immutable history in storage.
 - Calendar Today brings the current date into view. Deadline shortcuts clear
   the other filters so their results agree with their displayed counts.
 - Removed obsolete task board/table/calendar CSS after migration.
@@ -166,8 +166,8 @@ Local component customizations to preserve when updating registry components:
 
 ## Task calendar holidays
 
-- The first-task onboarding card for admins is removed. Keep project-required
-  guidance and the member no-assignment explanation separate from task content.
+- The first-task onboarding card for admins is removed. Projects are optional;
+  keep member access explanations separate from task content.
 - The calendar shows scheduled spans, excluding an exclusive midnight end date,
   and has a native month picker. Holiday visibility can include all dates,
   nationwide categories only, or no holidays.
@@ -452,3 +452,27 @@ Use the suites' temporary databases; do not write production data for a UI check
   Keep loading/error status and automatic checks. Do not show a separate holiday
   types/source information icon or legend modal. Individual holiday details stay
   available from their calendar dates.
+
+- Shared TableHeader uses the solid brand-blue surface on every page and modal,
+  with readable white text, transparent row hover and matching sticky columns.
+- Initial workspace payloads contain the current month/calendar padding,
+  unfinished carryover and unscheduled work. Other periods load on demand inside
+  the existing shell. Keep version/race protection and server role scope. Monthly
+  overview metrics and lifetime project/member totals come from server aggregates.
+- Project/member counts link to /tasks with stable IDs, month and Table mode.
+  Task filters live in URL parameters and survive refresh/Back. Native history
+  updates avoid a server navigation on each filter/search change.
+- Overview uses shared month navigation and Today/Overdue/Unassigned shortcuts.
+  Multi-day work counts on every scheduled day, including dashboard Today.
+- Duplicate is an icon action in Task details. It opens the existing create form
+  with copied rich notes/project/priority/color and fresh unchecked checklist IDs.
+  New task status stays To do; dates reset to the current creation date. Member
+  copies are assigned to themselves and keep the assignee selector hidden.
+- The company header includes an in-app notification inbox. New assignments and
+  schedule changes notify their recipient except self-actions; preferences can
+  disable alerts. Due-today/tomorrow reminders are opt-in. Check on app focus and
+  every minute while visible; generate due alerts idempotently when reading the
+  inbox. No background email/push service is involved. Notification reads and
+  updates always recheck company membership and current task visibility.
+- Reports uses the shared worded PeriodPicker with a keyboard-accessible native
+  chooser and the existing date validation.

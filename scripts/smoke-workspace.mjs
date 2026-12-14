@@ -476,7 +476,7 @@ try {
   let refreshReads = 0;
   const trackRefreshReads = request => { if (new URL(request.url()).pathname === "/api/workspace/snapshot") refreshReads++; };
   memberPage.on("request", trackRefreshReads);
-  await memberPage.route("**/api/workspace/snapshot", async route => { await snapshotHeld; await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(staleSnapshot) }); }, { times: 1 });
+  await memberPage.route("**/api/workspace/snapshot*", async route => { await snapshotHeld; await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(staleSnapshot) }); }, { times: 1 });
   const focusRead = memberPage.waitForRequest(request => new URL(request.url()).pathname === "/api/workspace/snapshot");
   await memberPage.evaluate(() => { for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("focus")); });
   await focusRead;
@@ -523,7 +523,7 @@ try {
   let monthlyTable = adminPage.getByRole("region", { name: "Tasks table", exact: true });
   assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Shared inspection" }).count(), 0);
   assert.equal(await monthlyTable.getByRole("row").filter({ hasText: "Unscheduled review" }).count(), 1);
-  assert.equal(await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).isVisible(), false);
+  assert.equal(await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).count(), 0);
   const reviewFixture = (await pool.query("SELECT id,version FROM tm_task WHERE title='Unscheduled review'")).rows[0];
   const carry = await adminPage.request.patch(`${origin}/api/workspace/tasks/${reviewFixture.id}`, { headers: { Origin: origin }, data: { version: reviewFixture.version, allDayDate: "2026-10-05", scheduledStart: null, scheduledEnd: null } });
   assert.equal(carry.status(), 200);
@@ -842,7 +842,7 @@ try {
       if (await filtersButton.getAttribute("aria-expanded") === "true") await filtersButton.click();
       assert.equal(await filtersButton.getAttribute("aria-expanded"), "false");
       await filtersButton.click();
-      await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption("Live project");
+      await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).selectOption({label:"Live project"});
       assert.match(await filtersButton.innerText(), /Filters\s*1/);
       await filtersButton.click();
       assert.equal(await adminPage.getByRole("combobox", { name: "Filter by project", exact: true }).isVisible(), false);
@@ -1181,7 +1181,7 @@ try {
   await memberPage.getByRole("dialog").getByRole("button", { name: /^View report for/ }).click();
   await memberPage.waitForURL("**/reports?date=*"); await ready(memberPage);
   assert.ok(new URL(memberPage.url()).searchParams.has("date"));
-  assert.equal(await memberPage.locator('#report-date').inputValue(), new URL(memberPage.url()).searchParams.get("date"));
+  assert.equal(await memberPage.locator('#report-date').getAttribute('data-period-value'), new URL(memberPage.url()).searchParams.get("date"));
   console.log("Shared settings and calendar/report date navigation: passed");
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
@@ -1190,7 +1190,7 @@ try {
   await adminPage.getByRole("button", { name: "Save project", exact: true }).click(); await adminPage.getByRole("dialog").waitFor({ state: "hidden" });
   await memberPage.goto(`${origin}/tasks`); await ready(memberPage); await memberPage.locator(".task-card .project-tag").filter({ hasText: "Renamed project" }).first().waitFor();
   await adminPage.goto(`${origin}/team`); await ready(adminPage);
-  await adminPage.route("**/api/workspace/snapshot", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Temporary read failure." }) }), { times: 1 });
+  await adminPage.route("**/api/workspace/snapshot*", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Temporary read failure." }) }), { times: 1 });
   await adminPage.getByRole("button", { name: "Refresh data", exact: true }).click();
   await adminPage.getByRole("alert").getByText("Temporary read failure.", { exact: true }).waitFor();
   assert.ok(!(await adminPage.locator("body").innerText()).includes("Browser sample"));
@@ -1242,28 +1242,15 @@ try {
   assert.equal(await adminPage.locator(".task-card").filter({ hasText: "Unscheduled review" }).count(), 0);
   await adminPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
   if (await adminPage.getByRole("button", { name: /^Filters/ }).getAttribute("aria-expanded") !== "true") await adminPage.getByRole("button", { name: /^Filters/ }).click();
-  await adminPage.getByRole("button", { name: "Archived tasks", exact: true }).click();
-  await adminPage.locator(".archived-tasks li").filter({ hasText: "Unscheduled review" }).waitFor();
-  await adminPage.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await adminPage.screenshot({ animations: "disabled", path: ".artifacts/archived-tasks-mobile.png", fullPage: true });
-  await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
-  const restoreDialog = adminPage.getByRole("dialog", { name: "Restore task", exact: true });
-  await restoreDialog.getByRole("button", { name: /^Close / }).click();
+  assert.equal(await adminPage.getByRole("button",{name:"Archived tasks",exact:true}).count(),0);
   assert.ok((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at);
-  await adminPage.getByRole("button", { name: "Restore Unscheduled review", exact: true }).click();
-  await adminPage.screenshot({ path: ".artifacts/task-restore-mobile.png", animations: "disabled" });
-  await adminPage.getByRole("button", { name: "Confirm restore", exact: true }).click();
-  await adminPage.getByText("No archived tasks.", { exact: true }).waitFor();
-  await adminPage.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Refresh archived tasks");
-  await adminPage.getByRole("button", { name: "Close archived tasks", exact: true }).click();
-  await adminPage.reload(); await ready(adminPage);
-  await adminPage.getByRole("button", { name: "Unscheduled review", exact: true }).waitFor();
-  assert.equal((await pool.query("SELECT archived_at FROM tm_task WHERE title='Unscheduled review'")).rows[0].archived_at, null);
+  const archivedVersion=(await pool.query("SELECT version FROM tm_task WHERE id=$1",[archivedFixture.id])).rows[0].version;
+  assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${archivedFixture.id}`,{headers:{Origin:origin},data:{version:archivedVersion,archived:false}})).status(),200);
+  await adminPage.reload();await ready(adminPage);await adminPage.getByRole("button",{name:"Unscheduled review",exact:true}).waitFor();
   const blockedArchiveList = await memberPage.request.get(`${origin}/api/workspace/tasks?archived=true`);
   assert.equal(blockedArchiveList.status(), 403);
   await adminPage.setViewportSize({ width: 1280, height: 900 });
-  console.log("Deadline summaries/filters, archive cancellation, persistent archive/restore, mobile and role restrictions: passed");
+  console.log("Deadline filters, absence of archive controls, preserved historical archive API and role restrictions: passed");
 
   const recoveryContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const recoveryPage = await recoveryContext.newPage();

@@ -14,7 +14,6 @@ import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, calendar
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { ContentLoading } from "./loading-state";
-import { ArchivedTasks } from "./archived-tasks";
 import { TaskDateNavigation } from "./task-date-navigation";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import { TaskChecklist } from "./task-checklist";
@@ -74,10 +73,10 @@ export function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean;
   return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
 }
 
-export function TaskFilters({ refreshAction, actions, searchRef, assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, archiveAccess = false, includeEarlier = true, onIncludeEarlier }: {
+export function TaskFilters({ refreshAction, actions, searchRef, assignmentActions, heading, count, view, onView, query, onQuery, project, onProject, assignee, onAssignee, status, onStatus, deadline, onDeadline, onClear, calendarOnly = false, sticky = false, month, onMonth, today, includeEarlier = true, onIncludeEarlier }: {
   searchRef?: RefObject<HTMLInputElement | null>;
   refreshAction?: ReactNode; actions?: ReactNode; assignmentActions?: ReactNode; includeEarlier?: boolean; onIncludeEarlier?: (value: boolean) => void;
-  month?: string; today?: string; onMonth?: (month: string) => void; archiveAccess?: boolean;
+  month?: string; today?: string; onMonth?: (month: string) => void;
   heading?: string; count: number; view: TaskView; onView: (view: TaskView) => void;
   query: string; onQuery: (value: string) => void; project: string; onProject: (value: string) => void;
   assignee: string; onAssignee: (value: string) => void; status: string; onStatus: (value: string) => void;
@@ -122,7 +121,7 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
       <FormField label="Project"><NativeSelect aria-label="Filter by project" value={project} onChange={event => onProject(event.target.value)}>
         <option value="all">All projects</option>
-        {Array.from(new Set([...directory.projects.map(project => project.name), ...tasks.map(task => task.project)])).sort().map(name => <option key={name} value={name}>{name}</option>)}
+        {directory.projects.map(item => <option key={item.id} value={remote ? item.id : item.name}>{item.name}</option>)}{!remote && Array.from(new Set(tasks.map(task => task.project))).filter(name => !directory.projects.some(item => item.name === name)).sort().map(name => <option key={name} value={name}>{name}</option>)}
       </NativeSelect></FormField>
       {canManage && <FormField label="Assignee"><NativeSelect aria-label="Filter by team member" value={assignee} onChange={event => onAssignee(event.target.value)}>
         <option value="all">All team members</option>{remote && <><option value="__mine">My tasks</option><option value="__unassigned">Unassigned</option></>}{directory.members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
@@ -134,7 +133,6 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
         <option value="all">All deadlines</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option>
       </NativeSelect></FormField>}
     </div>
-    {archiveAccess && remote && canManage && <div className="mt-3 flex justify-end"><ArchivedTasks /></div>}
     </div>}
   </div>}</>;
 }

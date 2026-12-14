@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { workspaceToday } from "@/lib/workspace-client";
 import { useSearchParams } from "next/navigation";
 import { Pencil, Plus, Search, UserRoundCheck, UserRoundMinus, Users } from "lucide-react";
 import type { Member } from "@/lib/workspace-directory";
-import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
+import { useWorkspaceData } from "./workspace-data";
 import { AccountRequests } from "./account-requests";
 import { CompanySettings } from "./company-settings";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
@@ -22,8 +24,10 @@ export function TeamPanel({ onEdit, onToggle, error }: {
   error: string;
 }) {
   const params = useSearchParams();
-  const { directory, remote, saving } = useWorkspaceData();
-  const tasks = useWorkspaceTasks();
+  const { directory, remote, saving, summaryFor, ensureMonth } = useWorkspaceData();
+  const month=workspaceToday(directory.settings.timezone).slice(0,7);
+  useEffect(() => {void ensureMonth(month);},[month,ensureMonth]);
+  const summary=summaryFor(month);
   const [tab, setTab] = useState(params.get("tab") === "access" ? "access" : "members");
   const [visited, setVisited] = useState(() => new Set(["members", ...(params.get("tab") === "access" ? ["access"] : [])]));
   const [query, setQuery] = useState("");
@@ -50,9 +54,9 @@ export function TeamPanel({ onEdit, onToggle, error }: {
     </div>
     <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
       <Table className="min-w-[740px]" containerProps={{ role: "region", "aria-label": "Members table", tabIndex: 0 }}>
-        <TableHeader className="bg-muted/50"><TableRow className="border-border">
-          {["Member", "Role", "Status", "Assigned tasks"].map(label => <TableHead key={label} scope="col" className="px-4 text-muted-foreground">{label}</TableHead>)}
-          <TableHead scope="col" className="sticky right-0 bg-card px-4 text-muted-foreground">Actions</TableHead>
+        <TableHeader><TableRow className="border-border">
+          {["Member", "Role", "Status", "Assigned tasks"].map(label => <TableHead key={label} scope="col" className="px-4 text-shell-header-foreground">{label}</TableHead>)}
+          <TableHead scope="col" className="sticky right-0 bg-shell-header px-4 text-shell-header-foreground">Actions</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {members.map(member => <TableRow key={member.id} className="border-border">
@@ -64,7 +68,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
             </TableCell>
             <TableCell className="p-4"><Badge variant="secondary">{member.accessRole === "Admin" ? "Company Admin" : "Member"}</Badge></TableCell>
             <TableCell className="p-4"><Badge variant="outline">{member.active ? "Active" : "Inactive"}</Badge></TableCell>
-            <TableCell className="p-4 tabular-nums">{tasks.filter(task => task.assignee === member.id).length}</TableCell>
+            <TableCell className="p-4 tabular-nums">{remote ? <Button variant="link" className="h-8 px-0" asChild><Link prefetch={false} href={`/tasks?view=table&user=${encodeURIComponent(member.id)}&month=${month}`} aria-label={`View tasks for ${member.name}`} title={`View tasks for ${member.name}`}>{summary ? summary.members[member.id]?.total || 0 : "—"}</Link></Button> : summary?.members[member.id]?.total || 0}</TableCell>
             <TableCell className="sticky right-0 bg-card p-3"><div className="flex justify-end gap-1">
               {!remote && <Button variant="ghost" size="icon" aria-label={`Edit ${member.name}`} title={`Edit ${member.name}`} disabled={saving} onClick={() => onEdit(member)}><Pencil aria-hidden="true" /></Button>}
               <Button variant="ghost" size="icon" aria-label={`${member.active ? "Deactivate" : "Reactivate"} ${member.name}`} title={`${member.active ? "Deactivate" : "Reactivate"} ${member.name}`} disabled={saving || member.accessRole === "Admin"} onClick={() => {

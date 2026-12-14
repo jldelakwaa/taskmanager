@@ -122,33 +122,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
     setEditingProject(undefined);
     setMessage(remote ? "Project saved." : "Sample project saved. It is available when creating a task.");
   }
-  async function toggleProject(project: Project) {
-    if (!project.archived && !window.confirm(`Archive ${project.name}? Existing tasks will be preserved.`)) return;
-    setError("");
-    if (
-      !remote && !project.archived &&
-      directory.projects.filter((item) => !item.archived).length <= 1
-    ) {
-      setError("Keep at least one active project for new tasks.");
-      return;
-    }
-    if (
-      !await saveDirectory({
-        ...directory,
-        projects: directory.projects.map((item) =>
-          item.id === project.id ? { ...item, archived: !item.archived } : item,
-        ),
-      })
-    ) {
-      setError("Unable to save. Check browser storage.");
-      return;
-    }
-    setMessage(
-      project.archived
-        ? "Project restored."
-        : "Project archived. Existing tasks are preserved.",
-    );
-  }
+
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -207,7 +181,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         error={dataError || error}
       />}
       {section === "projects" && (
-        <ProjectsPanel onEdit={(project) => { setError(""); setEditingProject(project); }} onToggle={toggleProject} />
+        <ProjectsPanel onEdit={(project) => { setError(""); setEditingProject(project); }} />
       )}
       {section === "settings" && (
         <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">

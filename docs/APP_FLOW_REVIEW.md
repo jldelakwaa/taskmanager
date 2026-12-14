@@ -1,102 +1,70 @@
-# App flow review — December 14, 2026
+# App flow improvements — December 14, 2026
 
-This review covers the production build using isolated test companies and accounts.
-Recommendations below are proposals; the only product change in this pass removes
-the calendar's holiday information icon and its “Holiday types and sources” modal.
-Individual holidays still open their details. Combined refresh and automatic
-holiday updates stay available.
+The five approved recommendations are implemented. Task and project archive controls
+are removed, and tables across pages and modals use the shared blue header theme.
+Existing records and historical activity are preserved.
 
-## Flow coverage
+## Task loading and totals
 
-| Flow | Scope |
-| --- | --- |
-| Account entry | Sign-in, signup with company code, verification, recovery, initial password change, pending access |
-| Companies | Company chooser, invitations, approval, company switching, company-specific roles, admin handover |
-| Projects and team | Create/edit/archive/restore projects; members, access requests, invitations and deactivation |
-| Tasks | Optional project, own-task creation, assignment permissions, rich notes, color, priority, checklists and completion |
-| Scheduling | Table and Daily date bubbles, Calendar drag/drop and drag back, multi-day work, day details and timeline creation |
-| Reporting | Planned work vs recorded activity, actor/project/date filtering, task history, historical attribution after reassignment |
-| Reliability | Failed saves retain drafts, stale versions require explicit recovery, inactive accounts lose access, company isolation |
-| Interface | Navigation, header/settings/account links, light/dark themes, desktop and narrow mobile layouts |
+- Initial payloads contain the current month, calendar padding, unfinished
+  carryover and unscheduled tasks. Other months load when requested.
+- Month responses are cached and merged with version/generation protection.
+  A stale response cannot overwrite a saved task or revive outdated permissions.
+- Overview metrics use the selected month. Project/member totals and completion
+  retain their historical scope through server aggregates, without downloading
+  every historical task. Aggregation excludes large descriptions/checklists.
+- A 400-record historical fixture remains outside the initial month payload;
+  opening its period retrieves those records on demand.
 
-## Recommended next work
+## Navigation and Overview
 
-### 1. Load tasks by the period being viewed
+- Project/member totals open Table mode with stable IDs in URL filters.
+- Filters survive reload and Back. Local query updates are synchronous and do
+  not cause a server navigation per search/filter change.
+- Overview has month navigation and Today, Overdue and Unassigned shortcuts.
+- Dashboard Today's tasks includes work spanning today, not just tasks starting today.
+- New tasks inherit a selected project/member context. Existing tasks preserve
+  their own assignment/project, including None.
 
-**Current behavior:** [readWorkspaceSnapshot](../lib/workspace-store.mjs) aggregates
-all non-archived tasks visible to the user. [WorkspaceHome](../components/workspace-home.tsx)
-then applies its monthly filter in the browser. Hiding older work does not reduce
-the initial task payload.
+## Duplication
 
-**Proposal:** Load the visible month plus unfinished carryover, fetch other months
-on demand, and keep overview totals as server aggregates. Preserve unscheduled
-work, tasks crossing month boundaries, role scope, task versions and historical
-reports. This is a scaling concern found in the code; no large-data benchmark was
-performed in this review.
+- The Duplicate task icon in Task details opens the existing Create task form.
+- Rich notes, project, color, priority and checklist titles are copied.
+- Status resets to To do; checklist IDs are new and checkmarks reset; dates reset
+  to the current creation date. Users review the new dates and assignee before saving.
+- Members can duplicate their own accessible tasks into tasks assigned to themselves;
+  the assignee selector remains hidden. Original records are unchanged.
 
-### 2. Open a project's or member's tasks directly
+## Notifications
 
-**Current behavior:** [ProjectsPanel](../components/projects-panel.tsx) shows task
-counts and completion, but its actions only edit or archive/restore the project.
-[TeamPanel](../components/team-panel.tsx) shows assigned-task totals without a link
-to those tasks. The task page's project/assignee filters are local component state.
+- The company header opens an in-app inbox with unread counts, paging and mark-read actions.
+- New assignments and reschedules alert the recipient, excluding self-actions.
+- Preferences can disable new alerts. Due-today/tomorrow reminders are opt-in.
+- Unread checks run on focus and every minute while the app is visible. Due alerts
+  are generated idempotently on inbox reads; no email/push service or background
+  scheduler is required.
+- Notifications are company/user scoped and filtered by current task access.
+  Reassignment or deactivation prevents the former recipient from reading private tasks.
+- Notification inserts share the task transaction and deduplicate by task/event.
 
-**Proposal:** Make the counts open Table mode with the project or member already
-selected. Use stable IDs and URL parameters so refresh, Back and copied links
-retain the selection. Keep permission checks on the server.
+## Other pages
 
-### 3. Make Overview show the work that needs attention
+- Projects, Team, Invitations, Platform companies and calendar day tables inherit
+  shared branded headers with readable text and matching sticky columns.
+- Task/project archive and restore actions and archive filters are absent. The
+  historical archive flags/API remain compatible with existing data and reports.
+- Reports uses the shared worded date picker with its existing validation.
+- Shared shadcn/Tailwind components, pending states, keyboard focus and role checks remain.
 
-**Current behavior:** [AdminOverview](../components/dashboard-overview.tsx) shows
-all-time task totals. The separate dashboard's “Today's tasks” helper matches only
-a task's start date, so work that began earlier and continues today is omitted.
-Team totals also mix completed historical work with current assignments.
+## Validation
 
-**Proposal:** Add a current-month selector and compact Today, Overdue and Unassigned
-shortcuts. Include multi-day work using the existing `plannedOnDate` helper. Open
-the relevant task list when a count is selected.
-
-### 4. Duplicate a task
-
-**Current behavior:** Each task is created manually; there is no duplicate action.
-
-**Proposal:** Open Create task with an existing task's description, project,
-priority, color and checklist titles. Reset completed state/checkmarks and let the
-user choose the new dates and assignee before saving. Reuse the existing create
-modal and permissions.
-
-### 5. Add a small in-app notification inbox
-
-**Current behavior:** Activity history exists, but there is no notification inbox
-for new assignments, changed schedules or approaching end dates.
-
-**Proposal:** Start with assignment and reschedule notifications, unread counts and
-links to the affected task. Add configurable due reminders after those work well.
-Deduplicate events, respect company membership and avoid exposing other users'
-tasks.
-
-## Smaller consistency follow-ups
-
-- Reports still uses a numeric native date field; align it with the worded date
-  controls used by task views.
-- Public preview still blocks archiving its last active project, although projects
-  are optional for tasks. This guard is preview-only; hosted projects are unaffected.
-
-## Verification
-
-Passed for this change:
-
-- `pnpm lint` and `pnpm build`.
-- `pnpm test:workspace-ui`: task/project/team/report/auth flows, error recovery,
-  role enforcement, individual holiday details and absence of the removed icon/modal.
-- `pnpm test:companies-ui`: two-company isolation, signup/approval/invitations,
-  password setup and atomic Company Admin handover.
-- `pnpm test:navigation-ui`: admin/member/platform navigation, settings/sign-out,
-  and page containment in both themes at 1280px, 390px and 320px.
-
-The navigation check now waits for the menu's asynchronous focus restoration
-before checking the focused trigger. No product navigation change was needed.
-Browser suites use ephemeral databases and never alter hosted business records.
-Live verification is limited to the public preview and the deployed calendar change.
-External email delivery, Google OAuth provider behavior and large-data performance
-were not exercised in this review.
+- Lint, production build and 78 workspace/client/database tests passed.
+- Full workspace, company, navigation, task-layout and improvements browser suites passed.
+- Improvements cover the 400-record scope fixture, project/member URLs and Back,
+  duplicate resets and original preservation, None-project preservation, notification
+  opt-out/read/reminder behavior, and desktop/390px/320px layouts in both themes.
+- Browser mutations use ephemeral databases, not hosted business records.
+- Migration 013 adds notification tables and task-date indexes. Its dry run and
+  apply verification compare existing task/member/project versions and activity counts.
+- External email delivery, Google OAuth provider behavior and production-scale
+  throughput are outside this change's validation scope.

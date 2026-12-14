@@ -5,7 +5,7 @@ import { validateRichDocument, richTextPlainText, plainTextDocument } from "../l
 import { birthdaysOnDate } from "../lib/birthdays.ts";
 import { calendarWeekLayout } from "../lib/calendar-layout.ts";
 import assert from "node:assert/strict";
-import { sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
+import { summarizeTasks, taskInPeriod, sortTaskRows, taskScheduleEnd, loadWorkspace, zonedInstant, taskMutation, plannedOnDate, taskDeadline, taskInMonth, rescheduleTask, taskOnCalendarDate, dayTimeline, dayTaskTime, applySavedTask, calendarReschedule, returnTaskToTodo } from "../lib/workspace-client.ts";
 import { describeActivity } from "../lib/task-activity.mjs";
 import { parseTasks, calendarDays } from "../lib/preview-tasks.ts";
 
@@ -289,4 +289,17 @@ test("schedule sorting follows displayed end dates and leaves undated tasks last
   assert.deepEqual(sortTaskRows(tasks, { key: "schedule", descending: false }).map(task => task.id), ["early", "timed", "legacy", "late", "none"]);
   assert.deepEqual(sortTaskRows(tasks, { key: "schedule", descending: true }).map(task => task.id), ["late", "legacy", "timed", "early", "none"]);
   assert.equal(tasks[0].id, "late");
+});
+
+
+test("period summaries stay accurate after optimistic task updates without downloading historical records", () => {
+  const before={id:"task",version:1,title:"Carryover",description:"",projectId:"project",project:"Project",assignee:"member",date:"2020-01-01",endDate:"2020-01-01",dueDate:"2020-01-01",time:"",status:"To do",priority:"Low"};
+  const summary=summarizeTasks([before],"2026-12","2026-12-14");
+  assert.equal(summary.total,1);assert.equal(summary.projects.project.total,1);
+  const snapshot={role:"Admin",userId:"admin",directory:{settings:{timezone:"Asia/Manila"},projects:[{id:"project",name:"Project"}],members:[]},tasks:[before],summary,summaries:{"2026-12":summary}};
+  const row={id:"task",version:2,title:"Carryover",description:"",project_id:"project",assignee_id:"member",all_day_date:"2020-01-01",due_date:"2020-01-01",scheduled_start:null,scheduled_end:null,status:"Done",priority:"Low",archived_at:null,subtasks:[]};
+  const next=applySavedTask(snapshot,row,"task");assert.equal(next.summaries["2026-12"].total,0);assert.equal(next.summaries["2026-12"].completed,0);assert.deepEqual(next.summaries["2026-12"].projects.project,{total:1,done:1});assert.deepEqual(next.summaries["2026-12"].members.member,{total:1,done:1});
+  assert.equal(summary.total,1);assert.equal(summary.projects.project.done,0);
+  assert.equal(taskInPeriod(before,{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),true);
+  assert.equal(taskInPeriod({...before,status:"Done"},{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),false);
 });
