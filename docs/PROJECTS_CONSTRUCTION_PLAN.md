@@ -64,7 +64,7 @@ rescheduling behavior. Scheduled child tasks, manpower and finance remain deferr
 
 WBS refinement: the project sort picker is removed. Checklist rows and the PDF show
 decimal WBS under the parent. Existing unnumbered tasks use display-only WBS numbers;
-no business records were renumbered. Schedule now includes duration/aging bubbles.
+no business records were renumbered. Schedule shows an unlabeled duration bubble; Aging has its own column. Project checklist children are always visible, with parent checkboxes aligned to their WBS numbers.
 Cached project history stays visible during refresh and is not downloaded on every
 window focus or period change; initial loads, aged caches and explicit refresh still
 validate through the scoped APIs.

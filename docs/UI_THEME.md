@@ -525,7 +525,7 @@ numbers based on task IDs while reserving saved WBS roots; use the full project 
 before applying filters so displayed numbers do not change with search or phase/status.
 Checklist children display parent.index decimals (1.2.1) without becoming scheduled
 records. Task details uses saved WBS, or full-project cached display numbers when available.
-Project schedule cells append read-only Duration and Aging badges after the end date.
+Project schedule cells append a value-only duration badge after the end date (e.g. 3d); Aging has its own column.
 Duration is inclusive calendar days (midnight timed endings remain exclusive); aging
 is overdue days and zero for Done tasks. Missing dates show a dash instead of invented values.
 
@@ -535,3 +535,8 @@ initial uncached load. Recent history is reused for 60 seconds on focus; changed
 project task/completion counts or explicit refresh request immediate revalidation.
 Workspace membership is still checked on every workspace refresh. Scope/role changes
 clear privileged caches. Keep pagination, mutation generation guards and local retries.
+
+Project table checklist rows are always visible (no disclosure or nested height cap).
+Other task tables retain their existing collapsible checklist. Parent checkboxes and
+project row controls align to the top WBS/title line, including when children or
+wrapped names increase row height. Aging stays separate from the schedule on mobile.

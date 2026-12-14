@@ -32,15 +32,17 @@ export function ChecklistEditor({ items, onChange, progressOnly, disabled, wbsPr
 }
 
 /** Table and Daily share compact completion controls; titles remain available in details. */
-export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix }: { task: Task; disabled: boolean; wbsPrefix?: string; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix, alwaysVisible = false }: { task: Task; disabled: boolean; wbsPrefix?: string; alwaysVisible?: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
   const items = task.subtasks ?? [];
   if (!items.length) return null;
-  return <details className="mt-1" onClick={event => event.stopPropagation()}>
-    <summary className="cursor-pointer py-0.5 text-xs text-muted-foreground">Subtasks · {items.filter(item => item.done).length}/{items.length}</summary>
-    <ul className="max-h-56 space-y-2 overflow-y-auto py-2">{items.map((item,index) => <li key={item.id}><label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
+  const list=<ul className={alwaysVisible ? "space-y-2 py-2" : "max-h-56 space-y-2 overflow-y-auto py-2"}>{items.map((item,index) => <li key={item.id}><label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
       <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={item.done} disabled={disabled || !onUpdate} aria-label={`Complete ${item.title}`} onChange={event => void onUpdate?.({ ...task, subtasks: items.map(row => row.id === item.id ? { ...row, done: event.target.checked } : row) })} />
       {wbsPrefix && <span className="shrink-0 tabular-nums text-muted-foreground">{wbsPrefix}.{index+1}</span>}
       <span className={`min-w-0 wrap-anywhere ${item.done ? "text-muted-foreground line-through" : ""}`}>{item.title}</span>
-    </label></li>)}</ul>
+    </label></li>)}</ul>;
+  if(alwaysVisible) return <div role="group" aria-label={`Subtasks for ${task.title}`} onClick={event=>event.stopPropagation()}>{list}</div>;
+  return <details className="mt-1" onClick={event => event.stopPropagation()}>
+    <summary className="cursor-pointer py-0.5 text-xs text-muted-foreground">Subtasks · {items.filter(item => item.done).length}/{items.length}</summary>
+    {list}
   </details>;
 }
