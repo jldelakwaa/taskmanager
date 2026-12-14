@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProgressChange } from "@/lib/task-progress-queue";
 import { projectWbsNumbers } from "@/lib/workspace-client";
 import { TaskActionsProvider, type NewTaskDefaults } from "./task-actions";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
@@ -107,7 +108,7 @@ function WorkspaceContent({
   access,
   children,
 }: WorkspaceProps) {
-  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
+  const { directory, saveTasks, remote, role, userId, saving, refreshing, error: dataError,enqueueProgress,progressPending,progressErrors,retryProgress,discardProgress, refresh, ensureMonth, loadTask, loadingTasks } = useWorkspaceData();
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNavigation] = useTransition();
@@ -223,7 +224,15 @@ function WorkspaceContent({
     );
   }
 
+  async function updateProgress(task:Task,change:ProgressChange) {
+    const current=tasks.find(item=>item.id===task.id);if(!current || saving)return;
+    if("status" in change && change.status === "Done" && current.status!=="Done" && current.subtasks?.some(item=>!item.done)) {
+      if(!await new Promise<boolean>(resolve=>setCompletion({task:current,resolve})))return;
+    }
+    enqueueProgress(task.id,change);
+  }
   async function updateTask(task: Task) {
+    if(progressPending(task.id)){setNotice("This task is still saving its progress. Try again shortly.");return false;}
     const current = tasks.find(item => item.id === task.id);
     if (!current || current.version !== task.version) { setNotice("This task changed. Reopen it before saving."); return false; }
     return save(tasks.map(item => item.id === task.id ? task : item));
@@ -236,7 +245,7 @@ function WorkspaceContent({
     replaceUrlQuery(pathname,next);
   }
   function changeMonth(value: string) { setMonth(value);setDeadline("all");updateUrl({month:value.slice(0,7),deadline:null}); }
-  function openTask(task: Task) { openedTask.current=task.id;setEditing(task);updateUrl({task:task.id}); }
+  function openTask(task: Task) { if(progressPending(task.id)){setNotice("This task is still saving its progress. Try again shortly.");return;}openedTask.current=task.id;setEditing(task);updateUrl({task:task.id}); }
   function closeTask() { setEditing(undefined);openedTask.current=null;updateUrl({task:null}); }
   function duplicateTask(task: Task) { if (saving) return;setDuplicateFrom(task);setNewDefaults({date: today});setEditing(null);updateUrl({task:null}); }
   function changeView(nextView: View) {
@@ -267,11 +276,12 @@ function WorkspaceContent({
   const calendarAssignmentActions=<TaskAssignmentShortcuts assignee={assignee} onAssignee={value=>{setAssignee(value);updateUrl({user:value});}} projectPicker={<div className="w-40"><SearchPicker name="calendarProject" title="Filter by project" searchLabel="Search projects" closeLabel="Close project filter" aria-label="Filter calendar by project" noneLabel="All projects" emptyMessage="No projects found." variant="outline" value={projectFilter === "all" ? "" : projectFilter} onValueChange={value=>{setProjectFilter(value || "all");updateUrl({project:value || null});}} options={directory.projects.filter(project=>!project.archived).map(project=>({value:remote ? project.id : project.name,label:project.name}))} /></div>} />;
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
-    <TaskActionsProvider create={openNew} open={openTask} update={updateTask}><WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
+    <TaskActionsProvider progress={updateProgress} create={openNew} open={openTask} update={updateTask}><WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
       headerActions={!isTaskPage || page === "reports" || view === "board" ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
+          {progressErrors.map(error=><div key={error.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-card p-3 text-sm"><span className="min-w-0 flex-1 text-destructive wrap-anywhere">Could not save checkbox changes for {error.title}. {error.message}</span><Button variant="outline" onClick={()=>void retryProgress(error.id)}>Retry</Button><Button variant="ghost" onClick={()=>discardProgress(error.id)}>Discard</Button></div>)}
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}
           {notice && (
             <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">

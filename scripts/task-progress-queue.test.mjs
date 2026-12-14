@@ -1,0 +1,39 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {TaskProgressQueue,applyProgressView} from '../lib/task-progress-queue.ts';
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(fn){for(let i=0;i<200;i++){if(fn())return;await sleep(5);}throw Error('Progress queue did not settle');}
+const task=id=>({id,title:id,version:1,status:'To do',subtasks:[{id:'one',title:'One',done:false},{id:'two',title:'Two',done:false},{id:'three',title:'Three',done:false}]});
+test('rapid checks merge, independent tasks run together, and same-task writes keep the newest intent',async()=>{
+ const rows=new Map(['a','b','c','d'].map(id=>[id,task(id)])),calls=[],release=[];let active=0,max=0;
+ const queue=new TaskProgressQueue({scope:()=> 'scope',task:id=>rows.get(id),change(){},reload:async()=>{},write:async(id,body)=>{active++;max=Math.max(max,active);calls.push({id,body});await new Promise(resolve=>release.push(resolve));const base=rows.get(id);assert.equal(body.version,base.version);rows.set(id,{...base,...body,version:base.version+1});active--; }},1,3);
+ try{
+ queue.enqueue('a',{subtaskId:'one',done:true});queue.enqueue('a',{subtaskId:'two',done:true});queue.enqueue('b',{status:'Done'});queue.enqueue('c',{status:'Done'});queue.enqueue('d',{status:'Done'});
+ assert.deepEqual(queue.optimistic(rows.get('a')).subtasks.map(item=>item.done),[true,true,false]);await until(()=>calls.length===3);assert.equal(max,3);
+ queue.enqueue('a',{subtaskId:'three',done:true});queue.enqueue('b',{status:'To do'});assert.equal(queue.optimistic(rows.get('b')).status,'To do');
+ for(let i=0;i<10&&queue.hasPending();i++){for(const resolve of release.splice(0))resolve();await sleep(10);}await until(()=>!queue.hasPending());
+ assert.deepEqual(rows.get('a').subtasks.map(item=>item.done),[true,true,true]);assert.equal(rows.get('b').status,'To do');assert.equal(rows.get('d').status,'Done');assert.equal(calls.filter(call=>call.id==='a').length,2);assert.ok(max<=3);
+ }finally{queue.dispose();}
+});
+test('failure rolls back its view, allows other tasks, and explicit retry rebases intents on fresh canonical data',async()=>{
+ const rows=new Map(['a','b'].map(id=>[id,task(id)]));let fail=true,reloaded=0;
+ const queue=new TaskProgressQueue({scope:()=> 'scope',task:id=>rows.get(id),change(){},reload:async id=>{reloaded++;rows.set(id,{...rows.get(id),version:7,title:'Renamed elsewhere',subtasks:rows.get(id).subtasks.map(item=>({...item,done:item.id==='two'}))});},write:async(id,body)=>{if(id==='a'&&fail)throw Error('Offline');const base=rows.get(id);assert.equal(body.version,base.version);rows.set(id,{...base,...body,version:base.version+1});}},1);
+ try{queue.enqueue('a',{subtaskId:'one',done:true});queue.enqueue('b',{status:'Done'});await until(()=>!queue.hasPending());assert.equal(queue.optimistic(rows.get('a')).subtasks[0].done,false);assert.equal(rows.get('b').status,'Done');assert.equal(queue.errors().length,1);assert.equal(applyProgressView(rows.get('a'),queue.getSnapshot()[0]).subtasks[0].done,false);
+ fail=false;await queue.retry('a');await until(()=>!queue.hasPending());assert.equal(reloaded,1);assert.equal(rows.get('a').title,'Renamed elsewhere');assert.deepEqual(rows.get('a').subtasks.map(item=>item.done),[true,true,false]);assert.equal(queue.errors().length,0);
+ }finally{queue.dispose();}
+});
+test('uncertain responses reconcile through a read without duplicate writes; reverted bursts do not write',async()=>{
+ let canonical=task('a'),server={...canonical},calls=0;
+ const queue=new TaskProgressQueue({scope:()=> 'scope',task:()=>canonical,change(){},reload:async()=>{canonical=server;},write:async(_id,body)=>{calls++;server={...server,...body,version:server.version+1};throw Error('Response lost');}},10);
+ try{queue.enqueue('a',{status:'Done'});queue.enqueue('a',{status:'To do'});await until(()=>!queue.hasPending());assert.equal(calls,0);queue.enqueue('a',{status:'Done'});await until(()=>!queue.hasPending());assert.equal(queue.errors().length,1);await queue.retry('a');await until(()=>!queue.hasPending());assert.equal(canonical.status,'Done');assert.equal(calls,1);assert.equal(queue.hasUnsaved(),false);
+ }finally{queue.dispose();}
+});
+test('scope changes hide old intents, removed checklist items fail safely and discard drops unconfirmed work',async()=>{
+ let scope='one',row=task('a');const queue=new TaskProgressQueue({scope:()=>scope,task:()=>row,change(){},reload:async()=>{},write:async()=>{throw Error('Conflict');}},1);
+ try{queue.enqueue('a',{subtaskId:'one',done:true});scope='two';assert.equal(queue.optimistic(row).subtasks[0].done,false);queue.reset();assert.equal(queue.getSnapshot().length,0);queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>!queue.hasPending());row={...row,subtasks:[]};await queue.retry('a');await until(()=>!queue.hasPending());assert.match(queue.errors()[0].message,/removed/);queue.discard('a');assert.equal(queue.hasUnsaved(),false);
+ }finally{queue.dispose();}
+});
+
+test('a fresh click after a failure does not silently retry older unconfirmed fields',async()=>{
+ let row=task('a'),fail=true;const queue=new TaskProgressQueue({scope:()=> 'scope',task:()=>row,change(){},reload:async()=>{},write:async(_id,body)=>{if(fail)throw Error('Offline');row={...row,...body,version:row.version+1};}},1);
+ try{queue.enqueue('a',{subtaskId:'one',done:true});await until(()=>!queue.hasPending());assert.equal(queue.errors().length,1);fail=false;queue.enqueue('a',{subtaskId:'two',done:true});await until(()=>!queue.hasPending());assert.deepEqual(row.subtasks.map(item=>item.done),[false,true,false]);}finally{queue.dispose();}
+});

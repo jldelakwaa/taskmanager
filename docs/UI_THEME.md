@@ -540,3 +540,20 @@ Project table checklist rows are always visible (no disclosure or nested height 
 Other task tables retain their existing collapsible checklist. Parent checkboxes and
 project row controls align to the top WBS/title line, including when children or
 wrapped names increase row height. Aging stays separate from the schedule on mobile.
+
+Task and checklist checkboxes update optimistically and use the shared per-task progress
+queue, not the workspace-wide modal-save lock. Keep checkboxes usable while their own
+or other progress requests are pending; retain a small per-task pending indicator and
+accessible busy state. Coalesce rapid sibling checks for 100ms, serialize each task's
+versions, and allow up to three different tasks in flight. Full task metadata, directory
+and permission edits retain their existing save protections. Unfinished-task completion
+still requires confirmation. No page refresh is needed after successful checks.
+
+Only confirmed responses update canonical records. Pending intents are separate overlays;
+newer clicks must survive older responses. Failed writes revert to confirmed values and
+show task-specific Retry/Discard actions without blocking other rows. Retry reloads the
+latest row, then reapplies only the requested checkbox fields. A new click on a failed
+task replaces previous unconfirmed intents. Scope changes clear queues; pending/failed
+unsaved work prompts before browser unload. Workspace focus refresh waits while checks
+are in flight. Progress-only API writes share the workspace lock and lock just their task
+row; preserve live membership validation, version checks and atomic actor-attributed activity.
