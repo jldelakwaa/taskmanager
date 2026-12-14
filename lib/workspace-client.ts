@@ -217,7 +217,7 @@ export function taskMutation(task: Task, old: Task | undefined, timezone: string
   const finishChanged = !old || task.endDate !== old.endDate || task.dueDate !== old.dueDate;
   const finish = !finishChanged ? {} : task.endDate === task.dueDate || task.dueDate === undefined
     ? { endDate: task.endDate || null } : { dueDate: task.dueDate || null };
-  return { version: task.version, title: task.title, description: task.description, descriptionDoc: task.descriptionDoc, color: task.color || "blue", status: task.status, priority: task.priority,
+  return { version: task.version, title: task.title, description: task.description, descriptionDoc: task.descriptionDoc, color: task.color || "blue", status: role === "Member" && !old ? "To do" : task.status, priority: task.priority,
     phase:task.phase || "",wbs:task.wbs || "",projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };
 }
 

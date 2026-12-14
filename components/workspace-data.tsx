@@ -7,6 +7,7 @@ import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
 import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, mergePeriodSnapshot, mergeProjectTasks, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import {checklistStatus} from "@/lib/task-checklist-status.mjs";
 import { applyProgressView,TaskProgressQueue, type ProgressChange } from "@/lib/task-progress-queue";
 import { SignOutButton } from "./sign-out-button";
 import { WorkspaceLoading } from "./workspace-loading";
@@ -55,7 +56,7 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
   async function saveTasks(value: Task[]) {
-    try { storeTasks(value, taskKey); setError(""); return true; }
+    try { storeTasks(value.map(task=>({...task,status:checklistStatus(task.status,task.subtasks)})), taskKey); setError(""); return true; }
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
   return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, projectLoaded: () => true, projectStale: () => false, loadProject: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks,enqueueProgress:(id,change)=>{const latest=readStoredTasks(taskKey);const rows=parseTasks(latest);void saveTasks(rows.map(task=>task.id!==id ? task : "status" in change ? {...task,status:change.status} : {...task,subtasks:task.subtasks?.map(item=>item.id===change.subtaskId ? {...item,done:change.done} : item)}));},progressPending:()=>false,progressErrors:[],retryProgress:async()=>{},discardProgress:()=>{} }}>{children}</Context>;

@@ -537,17 +537,17 @@ Workspace membership is still checked on every workspace refresh. Scope/role cha
 clear privileged caches. Keep pagination, mutation generation guards and local retries.
 
 Project table checklist rows are always visible (no disclosure or nested height cap).
-Other task tables retain their existing collapsible checklist. Parent checkboxes and
+Other task tables retain their existing collapsible checklist. Parent completion controls and
 project row controls align to the top WBS/title line, including when children or
 wrapped names increase row height. Aging stays separate from the schedule on mobile.
 
 Task and checklist checkboxes update optimistically and use the shared per-task progress
 queue, not the workspace-wide modal-save lock. Keep checkboxes usable while their own
-or other progress requests are pending; retain a small per-task pending indicator and
-accessible busy state. Coalesce rapid sibling checks for 100ms, serialize each task's
+or other progress requests are pending. Do not show a spinner on quick checks; retain
+accessible busy state and failure recovery. Coalesce rapid sibling checks for 100ms, serialize each task's
 versions, and allow up to three different tasks in flight. Full task metadata, directory
-and permission edits retain their existing save protections. Unfinished-task completion
-still requires confirmation. No page refresh is needed after successful checks.
+and permission edits retain their existing save protections. Tasks with checklist children derive completion from those children; do not allow
+manual completion while children remain unchecked. No page refresh is needed after successful checks.
 
 Only confirmed responses update canonical records. Pending intents are separate overlays;
 newer clicks must survive older responses. Failed writes revert to confirmed values and
@@ -557,3 +557,14 @@ task replaces previous unconfirmed intents. Scope changes clear queues; pending/
 unsaved work prompts before browser unload. Workspace focus refresh waits while checks
 are in flight. Progress-only API writes share the workspace lock and lock just their task
 row; preserve live membership validation, version checks and atomic actor-attributed activity.
+
+Parent tasks with checklist children show a quiet done/total counter in the completion
+column instead of a checkbox, in Table/Daily/calendar day views. Standalone tasks keep
+their checkbox. Checking the last child completes its parent atomically; unchecking a
+child of a Done parent reopens it (In progress if other children remain done, otherwise
+To do). Partial work preserves an existing unfinished status or On Hold. Use the same
+checklist-status helper for optimistic UI, form drafts, preview storage and server writes.
+The server enforces this on edits; never rewrite historical records merely on read.
+Save checkbox changes quietly without per-click spinners or layout shifts. Retain
+immediate optimistic feedback, batched background saves, aria-busy, Retry/Discard,
+version checks, role scope and atomic actor-attributed parent/child activity snapshots.

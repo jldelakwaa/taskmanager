@@ -255,7 +255,8 @@ test("workspace database integration", async t => {
       }
       const oldVersion = item.version;
       item = await save("member", "tasks", item.id, { version: item.version, subtasks: checked });
-      assert.equal(item.status, "To do", "Checking all subtasks does not complete the parent");
+      assert.equal(item.status, "Done", "Checking every subtask completes the parent atomically");
+      assert.ok(item.completed_at);
       assert.ok(item.subtasks.every(row => row.done));
       await assert.rejects(save("admin", "tasks", item.id, { version: oldVersion, subtasks: [] }), rejected(409));
       const history = (await query("SELECT * FROM tm_activity WHERE task_id=$1 ORDER BY id", [item.id])).rows;
@@ -263,8 +264,15 @@ test("workspace database integration", async t => {
       assert.equal(history[1].before_value.subtasks[0].done, false); assert.equal(history[1].after_value.subtasks[0].done, true);
       item = await save("admin", "tasks", item.id, { version: item.version, description: "Unrelated edit" });
       assert.deepEqual(item.subtasks, checked);
+      item=await save("member","tasks",item.id,{version:item.version,subtasks:checked.map((row,index)=>({...row,done:index!==0}))});
+      assert.equal(item.status,"In progress");assert.equal(item.completed_at,null);
+      item=await save("member","tasks",item.id,{version:item.version,subtasks:checked.map(row=>({...row,done:false}))});
+      assert.notEqual(item.status,"Done");
       await query("DELETE FROM tm_activity WHERE task_id=$1", [item.id]);
       await query("DELETE FROM tm_task WHERE id=$1", [item.id]);
+      const checkedCreation=await save("member","tasks",null,{title:"Created with completed checklist",status:"To do",subtasks:[{id:"new-child",title:"Ready",done:true}]});
+      assert.equal(checkedCreation.status,"Done");assert.equal(checkedCreation.assignee_id,"member");assert.ok(checkedCreation.completed_at);
+      await query("DELETE FROM tm_activity WHERE task_id=$1",[checkedCreation.id]);await query("DELETE FROM tm_task WHERE id=$1",[checkedCreation.id]);
     });
 
     await t.test("standalone tasks accept None and validate a single end date without losing tenant scope", async () => {

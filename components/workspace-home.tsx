@@ -1,5 +1,6 @@
 "use client";
 
+import { checklistStatus } from "@/lib/task-checklist-status.mjs";
 import type { ProgressChange } from "@/lib/task-progress-queue";
 import { projectWbsNumbers } from "@/lib/workspace-client";
 import { TaskActionsProvider, type NewTaskDefaults } from "./task-actions";
@@ -142,7 +143,6 @@ function WorkspaceContent({
   const dailyDate=routedTasks && selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) && Number.isFinite(Date.parse(selectedDate)) ? selectedDate : localDailyDate;
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [notice, setNotice] = useState("");
-  const [completion, setCompletion] = useState<{ task: Task; resolve: (value: boolean) => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusTableSearch = useRef(false);
   const roleNav = companyNavigation(role);
@@ -197,9 +197,8 @@ function WorkspaceContent({
 
   async function save(next: Task[]) {
     try {
-      const completing = next.find(task => task.status === "Done" && tasks.find(old => old.id === task.id)?.status !== "Done" && task.subtasks?.some(item => !item.done));
-      if (completing && !await new Promise<boolean>(resolve => setCompletion({ task: completing, resolve }))) return false;
-      if (!await saveTasks(next)) return false;
+      const normalized=next.map(task=>JSON.stringify(task)===JSON.stringify(tasks.find(old=>old.id===task.id)) ? task : {...task,status:checklistStatus(task.status,task.subtasks)});
+      if (!await saveTasks(normalized)) return false;
       setNotice("");
       return true;
     } catch {
@@ -226,9 +225,7 @@ function WorkspaceContent({
 
   async function updateProgress(task:Task,change:ProgressChange) {
     const current=tasks.find(item=>item.id===task.id);if(!current || saving)return;
-    if("status" in change && change.status === "Done" && current.status!=="Done" && current.subtasks?.some(item=>!item.done)) {
-      if(!await new Promise<boolean>(resolve=>setCompletion({task:current,resolve})))return;
-    }
+    if("status" in change && current.subtasks?.length)return;
     enqueueProgress(task.id,change);
   }
   async function updateTask(task: Task) {
@@ -338,13 +335,6 @@ function WorkspaceContent({
           }}
         />
       )}
-      {completion && <FormDialog title="Complete task?" closeLabel="Close completion confirmation" onClose={() => { completion.resolve(false); setCompletion(null); }}>
-        <p className="text-sm">{completion.task.subtasks!.filter(item => !item.done).length} subtasks remain unchecked in <strong>{completion.task.title}</strong>. Mark the task Done anyway?</p>
-        <FormDialogFooter>
-          <Button variant="outline" onClick={() => { completion.resolve(false); setCompletion(null); }}>Keep working</Button>
-          <Button onClick={() => { completion.resolve(true); setCompletion(null); }}>Mark task Done</Button>
-        </FormDialogFooter>
-      </FormDialog>}
     </WorkspaceShell></TaskActionsProvider>
   );
 }
@@ -439,9 +429,11 @@ function TaskDialog({
       dueDate: !task || finish !== initialEndDate ? finish : task.dueDate || "",
     });
   }
-  const statusField = <FormField label="Status"><NativeSelect name="status" disabled={saving} autoFocus={progressOnly} defaultValue={task?.status ?? "To do"}>
-    {STATUSES.map(item => <option key={item}>{item}</option>)}
-  </NativeSelect></FormField>;
+  const [draftStatus,setDraftStatus]=useState<Status>(task?.status || "To do");
+  const derivedStatus=checklistStatus(draftStatus,subtasks),allChecked=subtasks.length>0&&subtasks.every(item=>item.done);
+  const statusField = <>{allChecked && <input type="hidden" name="status" value={derivedStatus} />}<FormField label="Status"><NativeSelect name={allChecked ? undefined : "status"} disabled={saving || allChecked} autoFocus={progressOnly} value={derivedStatus} onChange={event=>setDraftStatus(event.target.value as Status)}>
+    {STATUSES.map(item => <option key={item} disabled={item === "Done" && subtasks.some(item=>!item.done)}>{item}</option>)}
+  </NativeSelect></FormField></>;
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" disabled={progressOnly} defaultValue={source?.priority ?? "Low"} /></FormField>;
   const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
   const selectedProject = source ? source.projectId || "" : initialProject || "";

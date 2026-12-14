@@ -633,17 +633,14 @@ try {
   assert.equal((await checklistSaved).status(), 200);
   await memberPage.waitForFunction(() => !document.querySelector('[aria-label="Refresh data"]').disabled);
   assert.equal(await checklistRow.getByRole("checkbox", { name: "Complete Inspect equipment", exact: true }).isChecked(), true);
-  await checklistRow.getByRole("checkbox", { name: "Complete task Checklist verification", exact: true }).click();
-  await memberPage.getByRole("dialog", { name: "Complete task?", exact: true }).getByRole("button", { name: "Keep working", exact: true }).click();
-  assert.equal(await checklistRow.getByRole("checkbox", { name: "Complete task Checklist verification", exact: true }).isChecked(), false);
+  assert.equal(await checklistRow.getByRole("checkbox", { name: "Complete task Checklist verification", exact: true }).count(),0);
+  assert.equal(await checklistRow.locator('[data-slot="task-checklist-progress"]').innerText(),"1/2");
+  await memberPage.waitForFunction(()=>!document.querySelector('input[aria-busy="true"]'));
   await memberPage.getByRole("button", { name: "Checklist verification", exact: true }).click();
   checklistDialog = memberPage.getByRole("dialog", { name: "Task details", exact: true });
   assert.equal(await checklistDialog.getByRole("button", { name: "Add subtask", exact: true }).count(), 0);
   assert.equal(await checklistDialog.getByRole("checkbox", { name: /Complete subtask 1:/ }).isChecked(), true);
-  await checklistDialog.locator('[name="status"]').selectOption("Done");
-  await checklistDialog.getByRole("button", { name: "Save progress", exact: true }).click();
-  await memberPage.getByRole("dialog", { name: "Complete task?", exact: true }).getByRole("button", { name: "Keep working", exact: true }).click();
-  assert.equal(await checklistDialog.locator('[name="status"]').inputValue(), "Done");
+  assert.equal(await checklistDialog.locator('select[name="status"] option').filter({hasText:/^Done$/}).isDisabled(),true);
   assert.equal((await pool.query("SELECT status FROM tm_task WHERE id=$1", [checklistId])).rows[0].status, "To do");
   await checklistDialog.getByRole("checkbox", { name: /Complete subtask 2:/ }).check();
   await checklistDialog.getByRole("button", { name: "Save progress", exact: true }).click();
@@ -658,7 +655,7 @@ try {
   await pool.query("DELETE FROM tm_activity WHERE task_id=$1", [checklistId]);
   await pool.query("DELETE FROM tm_task WHERE id=$1", [checklistId]);
   await adminPage.reload(); await ready(adminPage);
-  console.log("Checklist create/focus, assigned-member completion, unfinished confirmation, cancellation drafts and reload persistence: passed");
+  console.log("Checklist create/focus, assigned-member checks, derived parent completion, cancellation drafts and reload persistence: passed");
 
   await adminPage.setViewportSize({ width: 1280, height: 900 });
   await adminPage.goto(`${origin}/tasks`); await ready(adminPage, false);

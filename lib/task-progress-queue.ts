@@ -1,3 +1,4 @@
+import {checklistStatus} from "./task-checklist-status.mjs";
 import type {Task,Status} from './preview-tasks';
 export type ProgressChange={status:Status}|{subtaskId:string;done:boolean};
 type Field<T>={value:T;sequence:number};
@@ -26,7 +27,7 @@ export class TaskProgressQueue {
   if(!entry.running){entry.ready=false;entry.timer=setTimeout(()=>{entry!.ready=true;entry!.timer=undefined;this.pump();},this.delay);}
   this.publish();
  }
- optimistic(task:Task){const e=this.entries.get(task.id);if(!e||e.scope!==this.deps.scope()||e.failed)return task;return {...task,...(e.status?{status:e.status.value}:{}),...(e.checks.size?{subtasks:task.subtasks?.map(item=>e.checks.has(item.id)?{...item,done:e.checks.get(item.id)!.value}:item)}:{})};}
+ optimistic(task:Task){const e=this.entries.get(task.id);if(!e||e.scope!==this.deps.scope()||e.failed)return task;return applyProgressView(task,{id:e.id,scope:e.scope,status:e.status?.value,checks:Object.fromEntries([...e.checks].map(([id,field])=>[id,field.value])),pending:true,failed:false,message:''});}
  pending(id:string){const e=this.entries.get(id);return !!e&&e.scope===this.deps.scope()&&(!e.failed||e.reloading);}
  hasPending(){return [...this.entries.keys()].some(id=>this.pending(id));}
  hasUnsaved(){return [...this.entries.values()].some(e=>e.scope===this.deps.scope());}
@@ -45,7 +46,7 @@ export class TaskProgressQueue {
    if(!status&&!checks.size)break;
    if([...checks.keys()].some(id=>!base.subtasks?.some(item=>item.id===id)))throw new Error('A subtask was changed or removed. Discard these changes and reopen the task.');
    const desired=this.optimistic(base),body:{version:number|undefined;status?:Status;subtasks?:Task['subtasks']}={version:base.version};
-   if(status&&desired.status!==base.status)body.status=desired.status;
+   if((status||checks.size)&&desired.status!==base.status)body.status=desired.status;
    if(checks.size&&JSON.stringify(desired.subtasks)!==JSON.stringify(base.subtasks))body.subtasks=desired.subtasks;
    if(body.status!==undefined||body.subtasks!==undefined)await this.deps.write(e.id,body);
    if(!this.valid(e))return;
@@ -58,5 +59,6 @@ export class TaskProgressQueue {
 
 export function applyProgressView(task:Task,view?:ProgressView) {
  if(!view||view.failed)return task;
- return {...task,...(view.status?{status:view.status}:{}),...(Object.keys(view.checks).length?{subtasks:task.subtasks?.map(item=>Object.hasOwn(view.checks,item.id)?{...item,done:view.checks[item.id]}:item)}:{})};
+ const next={...task,...(view.status?{status:view.status}:{}),...(Object.keys(view.checks).length?{subtasks:task.subtasks?.map(item=>Object.hasOwn(view.checks,item.id)?{...item,done:view.checks[item.id]}:item)}:{})};
+ return {...next,status:checklistStatus(next.status,next.subtasks)};
 }
