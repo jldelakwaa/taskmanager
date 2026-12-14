@@ -1,3 +1,4 @@
+import { projectWbsNumbers,sortProjectTasks,taskDurationDays } from "../lib/workspace-client.ts";
 import { groupTasksByPhase,taskOverdueDays,projectProgress,ganttDay, ganttRange, projectGanttRange } from "../lib/workspace-client.ts";
 import { parsePeriod, formatPeriod } from "../lib/period-picker.ts";
 import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
@@ -343,4 +344,28 @@ test("construction ordering and progress keep task completion separate from chec
   assert.deepEqual(groupTasksByPhase([{id:"a",phase:"Site"},{id:"b",phase:"Finish"},{id:"c",phase:"Site"}]).map(task=>task.id),["a","c","b"]);
   assert.deepEqual(projectProgress(tasks,"2026-12-14"),{total:4,done:1,percent:25,checklistTotal:4,checklistDone:3,overdue:2});
   assert.equal(taskOverdueDays(tasks[0],"2026-12-14"),4);assert.equal(taskOverdueDays(tasks[0],"2026-12-10"),0);
+});
+
+test("project WBS is stable across filtering, reserves saved roots and sorts numeric decimals",()=>{
+  const tasks=[{id:"b",wbs:"1.10"},{id:"c",wbs:"1.2"},{id:"d",wbs:"3"},{id:"a",wbs:""},{id:"e",wbs:""}];
+  const numbers=projectWbsNumbers(tasks);assert.deepEqual(numbers,{a:"2",b:"1.10",c:"1.2",d:"3",e:"4"});
+  assert.deepEqual(projectWbsNumbers([...tasks].reverse()),numbers);assert.equal(tasks[3].wbs,"");
+  assert.deepEqual(sortProjectTasks(tasks,numbers).map(task=>task.id),["c","b","a","d","e"]);
+  assert.equal(numbers[sortProjectTasks(tasks.filter(task=>task.id==="e"),numbers)[0].id],"4");
+});
+test("schedule duration uses inclusive calendar dates and exclusive midnight endings",()=>{
+  const task={date:"2024-02-28",endDate:"2024-03-01",time:"",endTime:""};
+  assert.equal(taskDurationDays(task),3);assert.equal(taskDurationDays({...task,date:"2024-03-01"}),1);
+  assert.equal(taskDurationDays({...task,time:"08:00",endTime:"00:00"}),2);
+  assert.equal(taskDurationDays({...task,date:""}),null);assert.equal(taskDurationDays({...task,endDate:"",dueDate:"2024-03-01"}),3);
+  assert.equal(taskDurationDays({...task,endDate:"2024-02-27"}),null);assert.equal(taskDurationDays({...task,endDate:""}),null);
+});
+test("period refresh retains full project cache only for the same identity and clears project staleness after reload",()=>{
+  const directory={settings:{companyId:"one"},projects:[{id:"a",name:"Old name"}]};
+  const current={role:"Admin",userId:"admin",directory,tasks:[{id:"old",projectId:"a",project:"Old name",date:"2000-01-01",status:"Done"}],loadedProjects:["a"],staleProjects:["a"]};
+  const next={role:"Admin",userId:"admin",directory:{...directory,projects:[{id:"a",name:"Renamed"}]},tasks:[],period:{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}};
+  const merged=mergePeriodSnapshot(current,next);assert.deepEqual(merged.loadedProjects,["a"]);assert.equal(merged.tasks[0].project,"Renamed");assert.deepEqual(merged.staleProjects,["a"]);
+  assert.deepEqual(mergeProjectTasks(merged,"a",[]).staleProjects,[]);
+  assert.equal(mergePeriodSnapshot(current,{...next,role:"Member"}).loadedProjects,undefined);
+  assert.equal(mergePeriodSnapshot(current,{...next,directory:{...directory,settings:{companyId:"two"}}}).loadedProjects,undefined);
 });

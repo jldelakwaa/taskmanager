@@ -147,7 +147,7 @@ type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owne
 type MemberRow = { birthday_month?: number; birthday_day?: number; user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { manager_id?: string | null; status?: import("./workspace-directory").Project["status"]; start_date?: string | null; target_date?: string | null; client_name?: string; site_address?: string; construction?: boolean; id: string; name: string; description: string; archived_at: string | null; version: number };
 export type TaskRow = { phase?: string; wbs?: string; color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
-export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; loadedProjects?: string[]; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
+export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; loadedProjects?: string[]; staleProjects?: string[]; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[]; period?: TaskPeriod; summary?: WorkspaceSummary; notificationUnread?: number };
 
 export async function loadWorkspace(month?: string): Promise<WorkspaceSnapshot> {
@@ -172,7 +172,7 @@ export function mergePeriodSnapshot(current: WorkspaceSnapshot | null, next: Wor
   const tasks=current.tasks.filter(task => !next.period || !taskInPeriod(task,next.period) || returned.has(task.id));
   const merged=new Map(tasks.map(task => [task.id,task]));
   for (const task of next.tasks) if ((merged.get(task.id)?.version || 0) <= (task.version || 0)) merged.set(task.id,task);
-  return {...next,tasks:[...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId),summaries:{...current.summaries,...next.summaries}};
+  return {...next,tasks:[...merged.values()].filter(task => next.role === "Admin" || task.assignee === next.userId).map(task=>task.projectId ? {...task,project:next.directory.projects.find(project=>project.id===task.projectId)?.name || task.project} : task),summaries:{...current.summaries,...next.summaries},loadedProjects:next.role === "Admin" ? current.loadedProjects : undefined,staleProjects:next.role === "Admin" ? current.staleProjects : undefined};
 }
 
 /** Replace one complete project list while preserving other projects and newer saved rows. */
@@ -180,7 +180,7 @@ export function mergeProjectTasks(snapshot: WorkspaceSnapshot, projectId: string
   const received=new Map(rows.filter(row => !row.archived_at && row.project_id === projectId).map(row => [row.id,mapTaskRow(row,snapshot.directory)]));
   const merged=new Map(snapshot.tasks.filter(task => task.projectId !== projectId || received.has(task.id)).map(task => [task.id,task]));
   for(const task of received.values()) if((merged.get(task.id)?.version || 0)<=(task.version || 0)) merged.set(task.id,task);
-  return {...snapshot,tasks:[...merged.values()].filter(task => snapshot.role === "Admin" || task.assignee === snapshot.userId),loadedProjects:[...new Set([...(snapshot.loadedProjects || []),projectId])]};
+  return {...snapshot,tasks:[...merged.values()].filter(task => snapshot.role === "Admin" || task.assignee === snapshot.userId),staleProjects:snapshot.staleProjects?.filter(id=>id!==projectId),loadedProjects:[...new Set([...(snapshot.loadedProjects || []),projectId])]};
 }
 
 /** Map the authoritative mutation response using the same rules as initial load. */
@@ -286,4 +286,26 @@ export function groupTasksByPhase(tasks: Task[]) {
   const groups=new Map<string,Task[]>();
   for(const task of tasks) {const key=task.phase || "";const group=groups.get(key) || [];group.push(task);groups.set(key,group);}
   return [...groups.values()].flat();
+}
+
+/** Display-only numbers for legacy tasks: reserve saved roots and use stable IDs for the rest. */
+export function projectWbsNumbers(tasks: Task[]): Record<string,string> {
+  const numbers: Record<string,string>={};
+  const roots=new Set(tasks.filter(task=>task.wbs).map(task=>Number(task.wbs!.split(".")[0])));
+  let next=1;
+  for(const task of [...tasks].sort((a,b)=>a.id.localeCompare(b.id))) {
+    if(task.wbs) {numbers[task.id]=task.wbs;continue;}
+    while(roots.has(next)) next++;
+    numbers[task.id]=String(next);roots.add(next++);
+  }
+  return numbers;
+}
+export function sortProjectTasks(tasks: Task[],numbers: Record<string,string>) {
+  return [...tasks].sort((a,b)=>(numbers[a.id] || a.wbs || "").localeCompare(numbers[b.id] || b.wbs || "",undefined,{numeric:true}) || a.id.localeCompare(b.id));
+}
+/** Construction duration is inclusive calendar days; midnight timed ends stay exclusive. */
+export function taskDurationDays(task: Task) {
+  const start=ganttDay(task.date),end=ganttDay(taskScheduleEnd(task));
+  if(start===null || end===null || end<start) return null;
+  return Math.max(1,end-start+1-(task.time && task.endTime==="00:00" && end>start ? 1 : 0));
 }

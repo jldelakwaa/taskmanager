@@ -493,13 +493,13 @@ Use the suites' temporary databases; do not write production data for a UI check
   the expanded project and page position; no archive controls are restored.
 
 Project task panels include local task-name search, status filtering (including On Hold),
-and schedule/priority/name sorting without re-fetching task history. Empty filtered
+and fixed numeric WBS ordering without a sort picker. Empty filtered
 results offer Clear filters. The shared TasksTable projectContext variant omits the
 redundant project badge and puts editable status/schedule beneath task names on mobile;
 other task tables keep their existing layout.
 
 Projects offers Table and lazily loaded Gantt views over the same full project history,
-local search/status/sort state and shared task details. Gantt uses actual inclusive start/end
+local search/status/phase state and fixed WBS order and shared task details. Gantt uses actual inclusive start/end
 dates, existing task colors, Fit/Days/Weeks/Months zoom, Today, and undated rows.
 Calendar keeps My tasks and replaces Unassigned with the shared SearchPicker project
 filter, including All projects. Keep this available on mobile, persist routed selection
@@ -517,3 +517,21 @@ counts; task overdue days exclude Done and undated tasks. Project status never c
 automatically from task completion. PDF export is an icon action with loading/error
 states, lazy PDF/font loading and full-project scope independent of visible filters.
 Migration 014 is additive; preserve original records and immutable history.
+
+Projects always uses numeric WBS order in Table, Gantt and PDF; do not show a
+Default order/sort selector or priority/schedule sort buttons in the project panel.
+Saved WBS values remain authoritative. Legacy blank values receive stable display-only
+numbers based on task IDs while reserving saved WBS roots; use the full project list
+before applying filters so displayed numbers do not change with search or phase/status.
+Checklist children display parent.index decimals (1.2.1) without becoming scheduled
+records. Task details uses saved WBS, or full-project cached display numbers when available.
+Project schedule cells append read-only Duration and Aging badges after the end date.
+Duration is inclusive calendar days (midnight timed endings remain exclusive); aging
+is overdue days and zero for Done tasks. Missing dates show a dash instead of invented values.
+
+Full project caches survive same-company/user/role period and focus refreshes.
+Keep cached rows visible while revalidating; reserve Loading project tasks for the
+initial uncached load. Recent history is reused for 60 seconds on focus; changed
+project task/completion counts or explicit refresh request immediate revalidation.
+Workspace membership is still checked on every workspace refresh. Scope/role changes
+clear privileged caches. Keep pagination, mutation generation guards and local retries.

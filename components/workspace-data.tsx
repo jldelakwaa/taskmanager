@@ -19,7 +19,7 @@ type Data = {
   notificationUnread: number;
   loadingTasks: boolean;
   ensureMonth: (month: string) => Promise<boolean>;
-  projectLoaded: (id: string) => boolean;
+  projectLoaded: (id: string) => boolean; projectStale: (id: string) => boolean;
   loadProject: (id: string, force?: boolean) => Promise<boolean>;
   loadTask: (id: string) => Promise<Task | null>;
   summaryFor: (month: string) => WorkspaceSummary | null;
@@ -52,7 +52,7 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
     try { storeTasks(value, taskKey); setError(""); return true; }
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
-  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, projectLoaded: () => true, loadProject: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks }}>{children}</Context>;
+  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, projectLoaded: () => true, projectStale: () => false, loadProject: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks }}>{children}</Context>;
 }
 function RemoteData({ children, initialSnapshot }: { children: ReactNode; initialSnapshot?: WorkspaceSnapshot }) {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(initialSnapshot ?? null);
@@ -64,6 +64,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
   useEffect(() => {snapshotRef.current=snapshot;},[snapshot]);
   const activeMonth = useRef(initialSnapshot?.period?.month);
   const loadedMonths = useRef(new Set(initialSnapshot?.period ? [initialSnapshot.period.month] : []));
+  const projectFetchedAt=useRef(new Map<string,number>());
   const projectRequests = useRef(new Map<string,Promise<boolean>>());
   const periodRequests = useRef(new Map<string, Promise<boolean>>());
   const [loadingTasks,setLoadingTasks] = useState(false);
@@ -71,7 +72,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
   const generation = useRef(0);
   const initialRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
   const refreshRequest = useRef<Promise<WorkspaceSnapshot> | null>(null);
-  const refresh = useCallback(async (afterMutation = false) => {
+  const refresh = useCallback(async (afterMutation = false,forceProjects = false) => {
     // A committed write must be followed by a read started after that write,
     // even if a focus-triggered read was already in flight.
     if (afterMutation && refreshRequest.current) await refreshRequest.current.catch(() => {});
@@ -81,7 +82,14 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       const next = await request;
       if (generation.current !== current) return;
       loadedMonths.current = new Set(next.period ? [next.period.month] : []);
-      setSnapshot(current => current?.role === "Admin" && next.role === "Admin" && current.loadedProjects?.length ? mergePeriodSnapshot(current,next) : next); setError(""); setConflict(false);
+      setSnapshot(current => {
+        const merged=mergePeriodSnapshot(current,next);
+        const stale=(merged.loadedProjects || []).filter(id=>{
+          const before=current?.summary?.projects[id],after=next.summary?.projects[id];
+          return forceProjects || Date.now()-(projectFetchedAt.current.get(id) || 0)>=60_000 || before?.total!==after?.total || before?.done!==after?.done;
+        });
+        return {...merged,staleProjects:[...new Set([...(merged.staleProjects || []),...stale])]};
+      }); setError(""); setConflict(false);
     } catch (cause) {
       if (generation.current !== current) return;
       setError(cause instanceof Error ? cause.message : "Unable to load the workspace.");
@@ -113,7 +121,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
     periodRequests.current.set(month,request);return request;
   }, []);
   const loadProject = useCallback(async (id: string,force=false) => {
-    if(!force && snapshotRef.current?.loadedProjects?.includes(id)) return true;
+    if(!force && snapshotRef.current?.loadedProjects?.includes(id) && !snapshotRef.current?.staleProjects?.includes(id)) return true;
     const existing=projectRequests.current.get(id);if(existing) return existing;
     const request=(async() => {
       try {
@@ -125,6 +133,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
             rows.push(...page.items);cursor=page.nextCursor;
           } while(cursor);
           if(started !== generation.current) continue;
+          projectFetchedAt.current.set(id,Date.now());
           setSnapshot(current => current && generation.current === started ? mergeProjectTasks(current,id,rows) : current);
           return true;
         }
@@ -228,7 +237,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
         weekStartsOn: next.settings.weekStartsOn, logoUrl:next.settings.logoUrl, version: next.settings.version });
     });
   }
-  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, notificationUnread: snapshot.notificationUnread || 0, loadingTasks, ensureMonth, loadTask, loadProject, projectLoaded: id => !!snapshot.loadedProjects?.includes(id), summaryFor: month => snapshot.summaries?.[month] || (snapshot.summary?.month === month ? snapshot.summary : null), refresh: async () => { setRefreshing(true); await refresh(); }, saveTasks, saveDirectory }}>{children}</Context>;
+  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks, remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, notificationUnread: snapshot.notificationUnread || 0, loadingTasks, ensureMonth, loadTask, loadProject, projectLoaded: id => !!snapshot.loadedProjects?.includes(id), projectStale:id=>!!snapshot.staleProjects?.includes(id), summaryFor: month => snapshot.summaries?.[month] || (snapshot.summary?.month === month ? snapshot.summary : null), refresh: async () => { setRefreshing(true); await refresh(false,true); }, saveTasks, saveDirectory }}>{children}</Context>;
 }
 export function useWorkspaceData() {
   const value = useContext(Context);

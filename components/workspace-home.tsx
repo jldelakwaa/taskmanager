@@ -1,5 +1,6 @@
 "use client";
 
+import { projectWbsNumbers } from "@/lib/workspace-client";
 import { TaskActionsProvider, type NewTaskDefaults } from "./task-actions";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 import { namedField, reportFieldError } from "@/lib/form-validation";
@@ -363,7 +364,7 @@ function TaskDialog({
   onClose: () => void;
   onSave: (task: Task) => Promise<void>;
 }) {
-  const { directory, remote, role, userId, saving, error, conflict, refresh } = useWorkspaceData();
+  const { directory, tasks, remote, role, userId, saving, error, conflict, refresh, projectLoaded } = useWorkspaceData();
   const source=task || template;
   const [description, setDescription] = useState(source?.description || "");
   const [descriptionDoc, setDescriptionDoc] = useState(source?.descriptionDoc || null);
@@ -380,6 +381,7 @@ function TaskDialog({
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
+  const [wbs,setWbs]=useState(task?.wbs || "");
   const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
   const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
   const showPlanning=!!planningProject?.construction && canAssign && !progressOnly;
@@ -445,7 +447,7 @@ function TaskDialog({
             autoFocus={!progressOnly}
           />
         </FormField>
-        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" defaultValue={task?.wbs || ""} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
+        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" value={wbs} onChange={event=>setWbs(event.target.value)} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
         <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
         <input type="hidden" name="description" value={description} />
         <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={setColor} disabled={progressOnly || saving} /></FormField></div>
@@ -483,7 +485,7 @@ function TaskDialog({
         {progressOnly ? <Accordion type="single" collapsible className="rounded-lg border border-border px-4">
           <AccordionItem value="details"><AccordionTrigger>View task details and schedule</AccordionTrigger><AccordionContent className="space-y-5">{taskFields}</AccordionContent></AccordionItem>
         </Accordion> : taskFields}
-        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
+        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={chosenProject ? wbs || (task && (!remote || projectLoaded(chosenProject)) ? projectWbsNumbers(tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject))[task.id] : undefined) : undefined} items={subtasks} onChange={setSubtasks} progressOnly={progressOnly} disabled={saving} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter spread controlsClassName="gap-2">

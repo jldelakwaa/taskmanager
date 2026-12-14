@@ -9,7 +9,7 @@ Taskmanager with backward-compatible defaults.
 
 - Expandable project task lists and shared create/details/checklist controls.
 - Full project history without a monthly project filter.
-- Table / Gantt views, local search, status filters and sorting.
+- Table / Gantt views, local search, status/phase filters and fixed WBS order.
 - Gantt dates use the existing task schedule, colors and task details. Fit/Days/Weeks/
   Months zoom and Today navigate the chart. Undated tasks remain listed.
 - Calendar project filter uses a searchable picker and stable project IDs in the URL.
@@ -52,7 +52,7 @@ member visibility before expanding permissions. No automatic migration from Kint
   predecessor links; legacy chart skips tasks lacking dates.
 
 Stages 1–4 are implemented. Enable Construction planning in project details to use
-optional Phase and WBS task fields. Phase groups follow the selected task ordering;
+optional Phase and WBS task fields. Phase groups follow fixed WBS ordering;
 WBS uses numeric hierarchy ordering and active numbers are unique within a project.
 Project status stays manual. Task completion, checklist completion and overdue counts
 are separate; no physical progress percentage was added. PDF export always includes
@@ -61,3 +61,10 @@ It includes project metadata, assignments, dates, status, checklist items and ov
 
 Next proposed stage: dependencies and milestones, after agreeing blocked-work and
 rescheduling behavior. Scheduled child tasks, manpower and finance remain deferred.
+
+WBS refinement: the project sort picker is removed. Checklist rows and the PDF show
+decimal WBS under the parent. Existing unnumbered tasks use display-only WBS numbers;
+no business records were renumbered. Schedule now includes duration/aging bubbles.
+Cached project history stays visible during refresh and is not downloaded on every
+window focus or period change; initial loads, aged caches and explicit refresh still
+validate through the scoped APIs.

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Task } from "@/lib/preview-tasks";
-import { taskDeadline, taskScheduleEnd } from "@/lib/workspace-client";
+import { taskDeadline, taskScheduleEnd, taskDurationDays, taskOverdueDays } from "@/lib/workspace-client";
 import { cn } from "@/lib/utils";
 import { TaskSchedulePopover } from "./task-schedule-popover";
 import { Badge } from "./ui/badge";
@@ -13,7 +13,7 @@ function dateLabel(date: string, time?: string, compact = false) {
 }
 
 /** One compact schedule range for both Table and Daily. */
-export function TaskScheduleRange({ task, today, onUpdate, wrap = false }: { task: Task; today: string; wrap?: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskScheduleRange({ task, today, onUpdate, wrap = false, metrics = false }: { task: Task; today: string; wrap?: boolean; metrics?: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
   const end = taskScheduleEnd(task);
   const deadline = taskDeadline({ ...task, dueDate: end }, today);
   return <div className={cn("flex items-center gap-1.5",wrap ? "flex-wrap" : "whitespace-nowrap")} aria-label="Task schedule">
@@ -24,5 +24,6 @@ export function TaskScheduleRange({ task, today, onUpdate, wrap = false }: { tas
     <TaskSchedulePopover task={task} field="deadline" onUpdate={onUpdate}>
       <Badge variant="outline" className={cn("rounded-full bg-primary/10 font-normal text-task-blue-fg", deadline === "overdue" && "border-destructive/25 bg-destructive/10 text-destructive")} title={end ? `End: ${dateLabel(end, task.endTime)}${deadline === "overdue" ? " · Overdue" : deadline === "today" ? " · Due today" : ""}` : "No end date"}>{wrap && "End · "}{end ? dateLabel(end, task.endTime, wrap && end.slice(0,4) === today.slice(0,4)) : "No end"}</Badge>
     </TaskSchedulePopover>
+    {metrics && <><Badge variant="outline" className="rounded-full bg-secondary/50 font-normal text-muted-foreground" title="Duration in calendar days, including the start and end dates. Midnight time endings are exclusive.">Duration: {taskDurationDays(task)===null ? "—" : `${taskDurationDays(task)}d`}</Badge><Badge variant="outline" className={cn("rounded-full font-normal",taskOverdueDays(task,today)>0 ? "border-destructive/25 bg-destructive/10 text-destructive" : "bg-muted/50 text-muted-foreground")} title="Days past the end date. Completed tasks have no active aging.">Aging: {end ? `${taskOverdueDays(task,today)}d` : "—"}</Badge></>}
   </div>;
 }

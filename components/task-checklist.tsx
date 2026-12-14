@@ -8,8 +8,8 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Checkbox } from "./ui/checkbox";
 
-export function ChecklistEditor({ items, onChange, progressOnly, disabled }: {
-  items: Subtask[]; onChange: (items: Subtask[]) => void; progressOnly: boolean; disabled: boolean;
+export function ChecklistEditor({ items, onChange, progressOnly, disabled, wbsPrefix }: {
+  items: Subtask[]; onChange: (items: Subtask[]) => void; progressOnly: boolean; disabled: boolean; wbsPrefix?: string;
 }) {
   const focusId = useRef<string | null>(null);
   const region = useRef<HTMLDivElement>(null);
@@ -24,6 +24,7 @@ export function ChecklistEditor({ items, onChange, progressOnly, disabled }: {
     </div>
     <div ref={region} className="space-y-2">{items.map((item, index) => <div key={item.id} className="flex items-center gap-2">
       <Checkbox aria-label={`Complete subtask ${index + 1}: ${item.title || "Untitled"}`} checked={item.done} disabled={disabled} onChange={event => onChange(items.map(row => row.id === item.id ? { ...row, done: event.target.checked } : row))} />
+      {wbsPrefix && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{wbsPrefix}.{index+1}</span>}
       {progressOnly ? <span className={`min-w-0 flex-1 py-2.5 text-sm wrap-anywhere ${item.done ? "text-muted-foreground line-through" : ""}`}>{item.title}</span> : <Input data-subtask-id={item.id} aria-label={`Subtask ${index + 1}`} required maxLength={200} value={item.title} disabled={disabled} className="min-w-0 flex-1" onChange={event => onChange(items.map(row => row.id === item.id ? { ...row, title: event.target.value } : row))} onBlur={event => { if (!event.target.value.trim()) event.target.setCustomValidity("Enter a subtask title, or remove the empty item."); }} onInput={event => event.currentTarget.setCustomValidity("")} />}
       {!progressOnly && <Button type="button" variant="destructive-ghost" size="icon" aria-label={`Remove subtask ${index + 1}`} title={`Remove subtask ${index + 1}`} disabled={disabled} onClick={() => onChange(items.filter(row => row.id !== item.id))}><X aria-hidden="true" /></Button>}
     </div>)}</div>
@@ -31,13 +32,14 @@ export function ChecklistEditor({ items, onChange, progressOnly, disabled }: {
 }
 
 /** Table and Daily share compact completion controls; titles remain available in details. */
-export function TaskChecklist({ task, disabled, onUpdate }: { task: Task; disabled: boolean; onUpdate?: (task: Task) => Promise<boolean> }) {
+export function TaskChecklist({ task, disabled, onUpdate, wbsPrefix }: { task: Task; disabled: boolean; wbsPrefix?: string; onUpdate?: (task: Task) => Promise<boolean> }) {
   const items = task.subtasks ?? [];
   if (!items.length) return null;
   return <details className="mt-1" onClick={event => event.stopPropagation()}>
     <summary className="cursor-pointer py-0.5 text-xs text-muted-foreground">Subtasks · {items.filter(item => item.done).length}/{items.length}</summary>
-    <ul className="max-h-56 space-y-2 overflow-y-auto py-2">{items.map(item => <li key={item.id}><label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
+    <ul className="max-h-56 space-y-2 overflow-y-auto py-2">{items.map((item,index) => <li key={item.id}><label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
       <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={item.done} disabled={disabled || !onUpdate} aria-label={`Complete ${item.title}`} onChange={event => void onUpdate?.({ ...task, subtasks: items.map(row => row.id === item.id ? { ...row, done: event.target.checked } : row) })} />
+      {wbsPrefix && <span className="shrink-0 tabular-nums text-muted-foreground">{wbsPrefix}.{index+1}</span>}
       <span className={`min-w-0 wrap-anywhere ${item.done ? "text-muted-foreground line-through" : ""}`}>{item.title}</span>
     </label></li>)}</ul>
   </details>;
