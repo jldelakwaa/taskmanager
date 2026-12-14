@@ -26,7 +26,8 @@ import {
 import type { WorkspaceAccess } from "@/lib/workspace-access";
 import { localId } from "@/lib/local-id";
 import { taskDeadline, taskInMonth } from "@/lib/workspace-client";
-import { TaskAssignmentShortcuts, TaskBoard, TaskCalendar, TaskFilters, TasksTable } from "./task-views";
+import { TaskAssignmentShortcuts, TaskBoard, TaskCalendar, TaskFilters } from "./task-views";
+import { TaskMonth } from "./task-month";
 import { TaskDaily } from "./task-daily";
 import { ChecklistEditor } from "./task-checklist";
 import { WorkspaceShell } from "./workspace-shell";
@@ -77,7 +78,9 @@ const navItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "admin", label: "Administration", icon: ShieldCheck },
 ];
 const companyIcons: Record<string, LucideIcon> = {overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
-const RichTextEditor = dynamic(() => import("./rich-text-editor").then(module => module.RichTextEditor));
+const RichTextEditor = dynamic(() => import("./rich-text-editor").then(module => module.RichTextEditor), {
+  loading: () => <div role="status" className="min-h-40 rounded-md border border-input bg-background p-3 text-sm text-muted-foreground">Loading description editor…</div>,
+});
 type WorkspaceProps = {
   today: string;
   initialPage?: Page;
@@ -261,10 +264,10 @@ function WorkspaceContent({
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports key={params.toString()} initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace">
-            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "table" || view === "board") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
+            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && view === "board" ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={next => { setMonth(next); setDeadline("all"); }} archiveAccess={page === "tasks"} query={query} onQuery={setQuery} project={projectFilter} onProject={setProjectFilter} assignee={assignee} onAssignee={setAssignee} status={status} onStatus={setStatus} deadline={deadline} onDeadline={changeDeadline} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all"); }} />
             {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={assignmentActions} tasks={filtered} today={today} month={month} onMonth={setMonth} onEdit={setEditing} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={setDailyDate} onEdit={setEditing} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />
-              : view === "table" ? <TasksTable tasks={filtered} today={today} onEdit={setEditing} onUpdate={updateTask} />
+              : view === "table" ? <TaskMonth tasks={filtered} today={today} month={page === "tasks" ? month : undefined} onMonth={next => { setMonth(next); setDeadline("all"); }} assignmentActions={assignmentActions} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} onEdit={setEditing} onUpdate={updateTask} />
               : <TaskBoard tasks={filtered} today={today} onEdit={setEditing} onNew={() => openNew()} onStatus={changeStatus} onUpdate={updateTask} />}
           </section>)}
 

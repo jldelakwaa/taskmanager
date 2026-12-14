@@ -417,3 +417,11 @@ Use the suites' temporary databases; do not write production data for a UI check
   A single click defaults to one hour; midnight ends on the next date. Existing
   events and completion controls keep their normal actions. Touch scrolling stays
   native, and each hour label is a keyboard/touch shortcut for one-hour creation.
+
+- Table and Daily use the same TaskTableCard surface/header. Monthly controls live
+  in the compact card header (8px vertical padding); advanced filters stay above
+  the card, and clearing filters uses the table action row. Keep Table combined
+  sorting and Daily's assignee groups. Daily has one PDF action for the full date.
+- Lazy task descriptions load inside the modal's field-level boundary; day-dialog
+  code loads inside a closable dialog boundary. Opening either must never replace
+  the workspace with the route loading screen. Keep editor and PDF bundles lazy.

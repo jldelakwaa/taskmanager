@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, useEffect, type ReactNode, type RefObject, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Suspense, useId, useMemo, useRef, useState, useEffect, type ReactNode, type RefObject, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
@@ -11,6 +11,7 @@ import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHoliday
 import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, calendarReschedule, returnTaskToTodo, taskInMonth, type CalendarDateMode } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { ContentLoading } from "./loading-state";
 import { ArchivedTasks } from "./archived-tasks";
 import { TaskDateNavigation } from "./task-date-navigation";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
@@ -68,7 +69,7 @@ export function TaskAssignmentShortcuts({ assignee, onAssignee }: { assignee: st
     </div>;
 }
 
-function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+export function UnfinishedTasksToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
   return <Button type="button" variant={checked ? "secondary" : "outline"} aria-pressed={checked} title="Show unfinished tasks from previous months" onClick={() => onChange(!checked)}>Unfinished task</Button>;
 }
 
@@ -88,9 +89,9 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const tableMode = !calendarOnly && view === "table";
-  const filterCount = [project, assignee, status, deadline].filter(value => value !== "all").length;
+  const filterCount = [project, status, deadline].filter(value => value !== "all").length + Number(!["all", "__mine", "__unassigned"].includes(assignee));
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
-  const showAssignment = !month && view !== "calendar" && view !== "daily" && !!assignmentActions;
+  const showAssignment = !month && view === "board" && !!assignmentActions;
   return <>
     <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-surface-toolbar px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
@@ -99,7 +100,7 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
       </div>}
     </div>
     {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
-      <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
+      <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{hasFilters && <Button variant="ghost" size="icon" aria-label="Clear filters" title="Clear filters" onClick={onClear}><X aria-hidden="true" /></Button>}{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
       if (!filtersOpen) requestAnimationFrame(() => {
         const panel = filtersRef.current;
@@ -110,10 +111,10 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
       });
     }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}{actions}
     </div>}
-    {!calendarOnly && (view === "table" || view === "board") && <div hidden={!month && !hasFilters && !filtersOpen && !showAssignment} className="space-y-4 border-b border-border p-4 sm:p-5">
+    {!calendarOnly && (view === "table" || view === "board") && <div hidden={!month && !(view === "board" && hasFilters) && !filtersOpen && !showAssignment} className="space-y-3 border-b border-border px-3 py-2 sm:px-5">
     {month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
     {showAssignment && assignmentActions}
-    {(tableMode && hasFilters || assignee !== "all") && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
+    {view === "board" && hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
     {tableMode && <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
     <Button variant="ghost" className="mb-3" onClick={() => onView("board")}>Board</Button>
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
@@ -361,7 +362,7 @@ export function TaskCalendar({ assignmentActions, includeEarlier, onIncludeEarli
       </div>
     </div>
     {poolOpen && <FormDialog title="To do" closeLabel="Close To do tasks" onClose={() => setPoolOpen(false)}>{taskPool}</FormDialog>}
-    {selectedDay && <CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onUpdate={onReschedule} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} />}
+    {selectedDay && <Suspense fallback={<FormDialog title={new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric", year: "numeric" }).format(new Date(selectedDay + "T12:00:00Z"))} closeLabel="Close day tasks" onClose={() => setSelectedDay(null)} className="sm:max-w-4xl"><ContentLoading label="Loading day tasks…" /></FormDialog>}><CalendarDayDialog date={selectedDay} onDate={setSelectedDay} tasks={tasks.filter(task => taskOnCalendarDate(task, selectedDay, dateMode))} holidays={holidays.holidays.filter(holiday => holiday.date === selectedDay)} onClose={() => setSelectedDay(null)} onEdit={onEdit} onUpdate={onReschedule} onNew={onNew} onReport={date => { setSelectedDay(null); onReport(date); }} /></Suspense>}
     {scheduling && <FormDialog title="Schedule task" closeLabel="Close scheduling" onClose={() => setScheduling(null)}>
       <p className="font-semibold wrap-anywhere">{scheduling.title}</p>
       <FormField label={dateMode === "deadline" ? "Deadline" : "Start date"}><Input type="date" aria-label="Schedule date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} /></FormField>

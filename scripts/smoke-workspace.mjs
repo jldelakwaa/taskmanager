@@ -571,7 +571,7 @@ try {
   }
   await changeTheme(adminPage, "light"); await adminPage.setViewportSize({ width: 1280, height: 900 });
   const pdfDownload = adminPage.waitForEvent("download");
-  await dailySection.getByRole("button", { name: "Export PDF for Seed Member", exact: true }).click();
+  await adminPage.getByRole("button", { name: "Export PDF", exact: true }).click();
   await (await pdfDownload).saveAs(".artifacts/daily-export.pdf");
   await adminPage.getByRole("button", { name: "Calendar", exact: true }).click();
   await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-11");

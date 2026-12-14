@@ -25,6 +25,7 @@
     "test:companies-ui": "node scripts/smoke-companies.mjs",
     "test:navigation-ui": "node scripts/smoke-navigation.mjs",
     "test:timeline-ui": "node scripts/smoke-timeline.mjs",
+    "test:task-layout-ui": "node scripts/smoke-task-layout.mjs",
     "test:holidays": "node --test scripts/holidays.test.mjs",
     "profile:pages": "node scripts/profile-page-loads.mjs",
     "db:up": "docker compose up -d --wait db",
