@@ -962,10 +962,10 @@ try {
       assert.notEqual(await cellColor("2026-12-25"), await cellColor("2026-12-18"), "National non-working holidays tint the day");
       assert.equal(await cellColor("2026-12-27"), await cellColor("2026-12-20"), "An observance does not turn Sunday into a nationwide holiday");
       assert.equal(await cellColor("2026-12-26"), await cellColor("2026-12-19"), "Local holidays do not imply a nationwide day off");
-      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).waitFor({ state: "visible" });
+      await adminPage.getByRole("button", { name: "Refresh data", exact: true }).waitFor({ state: "visible" });
       assert.equal(await adminPage.getByRole("combobox", { name: "Holiday display", exact: true }).count(), 0);
       assert.equal(await calendar.getByRole("button", { name: /Local planning day/ }).count(), 1);
-      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Refresh data", exact: true }).click();
       await calendar.getByRole("button", { name: /New holiday announcement/ }).waitFor();
       const readsBeforeMonth = holidayReads.length;
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2027-01");
@@ -973,11 +973,11 @@ try {
       assert.equal(holidayReads.length, readsBeforeMonth, "Month changes reuse the already loaded year dates");
       await adminPage.getByLabel("Calendar month", { exact: true }).fill("2026-12");
       holidayOffline = true;
-      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Refresh data", exact: true }).click();
       await adminPage.getByRole("status").filter({ hasText: "Some holiday sources are unavailable" }).waitFor();
       assert.equal(await calendar.getByRole("button", { name: /Christmas Day.*Regular holiday/ }).isVisible(), true);
       holidayOffline = false;
-      await adminPage.getByRole("button", { name: "Refresh Philippine holidays", exact: true }).click();
+      await adminPage.getByRole("button", { name: "Refresh data", exact: true }).click();
       await adminPage.getByRole("status").filter({ hasText: "Holidays updated" }).waitFor();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/calendar-holidays-${suffix}.png`, fullPage: true, animations: "disabled" });

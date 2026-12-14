@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Info, RefreshCw } from "lucide-react";
+import { ExternalLink, Info } from "lucide-react";
 import { officialHolidays, HOLIDAY_LABELS, type Holiday, type HolidayCalendar } from "@/lib/ph-holidays.mjs";
 import { cn } from "@/lib/utils";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
@@ -77,11 +77,10 @@ export function usePhilippineHolidays(yearKey: string, enabled = true) {
   };
 }
 
-export function HolidayStatus({ loading, stale, covered, onRefresh }: { loading: boolean; stale: boolean; covered: boolean; onRefresh: () => void }) {
+export function HolidayStatus({ loading, stale, covered }: { loading: boolean; stale: boolean; covered: boolean }) {
   const [infoOpen, setInfoOpen] = useState(false);
   return <div className="flex flex-wrap items-center gap-1">
     <span role="status" className="sr-only">{loading ? "Checking holidays" : "Holidays updated"}</span>
-    <Button type="button" variant="ghost" size="icon" aria-label="Refresh Philippine holidays" title="Refresh Philippine holidays" disabled={loading} onClick={onRefresh}><RefreshCw className={loading ? "motion-safe:animate-spin" : ""} aria-hidden="true" /></Button>
     <Button type="button" variant="ghost" size="icon" aria-label="Holiday types and sources" title="Holiday types and sources" onClick={() => setInfoOpen(true)}><Info aria-hidden="true" /></Button>
     {!loading && (stale || !covered) && <p role="status" className="basis-full max-w-sm text-xs text-muted-foreground">{stale ? "Some holiday sources are unavailable. Showing available dates." : "No published holiday dates are available for this year."}</p>}
     {infoOpen && <FormDialog title="Holiday types and sources" closeLabel="Close holiday information" onClose={() => setInfoOpen(false)}>

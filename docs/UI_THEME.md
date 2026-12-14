@@ -447,3 +447,6 @@ Use the suites' temporary databases; do not write production data for a UI check
   green Add subtask (+), red Remove subtask (x), transparent backgrounds without
   borders, 36px hit areas, descriptive labels/tooltips, focus-on-add and pending/
   role protection.
+
+- Calendar uses one refresh action for both workspace tasks and Philippine holidays.
+  Keep holiday information/status, loading protection and automatic checks.
