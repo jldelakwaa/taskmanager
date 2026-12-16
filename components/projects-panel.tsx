@@ -13,6 +13,7 @@ import { Label } from "./ui/label";
 import { Badge } from "./ui/badge";
 import { Progress } from "./ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 
 export function ProjectsPanel({ onEdit }: {onEdit:(project:Project | null)=>void}) {
   const {directory,saving,remote,summaryFor,ensureMonth}=useWorkspaceData();
@@ -21,10 +22,12 @@ export function ProjectsPanel({ onEdit }: {onEdit:(project:Project | null)=>void
   useEffect(() => {void ensureMonth(month);},[month,ensureMonth]);
   const summary=summaryFor(month);
   const [query,setQuery]=useState("");
-  const [expanded,setExpanded]=useState<string | null>(null);
+  const params=useUrlQuery();
+  const expanded=params.get("project");
+  const setExpanded=(value:string | null)=>{const query=new URLSearchParams(window.location.search);if(value)query.set("project",value);else query.delete("project");replaceUrlQuery(window.location.pathname,query);};
   const id=useId();
   const projects=directory.projects.filter(project => !project.archived && `${project.name} ${project.description} ${project.clientName || ""} ${project.siteAddress || ""}`.toLowerCase().includes(query.trim().toLowerCase()));
-  function toggle(project:Project) {setExpanded(current => current === project.id ? null : project.id);}
+  function toggle(project:Project) {setExpanded(expanded === project.id ? null : project.id);}
   return <section aria-label="Project directory" className="min-w-0 space-y-4 text-sm text-foreground">
     <div className="flex flex-wrap items-center gap-3">
       <div className="relative min-w-0 flex-1 basis-full sm:basis-0 sm:max-w-xs"><Label htmlFor={`${id}-search`} className="sr-only">Search projects</Label><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input id={`${id}-search`} placeholder="Find a project…" className="bg-card pl-9" value={query} onChange={event=>setQuery(event.target.value)} /></div>

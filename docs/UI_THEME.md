@@ -76,6 +76,11 @@ local customizations. Do not run an initializer over the existing theme.
 
 Completed foundation:
 
+- Overview separates company-wide member/open-project counts from monthly workload
+  (including earlier unfinished tasks). Status accents, overdue/upcoming task previews
+  and a compact full-history project progress table reuse the current snapshot;
+  project links open the matching project inline without loading every project.
+
 - Project PDF: A4 landscape report with branded repeating headers, project summary,
   full-project WBS/checklist schedule, status-colored vector Gantt chart with adaptive
   date ticks, report-date marker, repeating column labels and numbered footers.

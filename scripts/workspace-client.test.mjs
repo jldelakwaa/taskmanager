@@ -1,4 +1,4 @@
-import { projectWbsNumbers,sortProjectTasks,taskDurationDays } from "../lib/workspace-client.ts";
+import { projectWbsNumbers,sortProjectTasks,taskDurationDays,overviewWork } from "../lib/workspace-client.ts";
 import { groupTasksByPhase,taskOverdueDays,projectProgress,ganttDay, ganttRange, projectGanttRange } from "../lib/workspace-client.ts";
 import { parsePeriod, formatPeriod } from "../lib/period-picker.ts";
 import { snapTimelineMinute, timelineSelection } from "../lib/timeline-selection.ts";
@@ -300,10 +300,29 @@ test("period summaries stay accurate after optimistic task updates without downl
   assert.equal(summary.total,1);assert.equal(summary.projects.project.total,1);
   const snapshot={role:"Admin",userId:"admin",directory:{settings:{timezone:"Asia/Manila"},projects:[{id:"project",name:"Project"}],members:[]},tasks:[before],summary,summaries:{"2026-12":summary}};
   const row={id:"task",version:2,title:"Carryover",description:"",project_id:"project",assignee_id:"member",all_day_date:"2020-01-01",due_date:"2020-01-01",scheduled_start:null,scheduled_end:null,status:"Done",priority:"Low",archived_at:null,subtasks:[]};
-  const next=applySavedTask(snapshot,row,"task");assert.equal(next.summaries["2026-12"].total,0);assert.equal(next.summaries["2026-12"].completed,0);assert.deepEqual(next.summaries["2026-12"].projects.project,{total:1,done:1});assert.deepEqual(next.summaries["2026-12"].members.member,{total:1,done:1});
+  assert.equal(summary.projects.project.overdue,1);
+  const next=applySavedTask(snapshot,row,"task");assert.equal(next.summaries["2026-12"].total,0);assert.equal(next.summaries["2026-12"].completed,0);assert.deepEqual(next.summaries["2026-12"].projects.project,{total:1,done:1,overdue:0});assert.deepEqual(next.summaries["2026-12"].members.member,{total:1,done:1});
   assert.equal(summary.total,1);assert.equal(summary.projects.project.done,0);
   assert.equal(taskInPeriod(before,{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),true);
   assert.equal(taskInPeriod({...before,status:"Done"},{from:"2026-12-01",to:"2026-12-31",month:"2026-12"}),false);
+});
+
+test("Overview previews follow the selected workload, prioritize oldest overdue work and omit completed or undated upcoming tasks",()=>{
+  const base={description:"",project:"Project",assignee:"",date:"2026-12-20",endDate:"2026-12-20",time:"",status:"To do",priority:"Low"};
+  const tasks=[
+    {...base,id:"future",date:"2027-02-01",endDate:"2027-02-01"},
+    {...base,id:"later",time:"10:00"}, {...base,id:"earlier",time:"09:00"},
+    {...base,id:"carry",date:"2020-01-01",dueDate:"2020-01-02"},
+    {...base,id:"overdue",dueDate:"2026-12-10"},
+    {...base,id:"done",status:"Done",dueDate:"2026-12-01"},
+    {...base,id:"unscheduled",date:"",endDate:""},
+    {...base,id:"deadline",date:"",endDate:"",dueDate:"2026-12-17"},
+    {...base,id:"ongoing",date:"2026-12-01",endDate:"2026-12-30",status:"In progress"},
+  ];
+  const work=overviewWork(tasks,"2026-12","2026-12-16");
+  assert.deepEqual(work.overdue.map(task=>task.id),["carry","overdue"]);
+  assert.deepEqual(work.upcoming.map(({task,date})=>[task.id,date]),[["ongoing","2026-12-16"],["deadline","2026-12-17"],["earlier","2026-12-20"],["later","2026-12-20"]]);
+  assert.deepEqual(overviewWork(tasks,"2026-11","2026-12-16").upcoming.map(({task})=>task.id),["deadline"]);
 });
 
 

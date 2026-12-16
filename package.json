@@ -28,6 +28,7 @@
     "test:task-progress-ui": "node scripts/smoke-task-progress.mjs",
     "test:project-planning-ui": "node scripts/smoke-project-planning.mjs",
     "test:project-tasks-ui": "node scripts/smoke-project-tasks.mjs",
+    "test:overview-ui": "node scripts/smoke-overview.mjs",
     "test:improvements-ui": "node scripts/smoke-improvements.mjs",
     "test:task-layout-ui": "node scripts/smoke-task-layout.mjs",
     "test:holidays": "node --test scripts/holidays.test.mjs",

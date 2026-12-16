@@ -45,6 +45,11 @@ test("monthly loading, summaries and private notifications",async t => {
       await save("admin",null,{title:"Archived history",projectId:project.id,archived:true});
       const first=await listRecords(pool,"one","admin","tasks",{project:project.id,limit:"100"});assert.equal(first.items.length,100);assert.ok(first.items.every(row=>row.project_id===project.id && !row.archived_at));assert.ok(first.nextCursor);
       const next=await listRecords(pool,"one","admin","tasks",{project:project.id,limit:"100",cursor:first.nextCursor});assert.equal(next.items.length,2);assert.equal(next.nextCursor,null);assert.equal(new Set([...first.items,...next.items].map(row=>row.id)).size,102);
+      const overdue=await save("admin",null,{title:"Earlier overdue project work",projectId:project.id,allDayDate:"2001-01-01",endDate:"2001-01-02"});
+      const snapshot=await readWorkspaceSnapshot(pool,"one","admin",{month:"2026-12"});assert.deepEqual(snapshot.summary.projects[project.id],{total:103,done:102,overdue:1});
+      const future=await readWorkspaceSnapshot(pool,"one","admin",{month:"2099-01"});assert.deepEqual(future.summary.projects[project.id],snapshot.summary.projects[project.id]);
+      const privateSummary=await readWorkspaceSnapshot(pool,"one","member",{month:"2026-12"});assert.equal(privateSummary.summary.projects[project.id],undefined,"Member summaries exclude other people's project tasks");
+      await save("admin",overdue.id,{version:overdue.version,status:"Done"});assert.deepEqual((await readWorkspaceSnapshot(pool,"one","admin",{month:"2026-12"})).summary.projects[project.id],{total:103,done:103,overdue:0});
       await assert.rejects(listRecords(pool,"one","member","tasks",{project:project.id}),reject(403));
       await assert.rejects(listRecords(pool,"two","other","tasks",{project:project.id}),reject(404));
       await assert.rejects(listRecords(pool,"one","admin","tasks",{project:"invalid"}),reject(400));

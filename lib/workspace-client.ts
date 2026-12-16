@@ -116,7 +116,7 @@ export function zonedInstant(date: string, time: string, timezone: string) {
 }
 
 export type TaskPeriod = { month: string; from: string; to: string };
-export type TaskCounts = { total: number; done: number };
+export type TaskCounts = { total: number; done: number; overdue?: number };
 export type WorkspaceSummary = { month: string; todayDate: string; total: number; inProgress: number; completed: number; onHold: number; overdue: number; unassigned: number; today: number; projects: Record<string, TaskCounts>; members: Record<string, TaskCounts> };
 export function workspaceToday(timezone = "Asia/Manila") {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(part => [part.type,part.value]));
@@ -131,15 +131,22 @@ export function summarizeTasks(tasks: Task[], month: string, today: string): Wor
     result.total++;result.inProgress += Number(task.status === "In progress");result.completed += Number(task.status === "Done");result.onHold += Number(task.status === "On Hold");result.overdue += Number(taskDeadline(task,today) === "overdue");result.unassigned += Number(!task.assignee);result.today += Number(plannedOnDate(task,today));
   }
   for (const task of tasks) {
-    for (const [collection,key] of [[result.projects,task.projectId || task.project || ""],[result.members,task.assignee]] as const) { const counts = collection[key] ??= { total: 0, done: 0 };counts.total++;counts.done += Number(task.status === "Done"); }
+    for (const [collection,key] of [[result.projects,task.projectId || task.project || ""],[result.members,task.assignee]] as const) { const counts = collection[key] ??= { total: 0, done: 0 };counts.total++;counts.done += Number(task.status === "Done");if(collection===result.projects) counts.overdue=(counts.overdue || 0)+Number(taskDeadline(task,today)==="overdue"); }
   }
   return result;
+}
+/** Use the same month/carryover scope as the summary, even after other views load. */
+export function overviewWork(tasks: Task[], month: string, today: string) {
+  const open = tasks.filter(task => task.status !== "Done" && taskInMonth(task, month, today));
+  const overdue = open.filter(task => taskDeadline(task, today) === "overdue").sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.id.localeCompare(b.id));
+  const upcoming = open.filter(task => taskDeadline(task, today) !== "overdue").map(task => ({task, date: task.date >= today ? task.date : plannedOnDate(task, today) ? today : task.dueDate && task.dueDate >= today ? task.dueDate : ""})).filter(item => item.date).sort((a, b) => a.date.localeCompare(b.date) || a.task.time.localeCompare(b.task.time) || a.task.id.localeCompare(b.task.id));
+  return {overdue, upcoming};
 }
 function updateSummary(summary: WorkspaceSummary, before: Task | undefined, after: Task | undefined) {
   const previous = summarizeTasks(before ? [before] : [],summary.month,summary.todayDate),next = summarizeTasks(after ? [after] : [],summary.month,summary.todayDate);
   const result = { ...summary, projects: { ...summary.projects }, members: { ...summary.members } };
   for (const key of ["total","inProgress","completed","onHold","overdue","unassigned","today"] as const) result[key] = Math.max(0,summary[key] - previous[key] + next[key]);
-  for (const group of ["projects","members"] as const) for (const id of new Set([...Object.keys(previous[group]),...Object.keys(next[group])])) result[group][id] = { total: Math.max(0,(summary[group][id]?.total || 0) - (previous[group][id]?.total || 0) + (next[group][id]?.total || 0)),done: Math.max(0,(summary[group][id]?.done || 0) - (previous[group][id]?.done || 0) + (next[group][id]?.done || 0)) };
+  for (const group of ["projects","members"] as const) for (const id of new Set([...Object.keys(previous[group]),...Object.keys(next[group])])) result[group][id] = { total: Math.max(0,(summary[group][id]?.total || 0) - (previous[group][id]?.total || 0) + (next[group][id]?.total || 0)),done: Math.max(0,(summary[group][id]?.done || 0) - (previous[group][id]?.done || 0) + (next[group][id]?.done || 0)),...(group==="projects" ? {overdue:Math.max(0,(summary[group][id]?.overdue || 0)-(previous[group][id]?.overdue || 0)+(next[group][id]?.overdue || 0))} : {}) };
   return result;
 }
 
