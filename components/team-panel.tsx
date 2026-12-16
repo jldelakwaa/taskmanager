@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { workspaceToday } from "@/lib/workspace-client";
-import { useSearchParams } from "next/navigation";
-import { Pencil, Plus, Search, UserRoundCheck, UserRoundMinus, Users } from "lucide-react";
+import {useUrlQuery,replaceUrlQuery} from "./use-url-query";
+import { Mail, Pencil, Plus, Search, UserCheck, UserRoundCheck, UserRoundMinus, Users, X } from "lucide-react";
 import type { Member } from "@/lib/workspace-directory";
 import { useWorkspaceData } from "./workspace-data";
 import { AccountRequests } from "./account-requests";
@@ -23,34 +23,34 @@ export function TeamPanel({ onEdit, onToggle, error }: {
   onToggle: (member: Member) => Promise<boolean>;
   error: string;
 }) {
-  const params = useSearchParams();
+  const params = useUrlQuery();
   const { directory, remote, saving, summaryFor, ensureMonth } = useWorkspaceData();
   const month=workspaceToday(directory.settings.timezone).slice(0,7);
   useEffect(() => {void ensureMonth(month);},[month,ensureMonth]);
   const summary=summaryFor(month);
-  const [tab, setTab] = useState(params.get("tab") === "access" ? "access" : "members");
-  const [visited, setVisited] = useState(() => new Set(["members", ...(params.get("tab") === "access" ? ["access"] : [])]));
+  const tab=["members","invitations","access"].includes(params.get("tab") || "") ? params.get("tab")! : "members";
+  const [visited,setVisited]=useState(()=>new Set([tab]));
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
+  const [status,setStatus]=useState("all");
   const [confirmMember, setConfirmMember] = useState<Member | null>(null);
   const [attempted, setAttempted] = useState(false);
   const members = directory.members.filter(member =>
     (role === "all" || member.accessRole === role) &&
+    (status === "all" || member.active === (status === "active")) &&
     `${member.name} ${member.email} ${member.role}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const memberContent = <section aria-label="Members" className="min-w-0 space-y-4 text-sm text-foreground">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-muted-foreground" role="status">{members.length} {members.length === 1 ? "member" : "members"}</p>
-      <Button disabled={saving} onClick={() => onEdit(null)}><Plus aria-hidden="true" />{remote ? "Add member" : "Add sample member"}</Button>
-    </div>
-    <div className="flex flex-wrap gap-3">
-      <div className="relative min-w-0 flex-1 basis-56">
+    <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Member filters and actions">
+      <div className="relative min-w-0 w-full sm:w-64">
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-        <Input aria-label="Search members" placeholder="Search name or email…" className="bg-card pl-9" value={query} onChange={event => setQuery(event.target.value)} />
+        <Input aria-label="Search members" placeholder="Search name or email…" className="bg-card pl-9" value={query} onChange={event=>setQuery(event.target.value)} />
       </div>
-      <div className="w-full sm:w-48"><NativeSelect aria-label="Filter by role" className="bg-card" value={role} onChange={event => setRole(event.target.value)}>
-        <option value="all">All roles</option><option value="Admin">Company Admin</option><option value="Member">Member</option>
-      </NativeSelect></div>
+      <div className="w-full min-[380px]:w-[calc(50%-0.25rem)] sm:w-40"><NativeSelect aria-label="Filter by role" className="bg-card" value={role} onChange={event=>setRole(event.target.value)}><option value="all">All roles</option><option value="Admin">Company Admin</option><option value="Member">Member</option></NativeSelect></div>
+      <div className="w-full min-[380px]:w-[calc(50%-0.25rem)] sm:w-40"><NativeSelect aria-label="Filter member status" className="bg-card" value={status} onChange={event=>setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></NativeSelect></div>
+      {(query || role!=="all" || status!=="all") && <Button variant="ghost" size="icon" aria-label="Clear member filters" title="Clear member filters" onClick={()=>{setQuery("");setRole("all");setStatus("all");}}><X aria-hidden="true" /></Button>}
+      <p className="text-xs text-muted-foreground" role="status">{members.length} {members.length===1 ? "member" : "members"}</p>
+      <Button className="ml-auto" disabled={saving} onClick={()=>onEdit(null)}><Plus aria-hidden="true" />{remote ? "Add member" : "Add sample member"}</Button>
     </div>
     <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
       <Table className="min-w-[740px]" containerProps={{ role: "region", "aria-label": "Members table", tabIndex: 0 }}>
@@ -67,7 +67,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
               </div>
             </TableCell>
             <TableCell className="p-4"><Badge variant="secondary">{member.accessRole === "Admin" ? "Company Admin" : "Member"}</Badge></TableCell>
-            <TableCell className="p-4"><Badge variant="outline">{member.active ? "Active" : "Inactive"}</Badge></TableCell>
+            <TableCell className="p-4"><Badge variant={member.active ? "done" : "secondary"}>{member.active ? "Active" : "Inactive"}</Badge></TableCell>
             <TableCell className="p-4 tabular-nums">{remote ? <Button variant="link" className="h-8 px-0" asChild><Link prefetch={false} href={`/tasks?view=table&user=${encodeURIComponent(member.id)}&month=${month}`} aria-label={`View tasks for ${member.name}`} title={`View tasks for ${member.name}`}>{summary ? summary.members[member.id]?.total || 0 : "—"}</Link></Button> : summary?.members[member.id]?.total || 0}</TableCell>
             <TableCell className="sticky right-0 bg-card p-3"><div className="flex justify-end gap-1">
               {!remote && <Button variant="ghost" size="icon" aria-label={`Edit ${member.name}`} title={`Edit ${member.name}`} disabled={saving} onClick={() => onEdit(member)}><Pencil aria-hidden="true" /></Button>}
@@ -85,14 +85,14 @@ export function TeamPanel({ onEdit, onToggle, error }: {
   </section>;
 
   return <>
-    {remote ? <Tabs value={tab} onValueChange={next => { setTab(next); setVisited(previous => new Set([...previous, next])); }} className="min-w-0 gap-5">
-      <div className="overflow-x-auto p-1"><TabsList aria-label="Team management" className="h-10">
-        <TabsTrigger value="members">Members</TabsTrigger><TabsTrigger value="invitations">Invitations</TabsTrigger><TabsTrigger value="access">Account access</TabsTrigger>
+    {remote ? <Tabs value={tab} onValueChange={next=>{setVisited(previous=>new Set([...previous,next]));const query=new URLSearchParams(window.location.search);if(next==="members")query.delete("tab");else query.set("tab",next);replaceUrlQuery(window.location.pathname,query);}} className="min-w-0 gap-4">
+      <div className="min-w-0 overflow-x-auto p-1"><TabsList variant="brand" aria-label="Team management" className="w-full group-data-[orientation=horizontal]/tabs:h-10 sm:w-auto">
+        <TabsTrigger value="members" className="px-2 sm:px-4"><Users aria-hidden="true" className="hidden sm:block" />Members</TabsTrigger><TabsTrigger value="invitations" className="px-2 sm:px-4"><Mail aria-hidden="true" className="hidden sm:block" />Invitations</TabsTrigger><TabsTrigger value="access" aria-label="Account access" title="Account access" className="px-2 sm:px-4"><UserCheck aria-hidden="true" className="hidden sm:block" /><span className="sm:hidden">Access</span><span className="hidden sm:inline">Account access</span></TabsTrigger>
       </TabsList></div>
       {/* Mount a panel on its first visit, then retain drafts and filters when hidden. */}
-      <TabsContent value="members" forceMount hidden={tab !== "members"} className="min-w-0">{memberContent}</TabsContent>
-      <TabsContent value="invitations" forceMount hidden={tab !== "invitations"} className="min-w-0">{visited.has("invitations") && <CompanySettings />}</TabsContent>
-      <TabsContent value="access" forceMount hidden={tab !== "access"} className="min-w-0">{visited.has("access") && <AccountRequests />}</TabsContent>
+      <TabsContent variant="card" value="members" forceMount hidden={tab !== "members"} className="min-w-0">{memberContent}</TabsContent>
+      <TabsContent variant="card" value="invitations" forceMount hidden={tab !== "invitations"} className="min-w-0">{(visited.has("invitations") || tab==="invitations") && <CompanySettings embedded />}</TabsContent>
+      <TabsContent variant="card" value="access" forceMount hidden={tab !== "access"} className="min-w-0">{(visited.has("access") || tab==="access") && <AccountRequests embedded />}</TabsContent>
     </Tabs> : memberContent}
     {confirmMember && <FormDialog title="Deactivate member" closeLabel="Close member deactivation" busy={saving} onClose={() => setConfirmMember(null)}>
       <p className="text-sm leading-relaxed">Deactivate <strong>{confirmMember.name}</strong>? {remote ? "Their company access will be removed and their sessions revoked. Existing tasks and history will be preserved." : "This changes the sample member only. Real account access is unchanged."}</p>

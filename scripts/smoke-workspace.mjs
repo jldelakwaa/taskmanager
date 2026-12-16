@@ -783,6 +783,8 @@ try {
       assert.equal(await membersTab.getAttribute("aria-selected"), "true");
       assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
       const membersTable = adminPage.getByRole("region", { name: "Members table", exact: true });
+      if(width>=640)assert.ok((await adminPage.getByRole("textbox",{name:"Search members",exact:true}).boundingBox()).width<=256);
+      assert.equal(await membersTab.evaluate(el=>{const sample=document.createElement("span");sample.style.backgroundColor="var(--primary)";document.body.append(sample);const equal=getComputedStyle(el).backgroundColor===getComputedStyle(sample).backgroundColor;sample.remove();return equal;}),true);
       assert.equal(await membersTable.getByRole("button", { name: "Deactivate Seed Admin", exact: true }).isDisabled(), true);
       const deactivateBox = await membersTable.getByRole("button", { name: "Deactivate Seed Member", exact: true }).boundingBox();
       assert.ok(deactivateBox.x >= 0 && deactivateBox.x + deactivateBox.width <= width, "Member actions stay visible on mobile");
@@ -792,9 +794,11 @@ try {
       await adminPage.getByRole("combobox", { name: "Filter by role", exact: true }).selectOption("Admin");
       assert.equal(await membersTable.getByRole("row").filter({ hasText: "Seed Member" }).count(), 0);
       await adminPage.getByRole("combobox", { name: "Filter by role", exact: true }).selectOption("all");
+      await adminPage.getByRole("combobox",{name:"Filter member status",exact:true}).selectOption("inactive");await membersTable.getByRole("heading",{name:"No matching members",exact:true}).waitFor();await adminPage.getByRole("button",{name:"Clear member filters",exact:true}).click();
       await membersTab.press("ArrowRight");
       await adminPage.getByRole("region", { name: "Company invitations", exact: true }).waitFor();
-      await adminPage.locator('input[name="email"]').fill("draft@example.test");
+      await adminPage.getByRole("button",{name:"Create invitation",exact:true}).click();
+      let invitationDialog=adminPage.getByRole("dialog",{name:"Create invitation",exact:true});await invitationDialog.locator('input[name="email"]').fill("draft@example.test");await invitationDialog.getByRole("button",{name:"Close invitation",exact:true}).click();
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/team-invitations-${suffix}.png`, fullPage: true, animations: "disabled" });
       await adminPage.getByRole("tab", { name: "Account access", exact: true }).click();
@@ -805,7 +809,7 @@ try {
       await adminPage.screenshot({ path: `.artifacts/team-access-${suffix}.png`, fullPage: true, animations: "disabled" });
       assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).click();
-      assert.equal(await adminPage.locator('input[name="email"]').inputValue(), "draft@example.test");
+      await adminPage.getByRole("button",{name:"Create invitation",exact:true}).click();invitationDialog=adminPage.getByRole("dialog",{name:"Create invitation",exact:true});assert.equal(await invitationDialog.locator('input[name="email"]').inputValue(), "draft@example.test");await invitationDialog.getByRole("button",{name:"Close invitation",exact:true}).click();
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).press("Home");
       await adminPage.waitForFunction(el => el.getAttribute("aria-selected") === "true", await membersTab.elementHandle());
       assert.equal(await membersTab.getAttribute("aria-selected"), "true");

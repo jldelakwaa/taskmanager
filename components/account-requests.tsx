@@ -17,7 +17,7 @@ type Account = {
 };
 type AccountPage = { items: Account[]; nextCursor: string | null };
 
-export function AccountRequests() {
+export function AccountRequests({embedded=false}:{embedded?:boolean}) {
   const { remote, refresh, directory } = useWorkspaceData();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -93,19 +93,15 @@ export function AccountRequests() {
   }
 
   if (!remote) return <section className="rounded-xl border border-border bg-card p-6 text-sm"><h2 className="text-lg font-semibold">Account requests</h2><p className="mt-2 text-muted-foreground">Registered accounts appear here when you’re signed in as an administrator.</p></section>;
-  return <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-6" aria-labelledby="account-requests-title">
-    <div className="flex items-start justify-between gap-3">
-      <div><h2 id="account-requests-title" className="text-lg font-semibold">Account requests</h2></div>
-      <Button type="button" variant="ghost" size="icon" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button>
-    </div>
-    <div className="flex flex-wrap gap-3">
-      <form onSubmit={searchAccounts} role="search" aria-label="Search registered accounts" className="flex min-w-0 flex-1 basis-64 gap-2">
-        <Input aria-label="Search accounts" placeholder="Search name or email…" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event => setDraftSearch(event.target.value)} />
+  return <section className={embedded ? "min-w-0 space-y-4 text-sm text-card-foreground" : "min-w-0 space-y-4 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground sm:p-4"} aria-labelledby="account-requests-title">
+    <h2 id="account-requests-title" className="sr-only">Account requests</h2>
+    <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Account access filters">
+      <form onSubmit={searchAccounts} role="search" aria-label="Search registered accounts" className="flex min-w-0 w-full gap-2 sm:w-auto">
+        <Input aria-label="Search accounts" placeholder="Search name or email…" className="min-w-0 sm:w-64" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event=>setDraftSearch(event.target.value)} />
         <Button type="submit" variant="outline" className="h-10" disabled={!!activating}><Search aria-hidden="true" />Search</Button>
       </form>
-      <div className="w-full sm:w-48"><NativeSelect aria-label="Account access status" value={status} disabled={!!activating} onChange={event => { setLoading(true); setStatus(event.target.value); }}>
-        <option value="pending">Awaiting access</option><option value="inactive">Inactive</option><option value="active">Active</option><option value="all">All accounts</option>
-      </NativeSelect></div>
+      <div className="w-44"><NativeSelect aria-label="Account access status" value={status} disabled={!!activating} onChange={event=>{setLoading(true);setStatus(event.target.value);}}><option value="pending">Awaiting access</option><option value="inactive">Inactive</option><option value="active">Active</option><option value="all">All accounts</option></NativeSelect></div>
+      <Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={()=>void load()}><RefreshCw aria-hidden="true" className={loading ? "motion-safe:animate-spin" : ""} /></Button>
     </div>
     {message && <p className="rounded-lg bg-secondary p-3 text-secondary-foreground" role="status">{message}</p>}
     {error && <p className="text-destructive" role="alert">{error}</p>}

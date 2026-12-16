@@ -451,19 +451,26 @@ try {
   await bob.goto(`${origin}/admin/users`);
   await ready(bob);
   await bob.getByRole("tab", { name: "Invitations", exact: true }).click();
+  await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
   await bob.locator('input[name="email"]').fill("invalid-email");
   await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
   assert.equal(await bob.locator('input[name="email"]').evaluate(el=>el===document.activeElement && el.validity.typeMismatch),true);
+  await bob.locator('input[name="email"]').fill('cancelled@example.test');await bob.getByRole('dialog',{name:'Create invitation',exact:true}).getByRole('button',{name:'Close invitation',exact:true}).click();await bob.getByRole('button',{name:'Create invitation',exact:true}).click();assert.equal(await bob.locator('input[name="email"]').inputValue(),'cancelled@example.test');
   await bob.locator('input[name="email"]').fill(users.Worker.email);
-  await bob
-    .getByRole("button", { name: "Create invitation", exact: true })
-    .click();
+  await bob.route('**/api/companies/invitations',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Temporary invitation failure'})}),{times:1});
+  await bob.getByRole('dialog',{name:'Create invitation',exact:true}).getByRole('button',{name:'Create invitation',exact:true}).click();await bob.getByRole('dialog',{name:'Create invitation',exact:true}).getByRole('alert').waitFor();assert.equal(await bob.locator('input[name="email"]').inputValue(),users.Worker.email);
+  let releaseInvitation;const invitationGate=new Promise(resolve=>releaseInvitation=resolve);let invitationPosts=0,failListRefresh=true;
+  const invitationNetwork=async route=>{if(route.request().method()==='POST'){invitationPosts++;await invitationGate;return route.continue();}if(failListRefresh){failListRefresh=false;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'List refresh temporarily unavailable'})});}return route.continue();};await bob.route('**/api/companies/invitations',invitationNetwork);
+  const startedInvitation=bob.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname==='/api/companies/invitations');await bob.getByRole('dialog',{name:'Create invitation',exact:true}).getByRole('button',{name:'Create invitation',exact:true}).click();await startedInvitation;const creatingInvitation=bob.getByRole('dialog',{name:'Create invitation',exact:true});await creatingInvitation.getByRole('button',{name:'Creating…',exact:true}).waitFor();assert.equal(await creatingInvitation.getByRole('button',{name:'Close invitation',exact:true}).isDisabled(),true);await bob.keyboard.press('Escape');assert.equal(await creatingInvitation.isVisible(),true);releaseInvitation();
   const link = bob.getByRole("textbox", {
     name: "Invitation link",
     exact: true,
   });
   await link.waitFor();
-  const invitation = await link.inputValue();
+  const invitation = await link.inputValue();assert.equal(await link.getAttribute('readonly'),'');assert.equal(invitationPosts,1);assert.equal((await pool.query('SELECT count(*)::int AS count FROM tm_invitation WHERE workspace_id=$1 AND email=$2',[betaId,users.Worker.email])).rows[0].count,1);await bob.unroute('**/api/companies/invitations',invitationNetwork);
+
+  await bob.getByRole("dialog",{name:"Invitation created",exact:true}).getByRole("button",{name:"Done",exact:true}).click();
+  await bob.getByRole('button',{name:'Refresh invitations',exact:true}).click();await bob.getByRole('row').filter({hasText:users.Worker.email}).waitFor();await bob.getByRole('button',{name:'View latest invitation',exact:true}).click();assert.equal(await bob.getByRole('textbox',{name:'Invitation link',exact:true}).inputValue(),invitation);await bob.getByRole('dialog',{name:'Invitation created',exact:true}).getByRole('button',{name:'Done',exact:true}).click();
   const invitePage = await contexts[2].newPage();
   await invitePage.goto(invitation);
   await invitePage
@@ -488,8 +495,10 @@ try {
     ),
   );
   // Confirmation cancellation and revocation use only the isolated company.
+  await bob.getByRole("button",{name:"Create invitation",exact:true}).click();
   await bob.locator('input[name="email"]').fill("revoke-check@example.test");
   await bob.getByRole("button", { name: "Create invitation", exact: true }).click();
+  await bob.getByRole("dialog",{name:"Invitation created",exact:true}).getByRole("button",{name:"Done",exact:true}).click();
   const revokeButton = bob.getByRole("button", { name: "Revoke invitation for revoke-check@example.test", exact: true });
   await revokeButton.waitFor();
   await bob.setViewportSize({ width: 390, height: 844 });

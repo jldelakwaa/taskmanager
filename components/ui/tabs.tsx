@@ -31,6 +31,7 @@ const tabsListVariants = cva(
       variant: {
         default: "bg-muted",
         line: "gap-1 bg-transparent",
+        brand: "gap-1 bg-secondary text-secondary-foreground",
       },
     },
     defaultVariants: {
@@ -67,6 +68,7 @@ function TabsTrigger({
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
         "data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:border-input dark:data-[state=active]:bg-input/30 dark:data-[state=active]:text-foreground",
         "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
+        "group-data-[variant=brand]/tabs-list:data-[state=active]:bg-primary group-data-[variant=brand]/tabs-list:data-[state=active]:text-primary-foreground group-data-[variant=brand]/tabs-list:data-[state=active]:shadow-sm dark:group-data-[variant=brand]/tabs-list:data-[state=active]:bg-primary dark:group-data-[variant=brand]/tabs-list:data-[state=active]:text-primary-foreground",
         className
       )}
       {...props}
@@ -75,13 +77,13 @@ function TabsTrigger({
 }
 
 function TabsContent({
-  className,
+  className,variant="default",
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
+}: React.ComponentProps<typeof TabsPrimitive.Content> & {variant?:"default"|"card"}) {
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 outline-none", className)}
+      className={cn("flex-1 outline-none",variant === "card" && "rounded-xl border border-border bg-card p-3 text-card-foreground sm:p-4", className)}
       {...props}
     />
   )

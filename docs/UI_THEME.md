@@ -624,3 +624,20 @@ normal edits; enabling planning tools never requires a bulk data rewrite. Show p
 group headings and filters only when phases actually exist, avoiding empty “No phase”
 headings on projects that do not use phases. Generated .artifacts diagnostics are not
 application source and stay excluded from TypeScript and ESLint checks.
+
+Team uses the shared Tabs brand variant with a blue active tab and card variant panels.
+Tab labels remain readable at 320px; icons appear where space permits. Account access
+uses the short visible label Access on mobile while retaining its full accessible name. Keep keyboard
+navigation, deep links and retained panel state. Unvisited Invitations/Account access
+panels must not fetch data. Members and Account access searches use a 256px desktop
+width, shrinking on mobile; group compact filters beside search and keep the primary
+action at the right. Stack filters below 380px rather than clipping their labels. Members filter locally by access role and active/inactive status.
+
+Create invitation opens FormDialog with the shared colored fixed header and footer.
+Only invited email is entered; access remains Member and expiry remains seven days.
+Keep native email validation, failed/cancelled email drafts, pending state and guarded
+close/Escape while creating. On success, show the read-only link in an Invitation created
+modal with an icon-only Copy action and Done. Retain View latest invitation for copying
+again during the session. The app creates a link for the administrator to share; do not
+imply an email was sent. A failed list refresh after successful creation must preserve
+the generated link and must never invite the person twice through an automatic retry.

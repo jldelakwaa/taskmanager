@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { companyRequest } from "@/lib/company-client";
 import { useWorkspaceData } from "./workspace-data";
-import { Copy, RefreshCw, X } from "lucide-react";
+import { Copy, Link2, MailPlus, RefreshCw, X } from "lucide-react";
 import { FormField } from "./form-field";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { ContentLoading } from "./loading-state";
@@ -21,11 +21,17 @@ type Invite = {
 };
 type Page = { items: Invite[]; nextCursor: string | null };
 export function CompanySettings({
-  section = "invitations",
+  section = "invitations",embedded=false,
 }: {
-  section?: "invitations" | "ownership";
+  section?: "invitations" | "ownership";embedded?:boolean;
 }) {
   const { directory, userId, refresh } = useWorkspaceData();
+  const [invitationDialog,setInvitationDialog]=useState<"create"|"result"|null>(null);
+  const [inviteEmail,setInviteEmail]=useState("");
+  const [invitedEmail,setInvitedEmail]=useState("");
+  const [inviteError,setInviteError]=useState("");
+  const [refreshingInvites,setRefreshingInvites]=useState(false);
+  const mutationBusy=useRef(false),listGeneration=useRef(0);
   const [loading, setLoading] = useState(section === "invitations");
   const [revoking, setRevoking] = useState<Invite | null>(null);
   const [page, setPage] = useState<Page>({ items: [], nextCursor: null }),
@@ -36,9 +42,11 @@ export function CompanySettings({
     [owner, setOwner] = useState(""),
     [confirm, setConfirm] = useState(false);
   async function load(cursor?: string) {
+    const generation=++listGeneration.current;
     const next = await companyRequest<Page>(
       `/invitations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
     );
+    if(generation!==listGeneration.current)return;
     setPage((previous) => ({
       ...next,
       items: cursor ? [...previous.items, ...next.items] : next.items,
@@ -46,13 +54,14 @@ export function CompanySettings({
   }
   useEffect(() => {
     let active = true;
+    const generation=++listGeneration.current;
     if (section === "ownership") return;
     companyRequest<Page>("/invitations")
       .then((data) => {
-        if (active) setPage(data);
+        if (active && generation===listGeneration.current) setPage(data);
       })
       .catch((cause) => {
-        if (active) setError(cause.message);
+        if (active && generation===listGeneration.current) setError(cause.message);
       })
       .finally(() => { if (active) setLoading(false); });
     return () => {
@@ -60,8 +69,8 @@ export function CompanySettings({
     };
   }, [section]);
   async function action(path: string, body: unknown) {
-    if (busy) return;
-    setBusy(true);
+    if (mutationBusy.current) return false;
+    mutationBusy.current=true;setBusy(true);
     setError("");
     setNotice("");
     try {
@@ -90,41 +99,46 @@ export function CompanySettings({
       setError(cause instanceof Error ? cause.message : "Unable to save.");
       return false;
     } finally {
-      setBusy(false);
+      mutationBusy.current=false;setBusy(false);
     }
   }
-  function invite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void action("/invitations", {
-      email: form.get("email"),
-      role: "Member",
-    });
+  async function refreshInvitations(cursor?:string){
+    setRefreshingInvites(true);setError("");
+    try{await load(cursor);}catch(cause){setError(cause instanceof Error ? cause.message : "Unable to load invitations.");}
+    finally{setRefreshingInvites(false);}
+  }
+  async function invite(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();if(mutationBusy.current)return;
+    mutationBusy.current=true;setBusy(true);setInviteError("");
+    const email=inviteEmail.trim();
+    try{
+      const result=await companyRequest<{path:string}>("/invitations","POST",{email,role:"Member"});
+      setLink(window.location.origin+result.path);setInvitedEmail(email);setInviteEmail("");setInvitationDialog("result");setNotice("");
+      // A list refresh failure must never turn a confirmed invitation into a failed creation.
+      void refreshInvitations();
+    }catch(cause){setInviteError(cause instanceof Error ? cause.message : "Unable to create invitation.");}
+    finally{mutationBusy.current=false;setBusy(false);}
+  }
+  function closeInvitation(){setInvitationDialog(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>("[data-invitation-create]")?.focus());}
+  async function copyInvitation(){
+    try{await navigator.clipboard.writeText(link);setNotice("Invitation link copied.");}
+    catch{setNotice("Select the invitation link and copy it manually.");}
   }
   return (
-    <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground sm:p-6" aria-label={section === "ownership" ? "Company ownership" : "Company invitations"} aria-busy={busy || loading}>
+    <section className={embedded ? "min-w-0 space-y-4 text-sm text-card-foreground" : "min-w-0 space-y-4 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground sm:p-4"} aria-label={section === "ownership" ? "Company ownership" : "Company invitations"} aria-busy={busy || loading}>
       {section === "invitations" && <>
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-2"><h2 className="sr-only">Invitations</h2><p className="leading-relaxed text-muted-foreground">Company code: <strong className="text-foreground wrap-anywhere">{directory.settings.slug}</strong> · Links expire in 7 days.</p></div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Refresh invitations" title="Refresh invitations" disabled={busy || loading} onClick={async () => {
-            setBusy(true); setError("");
-            try { await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load invitations."); }
-            finally { setBusy(false); }
-          }}><RefreshCw aria-hidden="true" /></Button>
+        <h2 className="sr-only">Invitations</h2>
+        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Invitation actions">
+          <Badge variant="secondary" className="max-w-full truncate" title={`Company code: ${directory.settings.slug}`}>{directory.settings.slug}</Badge>
+          <span className="text-xs text-muted-foreground">{page.items.length} {page.items.length===1 ? "invitation" : "invitations"}</span>
+          <div className="ml-auto flex flex-wrap items-center gap-1">
+            {link && <Button type="button" variant="ghost" size="icon" aria-label="View latest invitation" title="View latest invitation" disabled={busy} onClick={()=>{setNotice("");setInvitationDialog("result");}}><Link2 aria-hidden="true" /></Button>}
+            <Button type="button" variant="ghost" size="icon" aria-label="Refresh invitations" title="Refresh invitations" disabled={busy || loading || refreshingInvites} onClick={()=>void refreshInvitations()}><RefreshCw aria-hidden="true" className={loading || refreshingInvites ? "motion-safe:animate-spin" : ""} /></Button>
+            <Button type="button" data-invitation-create disabled={busy} onClick={()=>{setInviteError("");setInvitationDialog("create");}}><MailPlus aria-hidden="true" />Create invitation</Button>
+          </div>
         </div>
         {error && !revoking && <p role="alert" className="text-destructive">{error}</p>}
-        {notice && <p role="status" className="rounded-lg bg-secondary p-3 text-secondary-foreground">{notice}</p>}
-        <form onSubmit={invite} className="flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-56"><FormField label="Invited email"><Input name="email" type="email" required maxLength={254} disabled={busy} /></FormField></div>
-          <Button disabled={busy} aria-busy={busy} type="submit">Create invitation</Button>
-        </form>
-        {link && <div className="flex items-end gap-2 rounded-lg bg-muted p-3">
-          <div className="min-w-0 flex-1"><FormField label="Invitation link"><Input aria-label="Invitation link" readOnly value={link} onFocus={event => event.target.select()} /></FormField></div>
-          <Button variant="ghost" size="icon" aria-label="Copy invitation link" title="Copy invitation link" disabled={busy} type="button" onClick={async () => {
-            try { await navigator.clipboard.writeText(link); setNotice("Invitation link copied."); }
-            catch { setNotice("Select the invitation link and copy it manually."); }
-          }}><Copy aria-hidden="true" /></Button>
-        </div>}
+        {notice && !invitationDialog && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
         {loading ? <ContentLoading label="Loading invitations…" /> : !page.items.length ? <p className="py-6 text-center text-muted-foreground">No invitations yet.</p> :
           <div className="overflow-hidden rounded-lg border border-border">
             <Table className="min-w-[560px]" containerProps={{ role: "region", "aria-label": "Invitations table", tabIndex: 0 }}>
@@ -134,17 +148,13 @@ export function CompanySettings({
                 return <TableRow key={invitation.id} className="border-border">
                   <TableCell className="min-w-56 max-w-sm whitespace-normal p-4 wrap-anywhere">{invitation.email}</TableCell>
                   <TableCell className="p-4">{invitation.role === "Admin" ? "Company Admin" : "Member"}</TableCell>
-                  <TableCell className="p-4"><Badge variant="outline">{status}</Badge></TableCell>
+                  <TableCell className="p-4"><Badge variant={status==="Accepted" ? "done" : status==="Pending" ? "progress" : status==="Expired" ? "hold" : "secondary"}>{status}</Badge></TableCell>
                   <TableCell className="sticky right-0 bg-card p-3">{!invitation.accepted_at && !invitation.revoked_at && <Button variant="ghost" size="icon" aria-label={`Revoke invitation for ${invitation.email}`} title={`Revoke invitation for ${invitation.email}`} disabled={busy} onClick={() => { setError(""); setRevoking(invitation); }}><X aria-hidden="true" /></Button>}</TableCell>
                 </TableRow>;
               })}</TableBody>
             </Table>
           </div>}
-        {page.nextCursor && <Button variant="outline" disabled={busy} onClick={async () => {
-          setBusy(true); setError("");
-          try { await load(page.nextCursor!); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load invitations."); }
-          finally { setBusy(false); }
-        }}>Load more invitations</Button>}
+        {page.nextCursor && <Button variant="outline" pending={refreshingInvites} pendingLabel="Loading…" disabled={busy} onClick={()=>void refreshInvitations(page.nextCursor!)}>Load more invitations</Button>}
       </>}
       {section === "ownership" && directory.settings.ownerUserId === userId && <div className="space-y-4">
         <h2 className="text-lg font-semibold">Company ownership</h2>
@@ -159,6 +169,19 @@ export function CompanySettings({
           <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={busy} aria-busy={busy} onClick={() => void action("/transfer-owner", { userId: owner, version: directory.settings.version })}>Confirm ownership transfer</Button><Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel transfer</Button></div>
         </> : <Button variant="outline" disabled={busy || !owner} onClick={() => setConfirm(true)}>Transfer ownership</Button>}
       </div>}
+      {invitationDialog && <FormDialog title={invitationDialog==="create" ? "Create invitation" : "Invitation created"} closeLabel="Close invitation" busy={busy} fallbackFocus={()=>document.querySelector<HTMLElement>("[data-invitation-create]")} onClose={closeInvitation} className="sm:max-w-lg">
+        {invitationDialog==="create" ? <form onSubmit={invite} className="space-y-4">
+          <FormField label="Invited email"><Input name="email" type="email" required autoFocus maxLength={254} disabled={busy} value={inviteEmail} onChange={event=>setInviteEmail(event.target.value)} /></FormField>
+          <p className="text-xs text-muted-foreground">Member access · Expires in 7 days</p>
+          {inviteError && <p role="alert" className="text-sm text-destructive">{inviteError}</p>}
+          <FormDialogFooter><Button type="submit" pending={busy} pendingLabel="Creating…"><MailPlus aria-hidden="true" />Create invitation</Button></FormDialogFooter>
+        </form> : <div className="space-y-4">
+          <p className="text-sm wrap-anywhere">Share this link privately with <strong>{invitedEmail}</strong>.</p>
+          <FormField label="Invitation link"><Input aria-label="Invitation link" autoFocus readOnly value={link} onFocus={event=>event.target.select()} /></FormField>
+          {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+          <FormDialogFooter spread><Button variant="ghost" size="icon" type="button" aria-label="Copy invitation link" title="Copy invitation link" onClick={()=>void copyInvitation()}><Copy aria-hidden="true" /></Button><Button type="button" onClick={closeInvitation}>Done</Button></FormDialogFooter>
+        </div>}
+      </FormDialog>}
       {revoking && <FormDialog title="Revoke invitation" closeLabel="Close invitation revocation" busy={busy} onClose={() => setRevoking(null)}>
         <p className="text-sm leading-relaxed wrap-anywhere">Revoke the invitation for <strong>{revoking.email}</strong>? This link will no longer grant access.</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
