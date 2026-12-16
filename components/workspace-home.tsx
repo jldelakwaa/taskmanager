@@ -406,7 +406,7 @@ function TaskDialog({
   const [wbs,setWbs]=useState(draft?.wbs ?? task?.wbs ?? "");
   const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
   const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
-  const showPlanning=!!planningProject?.construction && canAssign && !progressOnly;
+  const showPlanning=!!planningProject && canAssign && !progressOnly;
   const projects = directory.projects.filter(
     (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );

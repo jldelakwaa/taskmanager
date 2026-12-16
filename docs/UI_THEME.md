@@ -507,9 +507,10 @@ in the project URL parameter, and filter both events and the To do list. Table/D
 retain their existing assignment controls.
 
 Project details adds optional manager (shared member picker), manual project status,
-start/target finish, client and site. Existing projects default to Planning and regular
-(non-construction) forms. Construction planning enables optional Phase/WBS fields for
-Admin task creation/editing, numeric WBS sorting, phase groups/filter and Gantt labels.
+start/target finish, client and site. New projects default to Planning without a status field in creation. Edit retains manual
+project status. Every project supports optional Phase/WBS fields for Admin task
+creation/editing, numeric WBS sorting, phase groups/filter and Gantt labels. Do not show
+a construction-planning toggle; the legacy flag no longer gates these tools.
 Do not convert checklist subtasks into scheduled child records or turn managers into
 an authorization role. Preserve task/member/company permissions and optimistic versions.
 Project summaries distinguish task completion from checklist completion and overdue
@@ -614,3 +615,12 @@ compare editable content with normalized empty defaults and equivalent plain/ric
 not versions, derived timestamps or project display names. Merely opening/focusing a
 task must not create a draft. Filter legacy no-op drafts while retaining actual edits;
 reverting changes made in the current editor clears that editor's saved draft.
+
+Project creation asks for the name, description, client/manager, dates and site address.
+Only the name is required. Group client/manager and start/target dates in paired rows.
+Site address uses the shared full-width textarea; preserve line breaks when saving and
+viewing it. Existing project statuses and legacy construction flags are preserved on
+normal edits; enabling planning tools never requires a bulk data rewrite. Show phase
+group headings and filters only when phases actually exist, avoiding empty “No phase”
+headings on projects that do not use phases. Generated .artifacts diagnostics are not
+application source and stay excluded from TypeScript and ESLint checks.

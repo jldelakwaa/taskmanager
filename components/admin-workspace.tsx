@@ -11,7 +11,6 @@ import { Textarea } from "./ui/textarea";
 import { Label } from "./ui/label";
 import { FormField } from "./form-field";
 import { SearchPicker } from "./ui/search-picker";
-import { Checkbox } from "./ui/checkbox";
 import { NativeSelect } from "./ui/native-select";
 
 import Link from "next/link";
@@ -378,10 +377,10 @@ function ProjectDialog({
       ...project,
       id: project?.id ?? localId(),
       name,
-      description: clean(String(form.get("description") ?? "")),
+      description: String(form.get("description") ?? "").trim(),
       archived: project?.archived ?? false,
-      managerId:String(form.get("managerId") || ""),status:form.get("projectStatus") as NonNullable<Project["status"]>,startDate,targetDate,
-      clientName:clean(String(form.get("clientName") || "")),siteAddress:clean(String(form.get("siteAddress") || "")),construction:form.get("construction")==="on",
+      managerId:String(form.get("managerId") || ""),status:project ? form.get("projectStatus") as NonNullable<Project["status"]> : "Planning",startDate,targetDate,
+      clientName:clean(String(form.get("clientName") || "")),siteAddress:String(form.get("siteAddress") || "").trim(),construction:project?.construction ?? true,
     });
   }
   return (
@@ -396,14 +395,13 @@ function ProjectDialog({
           <Textarea id={`${id}-description`} name="description" rows={4} maxLength={300} defaultValue={project?.description} className="min-h-24 resize-y" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Client"><Input name="clientName" maxLength={160} defaultValue={project?.clientName || ""} disabled={saving} /></FormField>
           <FormField label="Project manager"><SearchPicker name="managerId" aria-label="Project manager" title="Choose project manager" searchLabel="Search members" closeLabel="Close manager picker" defaultValue={project?.managerId || ""} noneLabel="Unassigned" disabled={saving} options={directory.members.filter(member=>member.active || member.id===project?.managerId).map(member=>({value:member.id,label:member.name}))} /></FormField>
-          <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project?.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>
           <FormField label="Project start"><Input name="startDate" type="date" defaultValue={project?.startDate || ""} disabled={saving} /></FormField>
           <FormField label="Target finish"><Input name="targetDate" type="date" defaultValue={project?.targetDate || ""} disabled={saving} data-revalidate-with="startDate" /></FormField>
-          <FormField label="Client"><Input name="clientName" maxLength={160} defaultValue={project?.clientName || ""} disabled={saving} /></FormField>
-          <FormField label="Site address"><Input name="siteAddress" maxLength={500} defaultValue={project?.siteAddress || ""} disabled={saving} /></FormField>
         </div>
-        <Label className="flex items-center gap-2"><Checkbox name="construction" defaultChecked={project?.construction || false} disabled={saving} />Construction planning <span className="font-normal text-muted-foreground">(phases and WBS)</span></Label>
+        {project && <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>}
+        <FormField label="Site address"><Textarea name="siteAddress" rows={2} maxLength={500} defaultValue={project?.siteAddress || ""} disabled={saving} className="min-h-20 resize-y" /></FormField>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>
