@@ -76,6 +76,11 @@ local customizations. Do not run an initializer over the existing theme.
 
 Completed foundation:
 
+- Project PDF: A4 landscape report with branded repeating headers, project summary,
+  full-project WBS/checklist schedule, status-colored vector Gantt chart with adaptive
+  date ticks, report-date marker, repeating column labels and numbered footers.
+  Export includes all loaded project tasks regardless of table filters or selected view.
+
 - Shared tokens, registry configuration, Button, Input, Textarea, Label, Table,
   Badge, Progress, Dialog, NativeSelect, Tabs, Avatar, Accordion, and Skeleton.
 - Projects directory and create/edit project form.
