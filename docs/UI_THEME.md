@@ -76,6 +76,12 @@ local customizations. Do not run an initializer over the existing theme.
 
 Completed foundation:
 
+- Reports: centered daily navigation, brand tabs, compact searchable user/project
+  pickers, three summary cards and secondary status counts, expandable activity
+  table and scheduled-task table. One refresh action per view preserves cached
+  activity on transient failures. PDF exports retain filters and fetch every
+  activity page; schedules are explicitly current records, not historical activity.
+
 - Overview separates company-wide member/open-project counts from monthly workload
   (including earlier unfinished tasks). Status accents, overdue/upcoming task previews
   and a compact full-history project progress table reuse the current snapshot;

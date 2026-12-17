@@ -108,7 +108,7 @@ try {
     assert.ok(Math.abs(await container.evaluate(el=>el.getBoundingClientRect().height)-height)<1,"Validation must not add layout space");
   }
   async function ready(page, historicalBoard = true) {
-    await page.getByRole("button", { name: "Refresh data", exact: true }).waitFor();
+    await page.getByRole("button", { name: new URL(page.url()).pathname === "/reports" ? "Refresh report" : "Refresh data", exact: true }).waitFor();
     await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.querySelector(".workspace-app")?.getAttribute("data-theme") === (localStorage.getItem("coliconstruct-theme") === "dark" ? "dark" : "light"));
     if (new URL(page.url()).pathname === "/tasks" && !new URL(page.url()).searchParams.has("view") && !await page.getByRole("dialog").count()) {
@@ -810,6 +810,8 @@ try {
       assert.equal(await adminPage.getByRole("tabpanel").count(), 1);
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).click();
       await adminPage.getByRole("button",{name:"Create invitation",exact:true}).click();invitationDialog=adminPage.getByRole("dialog",{name:"Create invitation",exact:true});assert.equal(await invitationDialog.locator('input[name="email"]').inputValue(), "draft@example.test");await invitationDialog.getByRole("button",{name:"Close invitation",exact:true}).click();
+      await invitationDialog.waitFor({state:"hidden"});
+      await adminPage.waitForFunction(el=>el===document.activeElement,await adminPage.getByRole("button",{name:"Create invitation",exact:true}).elementHandle());
       await adminPage.getByRole("tab", { name: "Invitations", exact: true }).press("Home");
       await adminPage.waitForFunction(el => el.getAttribute("aria-selected") === "true", await membersTab.elementHandle());
       assert.equal(await membersTab.getAttribute("aria-selected"), "true");
@@ -1011,7 +1013,7 @@ try {
       assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await adminPage.screenshot({ path: `.artifacts/report-planned-${suffix}.png`, fullPage: true, animations: "disabled" });
       const reportAuditDate = (await pool.query("SELECT (min(created_at) AT TIME ZONE 'Asia/Manila')::date::text AS date FROM tm_activity")).rows[0].date;
-      await adminPage.locator("#report-date").fill(reportAuditDate);
+      await adminPage.getByRole("textbox", {name:"Report date",exact:true}).fill(reportAuditDate);
       await adminPage.waitForURL(`**date=${reportAuditDate}*`);
       await adminPage.getByRole("tab", { name: "Activity", exact: true }).click();
       await adminPage.waitForURL("**view=activity*");
@@ -1111,11 +1113,11 @@ try {
   await feed.getByRole("button", { name: "Load more activity", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await feed.locator(".activity-event").count(), 56);
   await adminPage.reload(); await ready(adminPage);
-  assert.equal(await adminPage.getByRole("combobox", { name: "Report user", exact: true }).inputValue(), member.id);
-  assert.equal(await adminPage.getByRole("combobox", { name: "Report project", exact: true }).inputValue(), persisted.project_id);
-  await adminPage.getByRole("tab", { name: "Planned tasks", exact: true }).click();
+  assert.equal(await adminPage.locator('select[name="reportUser"]').inputValue(), member.id);
+  assert.equal(await adminPage.locator('select[name="reportProject"]').inputValue(), persisted.project_id);
+  await adminPage.getByRole("tab", { name: "Scheduled tasks", exact: true }).click();
   await adminPage.waitForURL("**view=planned*");
-  await adminPage.locator("#report-date").fill("2026-11-02");
+  await adminPage.getByRole("textbox", {name:"Report date",exact:true}).fill("2026-11-02");
   await adminPage.waitForURL("**date=2026-11-02*");
   await adminPage.getByRole("button", { name: /Shared inspection/ }).first().click();
   const taskEditor = adminPage.getByRole("dialog", { name: "Task details", exact: true });
@@ -1143,7 +1145,7 @@ try {
   await taskEditor.getByRole("button", { name: "Close task editor", exact: true }).click();
   await adminPage.getByRole("tab", { name: "Activity", exact: true }).click();
   await adminPage.waitForURL("**view=activity*");
-  await adminPage.locator("#report-date").fill(activityDate);
+  await adminPage.getByRole("textbox", {name:"Report date",exact:true}).fill(activityDate);
   await adminPage.waitForURL(`**date=${activityDate}*`);
   await adminPage.getByRole("region", { name: "Daily activity", exact: true }).locator(".activity-event").first().waitFor();
   mkdirSync(".artifacts", { recursive: true });
@@ -1182,7 +1184,7 @@ try {
   await memberPage.getByRole("dialog").getByRole("button", { name: /^View report for/ }).click();
   await memberPage.waitForURL("**/reports?date=*"); await ready(memberPage);
   assert.ok(new URL(memberPage.url()).searchParams.has("date"));
-  assert.equal(await memberPage.locator('#report-date').getAttribute('data-period-value'), new URL(memberPage.url()).searchParams.get("date"));
+  assert.equal(await memberPage.getByRole("textbox", {name:"Report date",exact:true}).getAttribute('data-period-value'), new URL(memberPage.url()).searchParams.get("date"));
   console.log("Shared settings and calendar/report date navigation: passed");
 
   await adminPage.goto(`${origin}/admin/projects`); await ready(adminPage);
@@ -1282,6 +1284,7 @@ try {
   await recoveryPage.locator('input[name="confirmPassword"]').fill(replacementPassword);
   await recoveryPage.getByRole("button", { name: "Save new password", exact: true }).click();
   await recoveryPage.getByRole("alert").waitFor();
+  await memberContext.clearCookies();
   await memberPage.goto(`${origin}/sign-in`);
   await memberPage.locator('input[name="email"]').fill(member.email);
   await memberPage.locator('input[name="password"]').fill(replacementPassword);
