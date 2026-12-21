@@ -22,6 +22,7 @@ import { useMarketingTheme } from "./marketing-theme";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState, type FormEvent } from "react";
 import {
+  authQuery,
   normalizeCompanyCode,
   rememberCompanyRequest,
   companyJoinPath,
@@ -37,14 +38,14 @@ function pendingInvitation() {
   }
 }
 
-function CallbackMessage() {
+function CallbackMessage({ query }: { query: string }) {
   const params = useSearchParams();
   const error = params.get("error");
   if (error && /token|expired|signature/i.test(error))
     return (
       <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
         This verification link is invalid or expired.{" "}
-        <Link href="/verify-email">Request another link</Link>.
+        <Link href={"/verify-email" + query}>Request another link</Link>.
       </p>
     );
   if (!error && params.get("verified") === "1")
@@ -65,28 +66,30 @@ function CallbackMessage() {
 function AuthFormContent({
   mode,
   googleEnabled,
+  emailEnabled,
 }: {
   mode: "sign-in" | "sign-up";
   googleEnabled: boolean;
+  emailEnabled: boolean;
 }) {
   const params = useSearchParams();
   const [companyCode, setCompanyCode] = useState(params.get("company") || "");
-  const invited = params.get("invited") === "1";
   const company = normalizeCompanyCode(companyCode);
-  const companyQuery = company
-    ? "?company=" + encodeURIComponent(company)
-    : invited
-      ? "?invited=1"
-      : "";
+  const invited = !company && params.get("invited") === "1";
+  const companyQuery = authQuery(company, invited);
   function prepareCompany() {
-    if (pendingInvitation()) return "/invite";
-    if (signingUp && !invited && !company) {
+    if (invited) {
+      if (pendingInvitation()) return "/invite";
+      if (!signingUp) return "/enter";
+      setError("Reopen the original invitation link in this tab to continue.");
+      return null;
+    }
+    if (signingUp && !company) {
       const field = document.getElementById(`${formId}-company`) as HTMLInputElement | null;
       reportFieldError(field, "Enter the company code provided by your administrator.");
       return null;
     }
     if (company) {
-      rememberCompanyRequest(company);
       return companyJoinPath(company);
     }
     return "/enter";
@@ -107,15 +110,18 @@ function AuthFormContent({
     setPending(true);
     setError("");
     try {
+      if (company) rememberCompanyRequest(company);
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: destination,
         errorCallbackURL:
           "/sign-in?error=google" +
-          (company ? "&company=" + encodeURIComponent(company) : ""),
+          companyQuery.replace("?", "&"),
       });
       if (result.error) {
-        setError("Unable to continue with Google. Please try again.");
+        setError(result.error.code === "INVALID_ORIGIN"
+          ? "This address is not configured for sign-in. Open the app at its configured address."
+          : "Unable to continue with Google. Please try again.");
         setPending(false);
       }
     } catch {
@@ -153,10 +159,14 @@ function AuthFormContent({
             password,
             callbackURL:
               "/sign-in?verified=1" +
-              (company ? "&company=" + encodeURIComponent(company) : ""),
+              companyQuery.replace("?", "&"),
           })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
+        if (result.error.code === "INVALID_ORIGIN") {
+          setError("This address is not configured for sign-in. Open the app at its configured address.");
+          return;
+        }
         setError(
           result.error.status === 503
             ? "Sign-in is not available yet. You can explore the sample workspace below."
@@ -177,7 +187,10 @@ function AuthFormContent({
       // returned user object as proof that this browser owns an existing account.
       if (signingUp && !result.data?.token) {
         router.replace("/sign-in" + companyQuery);
-      } else router.replace(destination);
+      } else {
+        if (company) rememberCompanyRequest(company);
+        router.replace(destination);
+      }
       router.refresh();
     } catch {
       setError("Unable to connect. Please try again shortly.");
@@ -244,8 +257,14 @@ function AuthFormContent({
             </h1>
           </div>
           <Suspense fallback={null}>
-            <CallbackMessage />
+            <CallbackMessage query={companyQuery} />
           </Suspense>
+          {invited && !signingUp && (
+            <p className="text-sm text-muted-foreground">
+              Sign in with the invited email address. If you opened a new tab,
+              reopen the original invitation after signing in.
+            </p>
+          )}
           {!signingUp && company && (
             <p className="block text-xs font-normal leading-relaxed text-muted-foreground">
               Sign in to continue joining company <strong>{company}</strong>.
@@ -296,6 +315,13 @@ function AuthFormContent({
               <span />
             </div>
             </>}
+            {signingUp && !emailEnabled && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Email verification is unavailable. New password accounts cannot
+                join a company until email delivery is enabled.{" "}
+                {googleEnabled && "Use a verified Google account to continue now."}
+              </p>
+            )}
             <fieldset className="grid min-w-0 gap-4" disabled={pending}>
               {signingUp && (
                 <Label className="grid min-w-0 gap-2" htmlFor={`${formId}-name`}>
@@ -435,10 +461,15 @@ function AuthFormContent({
               {!pending && <ArrowRight size={16} />}
             </Button>
           </form>
-          {!signingUp && (
+          {!signingUp && !emailEnabled && (
+            <p className="text-center text-sm text-muted-foreground">
+              Password reset and email verification are currently unavailable.
+            </p>
+          )}
+          {!signingUp && emailEnabled && (
             <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
-              <Link href="/forgot-password">Forgot password?</Link> ·{" "}
-              <Link href="/verify-email">Verify email</Link>
+              <Link href={"/forgot-password" + companyQuery}>Forgot password?</Link> ·{" "}
+              <Link href={"/verify-email" + companyQuery}>Verify email</Link>
             </p>
           )}
           <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
@@ -463,6 +494,7 @@ function AuthFormContent({
 export function AuthForm(props: {
   mode: "sign-in" | "sign-up";
   googleEnabled: boolean;
+  emailEnabled: boolean;
 }) {
   return (
     <Suspense

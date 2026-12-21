@@ -5,8 +5,9 @@ export class WorkspaceRequestError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
-export async function workspaceRequest<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
-  const companyId=typeof document!=="undefined"?document.querySelector(".workspace-app")?.getAttribute("data-company-id"):null;
+export async function workspaceRequest<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal, expectedCompanyId?: string): Promise<T> {
+  const companyId = expectedCompanyId ?? (typeof document !== "undefined"
+    ? document.querySelector(".workspace-app")?.getAttribute("data-company-id") : null);
   const response = await fetch(`/api/workspace${path}`, {
     method, credentials: "same-origin", cache: "no-store", signal,
     headers: { ...(body===undefined?{}:{"Content-Type":"application/json"}), ...(companyId?{"X-Company-ID":companyId}:{}) },

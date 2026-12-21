@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthForm } from "@/components/auth-form";
+import { AuthPage } from "@/components/auth-page";
 
 export const metadata: Metadata = {
   title: "Create account | Coliconstruct",
@@ -7,13 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignUpPage() {
-  return (
-    <AuthForm
-      key="sign-up"
-      mode="sign-up"
-      googleEnabled={Boolean(
-        process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
-      )}
-    />
-  );
+  return <AuthPage mode="sign-up" />;
 }

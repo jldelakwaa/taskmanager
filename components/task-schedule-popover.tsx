@@ -32,7 +32,7 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
     setOpen(next);
   }}>
     <PopoverTrigger asChild><Button type="button" variant="ghost" className="h-auto min-h-9 justify-start px-0 text-left text-xs font-normal whitespace-normal hover:bg-transparent" disabled={busy} aria-label={`Edit ${label} for ${task.title}`} title={`Edit ${label} for ${task.title}`}>{children}</Button></PopoverTrigger>
-    <PopoverContent aria-label={`Edit ${label}`} className="max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto" collisionPadding={16} onOpenAutoFocus={event => {
+    <PopoverContent aria-label={`Edit ${label}`} className="max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto" updatePositionStrategy="always" sticky="always" collisionPadding={16} onOpenAutoFocus={event => {
       event.preventDefault(); form.current?.querySelector<HTMLInputElement>(`[name="${field === "deadline" ? "endDate" : "date"}"]`)?.focus();
     }} onInteractOutside={event => { if (busy) event.preventDefault(); }} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>
       <form ref={form} className="space-y-4" aria-label={`Edit ${label} for ${task.title}`} onSubmit={async event => {

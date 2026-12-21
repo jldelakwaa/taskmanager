@@ -8,7 +8,7 @@ import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
-import { Checkbox } from "./ui/checkbox";
+import { NotificationFields } from "./notification-settings";
 
 type Notice = { id: string; task_id: string; title: string; kind: "assigned" | "rescheduled" | "due"; read_at: string | null; created_at: string; all_day_date: string | null; scheduled_start: string | null; due_date: string | null };
 type Inbox = { items: Notice[]; unread: number; nextCursor: string | null; preferences: { enabled: boolean; due_reminders: boolean } };
@@ -64,7 +64,7 @@ export function NotificationInbox() {
         <div className="divide-y divide-border">{page?.items.map(item => <Button key={item.id} variant="ghost" className="h-auto min-h-16 w-full justify-start gap-3 px-2 py-3 text-left whitespace-normal" disabled={busy} onClick={() => void view(item)}><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${item.read_at ? "bg-transparent" : "bg-primary"}`} /><span className="min-w-0 space-y-1"><span className="block text-xs text-muted-foreground">{messages[item.kind]}</span><span className="block text-sm font-medium wrap-anywhere">{item.title}</span><span className="block text-xs text-muted-foreground">{new Intl.DateTimeFormat("en-PH",{timeZone:directory.settings.timezone || "Asia/Manila",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(item.created_at))}</span></span></Button>)}</div>
         {page?.nextCursor && <Button variant="outline" disabled={loading || busy} onClick={() => void load(page.nextCursor!)}>Load more</Button>}
       </div>
-      <FormDialogFooter><div className="flex w-full flex-wrap items-center justify-between gap-3"><div className="space-y-2"><label className="flex items-center gap-2 text-xs"><Checkbox checked={enabled} disabled={loading || busy} onChange={event => setEnabled(event.target.checked)} />New task alerts</label><label className="flex items-center gap-2 text-xs"><Checkbox checked={due} disabled={!enabled || loading || busy} onChange={event => setDue(event.target.checked)} />Due today or tomorrow</label></div><Button disabled={loading || busy || !page} pending={busy} onClick={async () => {if(await update({enabled,dueReminders:due})) setNotice("Preferences saved.");}}>Save</Button></div></FormDialogFooter>
+      <FormDialogFooter><div className="flex w-full flex-wrap items-center justify-between gap-3"><NotificationFields enabled={enabled} due={due} disabled={loading || busy} onEnabled={setEnabled} onDue={setDue} /><Button disabled={loading || busy || !page} pending={busy} onClick={async () => {if(await update({enabled,dueReminders:due})) setNotice("Preferences saved.");}}>Save</Button></div></FormDialogFooter>
     </FormDialog>}
   </>;
 }

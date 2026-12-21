@@ -10,7 +10,7 @@ import { CheckCircle2, Eye, EyeOff, Mail } from "lucide-react";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { authClient } from "@/lib/auth-client";
 import { useMarketingTheme } from "./marketing-theme";
-import { normalizeCompanyCode } from "@/lib/signup-company";
+import { authQuery, normalizeCompanyCode } from "@/lib/signup-company";
 import { AuthHeader } from "./auth-header";
 
 
@@ -46,6 +46,7 @@ function RecoveryForm({
   const params = useSearchParams(),
     token = params.get("token");
   const company = normalizeCompanyCode(params.get("company"));
+  const query = authQuery(company, params.get("invited") === "1");
   const { theme } = useMarketingTheme();
   const [pending, setPending] = useState(false),
     [done, setDone] = useState(false),
@@ -89,11 +90,11 @@ function RecoveryForm({
           : mode === "verify"
             ? await authClient.sendVerificationEmail({
                 email,
-                callbackURL: "/sign-in?verified=1" + (company ? "&company=" + encodeURIComponent(company) : ""),
+                callbackURL: "/sign-in?verified=1" + query.replace("?", "&"),
               })
             : await authClient.requestPasswordReset({
                 email,
-                redirectTo: "/reset-password",
+                redirectTo: "/reset-password" + query,
               });
       if (result.error)
         setError(
@@ -145,7 +146,7 @@ function RecoveryForm({
           ) : invalid ? (
             <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive [&_a]:underline">
               This link is invalid or expired.{" "}
-              <Link href="/forgot-password">Request a new reset link</Link>.
+              <Link href={"/forgot-password" + query}>Request a new reset link</Link>.
             </p>
           ) : !ready ? (
             <p role="status" className="text-sm leading-relaxed text-muted-foreground">
@@ -265,7 +266,7 @@ function RecoveryForm({
             </p>
           )}
           <p className="text-center text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline">
-            <Link href="/sign-in">Back to sign in</Link>
+            <Link href={"/sign-in" + query}>Back to sign in</Link>
           </p>
         </section>
       </main>

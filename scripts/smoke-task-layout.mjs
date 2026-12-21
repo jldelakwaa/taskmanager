@@ -117,6 +117,9 @@ try {
       const table=monthly.getByRole("region",{name:"Tasks table",exact:true});assert.equal(await table.locator("tbody tr").count(),2);
       await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();assert.equal(await table.locator("tbody tr").count(),1);await adminPage.getByRole("button",{name:"My tasks",exact:true}).click();
       await adminPage.getByRole("button",{name:"Unassigned",exact:true}).click();await table.getByText("No matching tasks",{exact:true}).waitFor();await adminPage.getByRole("button",{name:"Unassigned",exact:true}).click();
+      if(width < 768) {
+        assert.ok(await table.evaluate(el => el.scrollWidth <= el.clientWidth), "All task fields fit without sideways scrolling");
+      }
       const row=table.getByRole("row").filter({hasText:"Cold opening task"});assert.equal(await table.getByRole("columnheader",{name:"Scheduled date",exact:true}).count(),0);assert.equal(await table.getByRole("columnheader").count(),7);assert.equal(await row.getByLabel("Task schedule",{exact:true}).locator('[data-slot="badge"]').count(),2);
       assert.equal(await row.locator('[data-task-accent]').count(),0);assert.equal(await row.getByText("No project",{exact:true}).count(),0);assert.ok((await table.locator("thead").getAttribute("class")).includes("bg-shell-header"));
       assert.equal(await row.getByRole("combobox",{name:"Status for Cold opening task",exact:true}).getAttribute("data-appearance"),"inline");assert.equal(await row.getByRole("combobox",{name:"Priority for Cold opening task",exact:true}).getAttribute("data-appearance"),"inline");
@@ -135,7 +138,12 @@ try {
       await row.getByRole("button",{name:"Edit start date for Cold opening task",exact:true}).click();
       const schedule=adminPage.getByRole("dialog",{name:"Edit start date",exact:true});await schedule.waitFor();await schedule.getByLabel("Start time",{exact:true}).fill("09:00");await schedule.getByLabel("End time",{exact:true}).fill("08:00");await schedule.getByRole("button",{name:"Save",exact:true}).click();assert.equal(await schedule.getByLabel("End time",{exact:true}).evaluate(node=>node.validationMessage),"End must be after start.");
       await schedule.getByLabel("End time",{exact:true}).fill("10:30");
-      const failSave=route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"Temporary test interruption"})});await adminPage.route("**/api/workspace/tasks/*",failSave);await schedule.getByRole("button",{name:"Save",exact:true}).click();await schedule.getByRole("alert").waitFor();assert.equal(await schedule.getByLabel("End time",{exact:true}).inputValue(),"10:30");await adminPage.unroute("**/api/workspace/tasks/*",failSave);await adminPage.screenshot({path:`.artifacts/schedule-popover-${theme}-${width}.png`,animations:"disabled"});
+      const failSave=route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"Temporary test interruption"})});await adminPage.route("**/api/workspace/tasks/*",failSave);await schedule.getByRole("button",{name:"Save",exact:true}).click();await schedule.getByRole("alert").waitFor();assert.equal(await schedule.getByLabel("End time",{exact:true}).inputValue(),"10:30");await adminPage.unroute("**/api/workspace/tasks/*",failSave);
+      await adminPage.waitForFunction(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }, await schedule.getByRole("button",{name:"Save",exact:true}).elementHandle(), {timeout:5000});
+      await adminPage.screenshot({path:`.artifacts/schedule-popover-${theme}-${width}.png`,animations:"disabled"});
       let releaseSave;const saveGate=new Promise(resolve=>releaseSave=resolve);const delaySave=async route=>{await saveGate;await route.continue();};await adminPage.route("**/api/workspace/tasks/*",delaySave);
       const savedSchedule=adminPage.waitForResponse(response=>response.request().method()==="PATCH"&&new URL(response.url()).pathname.startsWith("/api/workspace/tasks/"));await schedule.getByRole("button",{name:"Save",exact:true}).click();await schedule.getByRole("button",{name:"Saving…",exact:true}).waitFor();await adminPage.keyboard.press("Escape");assert.equal(await schedule.count(),1);releaseSave();assert.equal((await savedSchedule).status(),200);await schedule.waitFor({state:"hidden"});await adminPage.unroute("**/api/workspace/tasks/*",delaySave);
       const scheduleRow=(await pool.query("SELECT scheduled_start,scheduled_end FROM tm_task WHERE title='Cold opening task'")).rows[0];assert.equal(new Date(scheduleRow.scheduled_start).toISOString(),"2026-12-16T01:00:00.000Z");assert.equal(new Date(scheduleRow.scheduled_end).toISOString(),"2026-12-16T02:30:00.000Z");

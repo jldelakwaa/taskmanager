@@ -7,7 +7,7 @@ import { LoaderCircle, LogOut } from "lucide-react";
 import { Button } from "./ui/button";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 
-export function SignOutButton({ disabled = false, className, menuItem = false }: { disabled?: boolean; className?: string; menuItem?: boolean } = {}) {
+export function SignOutButton({ disabled = false, className, menuItem = false, returnToInvite = false }: { disabled?: boolean; className?: string; menuItem?: boolean; returnToInvite?: boolean } = {}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +19,7 @@ export function SignOutButton({ disabled = false, className, menuItem = false }:
     try {
       const result = await authClient.signOut();
       if (result.error) throw new Error("Sign out failed");
-      router.replace("/sign-in");
+      router.replace(returnToInvite ? "/sign-in?invited=1" : "/sign-in");
       router.refresh();
     } catch {
       setError("Unable to sign out. Please try again.");

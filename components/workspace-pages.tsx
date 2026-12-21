@@ -1,22 +1,18 @@
 "use client";
 
 import { Input } from "./ui/input";
-import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Progress } from "./ui/progress";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Label } from "./ui/label";
-import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowUpRight,
   CheckCheck,
   FolderClosed,
   Search,
   Users,
 } from "lucide-react";
 import { useWorkspaceData, useWorkspaceTasks } from "./workspace-data";
-import { AppearanceSettings } from "./appearance-settings";
 
 export function TeamPageContent() {
   const { directory, remote } = useWorkspaceData();
@@ -89,34 +85,6 @@ export function TeamPageContent() {
         </div>
       )}
       {!remote && <div className="text-sm text-muted-foreground">Sample members do not change real account access.</div>}
-    </div>
-  );
-}
-
-export function PreferencesContent() {
-  const { directory, remote } = useWorkspaceData();
-  return (
-    <div className="space-y-5">
-      <AppearanceSettings/>
-      <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
-        <header className="flex items-center gap-3 text-lg font-semibold">
-          <span className="text-primary">
-            <FolderClosed size={21} />
-          </span>
-          <div>
-            <h2>Team settings</h2>
-          </div>
-        </header>
-        <dl className="space-y-4 text-sm [&>div]:grid [&>div]:gap-1 sm:[&>div]:grid-cols-[140px_minmax(0,1fr)] [&_dt]:text-muted-foreground">
-          <div>
-            <dt>Time zone</dt>
-            <dd>{directory.settings.timezone || "Asia/Manila"}</dd>
-          </div>
-        </dl>
-        {!remote && <Button variant="link" className="h-auto whitespace-normal px-0" asChild><Link href="/">
-          Back to the public page <ArrowUpRight size={15} />
-        </Link></Button>}
-      </section>
     </div>
   );
 }

@@ -95,6 +95,18 @@ try {
   await adminPage.goto(`${origin}/admin/projects`);const projects=adminPage.getByRole("region",{name:"Projects table",exact:true});assert.equal(await adminPage.getByRole("button",{name:/Archive|Restore/}).count(),0);assert.equal(await adminPage.getByText("Include archived",{exact:true}).count(),0);assert.ok((await projects.locator("thead").getAttribute("class")).includes("bg-shell-header"));
   await projects.getByRole("button",{name:"View tasks for Flow project",exact:true}).click();await adminPage.getByRole("region",{name:"Tasks table for Flow project",exact:true}).getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();assert.equal(new URL(adminPage.url()).pathname,"/admin/projects");
   await adminPage.goto(`${origin}/tasks?view=table&project=${project.id}&month=${month}`);const table=adminPage.getByRole("region",{name:"Tasks table",exact:true});await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();assert.equal(await table.locator("tbody tr").count(),1);
+  const taskViews = adminPage.getByRole("group", {name:"Task view", exact:true});
+  for (const name of ["Table", "Board", "Table"]) {
+    await taskViews.getByRole("button",{name,exact:true}).click();
+    assert.equal(new URL(adminPage.url()).searchParams.get("project"), project.id);
+    if (name === "Board") {
+      await adminPage.locator(".task-card").getByText("Reusable work",{exact:true}).waitFor();
+      assert.equal(await adminPage.locator(".task-card").count(), 1);
+    } else {
+      await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();
+      assert.equal(await table.locator("tbody tr").count(), 1);
+    }
+  }
   await adminPage.reload();await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();await adminPage.getByRole("button",{name:/^Filters/}).click();assert.equal(await adminPage.getByRole("combobox",{name:"Filter by project",exact:true}).inputValue(),project.id);assert.equal(await adminPage.getByRole("button",{name:"Archived tasks",exact:true}).count(),0);
   await adminPage.getByRole("button",{name:"New task",exact:true}).click();let editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});assert.match(await editor.getByRole("button",{name:"Project",exact:true}).innerText(),/Flow project/);await editor.getByRole("button",{name:"Close task editor",exact:true}).click();
   await table.getByRole("button",{name:"Edit Reusable work",exact:true}).click();await adminPage.getByRole("dialog",{name:"Task details",exact:true}).getByRole("button",{name:"Duplicate task",exact:true}).click();editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});assert.equal(await editor.getByLabel("Task name",{exact:true}).inputValue(),"Reusable work (copy)");assert.equal(await editor.getByLabel("Start date",{exact:true}).inputValue(),today);assert.equal(await editor.getByLabel("End date",{exact:true}).inputValue(),today);assert.equal(await editor.locator('input[name="status"]').count(),0);assert.equal(await editor.getByRole("checkbox",{name:"Complete subtask 1: Inspect work",exact:true}).isChecked(),false);assert.equal(await editor.getByLabel("Subtask 1",{exact:true}).getAttribute("data-subtask-id")==="original-check",false);
@@ -108,6 +120,20 @@ try {
   copy=(await pool.query("SELECT * FROM tm_task WHERE id=$1",[copy.id])).rows[0];assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${copy.id}`,{headers:{Origin:origin},data:{version:copy.version,allDayDate:shift(1),endDate:shift(1)}})).status(),200);assert.equal((await memberPage.request.get(`${origin}/api/workspace/notifications`)).ok(),true);assert.equal((await pool.query("SELECT count(*)::int AS n FROM tm_notification WHERE task_id=$1",[copy.id])).rows[0].n,1);
   await memberPage.getByRole("button",{name:"Notifications",exact:true}).click();await inbox.getByRole("checkbox",{name:"New task alerts",exact:true}).check();await inbox.getByRole("checkbox",{name:"Due today or tomorrow",exact:true}).check();await inbox.getByRole("button",{name:"Save",exact:true}).click();await inbox.getByText("Preferences saved.",{exact:true}).waitFor();await inbox.getByRole("button",{name:"Close notifications",exact:true}).click();
   copy=(await pool.query("SELECT * FROM tm_task WHERE id=$1",[copy.id])).rows[0];assert.equal((await adminPage.request.patch(`${origin}/api/workspace/tasks/${copy.id}`,{headers:{Origin:origin},data:{version:copy.version,allDayDate:today,endDate:today}})).status(),200);await memberPage.getByRole("button",{name:"Notifications",exact:true}).click();await inbox.getByText("Schedule changed",{exact:true}).waitFor();await inbox.getByText("Due soon",{exact:true}).waitFor();await inbox.getByRole("button",{name:"Mark all as read",exact:true}).click();await inbox.getByText("0 unread",{exact:true}).waitFor();await inbox.getByRole("button",{name:"Close notifications",exact:true}).click();
+  await memberPage.goto(origin+"/settings");
+  await memberPage.waitForURL("**/account");
+  const due = memberPage.getByRole("checkbox",{name:"Due today or tomorrow",exact:true});
+  assert.equal(await due.isChecked(), true);
+  await due.uncheck();
+  await memberPage.getByRole("button",{name:"Save notifications",exact:true}).click();
+  await memberPage.getByText("Notification preferences saved.",{exact:true}).waitFor();
+  await memberPage.reload();
+  assert.equal(await due.isChecked(), false);
+  await memberPage.goto(origin+"/tasks");
+  await memberPage.getByRole("button",{name:"Notifications",exact:true}).click();
+  await inbox.getByText("0 unread",{exact:true}).waitFor();
+  assert.equal(await inbox.getByRole("checkbox",{name:"Due today or tomorrow",exact:true}).isChecked(),false);
+  await inbox.getByRole("button",{name:"Close notifications",exact:true}).click();
   console.log("Member inbox opens the correct task, honors opt-out, supports due reminders and marks alerts read through real APIs.");
   for(const theme of ["light","dark"]) for(const width of [1280,390,320]) {
     await adminPage.setViewportSize({width,height:844});await adminPage.evaluate(theme=>{localStorage.setItem("coliconstruct-theme",theme);window.dispatchEvent(new StorageEvent("storage",{key:"coliconstruct-theme",newValue:theme}));},theme);

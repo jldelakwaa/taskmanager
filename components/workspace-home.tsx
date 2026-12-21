@@ -166,14 +166,15 @@ function WorkspaceContent({
       ? item.id !== "admin" || (remote ? role === "Admin" : access?.isAdmin)
       : ["overview", "tasks", "calendar", "reports"].includes(item.id),
   );
+  const showFilters = view === "table" || view === "board";
   const filtered = tasks.filter(
     (task) =>
       (page !== "tasks" || (view === "calendar" || view === "daily") || taskInMonth(task, month, today, includeEarlier)) &&
       (assignee === "all" || (assignee === "__mine" ? task.assignee === userId : assignee === "__unassigned" ? !task.assignee : task.assignee === assignee)) &&
-      (view !== "table" || status === "all" || task.status === status) &&
-      ((view !== "table" && view !== "calendar" && page !== "calendar") || projectFilter === "all" || (task.projectId === projectFilter || task.project === projectFilter)) &&
-      (view !== "table" || deadline === "all" || taskDeadline(task, today) === deadline) &&
-      (view !== "table" || `${task.title} ${task.description} ${task.project}`
+      (!showFilters || status === "all" || task.status === status) &&
+      ((!showFilters && view !== "calendar" && page !== "calendar") || projectFilter === "all" || (task.projectId === projectFilter || task.project === projectFilter)) &&
+      (!showFilters || deadline === "all" || taskDeadline(task, today) === deadline) &&
+      (!showFilters || `${task.title} ${task.description} ${task.project}`
         .toLowerCase()
         .includes(query.toLowerCase().trim())),
   );
@@ -255,8 +256,20 @@ function WorkspaceContent({
   function closeTask() { setRecoveredDraft(null);setEditing(undefined);openedTask.current=null;updateUrl({task:null}); }
   function duplicateTask(task: Task) { if (saving) return;setDuplicateFrom(task);setNewDefaults({date: today});setEditing(null);updateUrl({task:null}); }
   function changeView(nextView: View) {
-    setView({path:pathname,view:nextView});setQuery("");setProjectFilter("all");setAssignee("all");setStatus("all");setDeadline("all");
-    updateUrl({view:nextView,project:null,user:null,status:null,deadline:null,q:null});
+    if (nextView === view) return;
+    setView({ path: pathname, view: nextView });
+    if (showFilters && (nextView === "table" || nextView === "board")) {
+      updateUrl({ view: nextView });
+      return;
+    }
+    // Only carry filters that remain visible in the destination view.
+    const project = nextView === "daily" ? "all" : projectFilter;
+    setQuery("");
+    setProjectFilter(project);
+    setAssignee("all");
+    setStatus("all");
+    setDeadline("all");
+    updateUrl({ view: nextView, project, user: null, status: null, deadline: null, q: null });
   }
   const requestedTask=params.get("task");
   useEffect(() => { if (requestedTask && requestedTask !== openedTask.current) { let active=true;openedTask.current=requestedTask;void loadTask(requestedTask).then(task => { if(active && task) setEditing(task); });return () => {active=false;}; } },[requestedTask,loadTask]);
@@ -286,7 +299,7 @@ function WorkspaceContent({
       id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
-      headerActions={!isTaskPage || page !== "reports" && view === "board" ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
+      headerActions={!isTaskPage ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
           {drafts.length>0 && editing===undefined && !saving && !progressPending(drafts[drafts.length-1].task.id) && <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">Unsaved draft: {drafts[drafts.length-1].task.title || "New task"}{drafts.length>1 ? ` (+${drafts.length-1})` : ""}</span><Button variant="outline" size="sm" onClick={()=>void restoreDraft(drafts[drafts.length-1])}>Review draft</Button><Button variant="ghost" size="icon" aria-label="Discard saved task draft" title="Discard saved task draft" onClick={()=>setDiscardingDraft(drafts[drafts.length-1])}><X aria-hidden="true" /></Button></div>}
           {progressErrors.map(error=><div key={error.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-card p-3 text-sm"><span className="min-w-0 flex-1 text-destructive wrap-anywhere">Could not save checkbox changes for {error.title}. {error.message}</span><Button variant="outline" onClick={()=>void retryProgress(error.id)}>Retry</Button><Button variant="ghost" onClick={()=>discardProgress(error.id)}>Discard</Button></div>)}
           {dataError && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-4 text-sm text-destructive">{dataError}</div>}

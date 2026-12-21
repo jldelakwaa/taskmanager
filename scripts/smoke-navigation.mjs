@@ -84,7 +84,7 @@ try {
   await pool.query("INSERT INTO tm_membership(workspace_id,user_id,role,active) VALUES('smoke-company',$1,'Member',true) ON CONFLICT(workspace_id,user_id) DO UPDATE SET active=true",[member.id]);
   await login(adminPage,admin.email);
   const views=page=>page.getByRole("group",{name:"Task view",exact:true});
-  const header=page=>page.locator("header.workspace-topbar,header.management-topbar");
+  const header=page=>page.locator("header:is(.workspace-topbar,.management-topbar):visible:has([data-header-user])");
   async function checkHeader(page,name) {
     await header(page).waitFor();
     assert.equal(await header(page).locator('[data-header-user]').innerText(),name);
@@ -102,7 +102,7 @@ try {
   }
   await adminPage.goto(`${origin}/tasks`);
   await adminPage.getByRole("region",{name:"Task calendar",exact:true}).waitFor();
-  assert.deepEqual(await views(adminPage).getByRole("button").allTextContents(),["Table","Daily","Calendar"]);
+  assert.deepEqual(await views(adminPage).getByRole("button").allTextContents(),["Table","Daily","Calendar","Board"]);
   assert.equal(await views(adminPage).getByRole("button",{name:"Calendar",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await adminPage.getByRole("button",{name:/^Filters/}).count(),0);
   assert.equal(await adminPage.getByRole("button",{name:"New task",exact:true}).count(),0);
@@ -121,6 +121,12 @@ try {
   await adminPage.getByRole("button",{name:/^Filters/}).click();
   await adminPage.getByRole("combobox",{name:"Filter by status",exact:true}).selectOption("Done");
   await adminPage.getByText("No matching tasks",{exact:true}).waitFor();
+  for (const name of ["Table", "Board", "Table"]) {
+    const choice = views(adminPage).getByRole("button", {name, exact:true});
+    await choice.click();
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    assert.equal(await adminPage.getByRole("combobox",{name:"Filter by status",exact:true}).inputValue(),"Done");
+  }
   await views(adminPage).getByRole("button",{name:"Calendar",exact:true}).click();
   assert.equal(await adminPage.getByRole("button",{name:/^Filters/}).count(),0);
   await adminPage.getByRole("region",{name:"Calendar tasks",exact:true}).getByRole("button",{name:"Header navigation work",exact:true}).waitFor();
@@ -172,7 +178,7 @@ try {
       }
     }
   }
-  console.log("All page headers, visible names, settings menu, account/sidebar links, task default/order, table-only filters/actions and full calendar fit passed in both themes at desktop/390/320.");
+  console.log("All page headers, visible names, settings menu, account/sidebar links, task default/order, Table and Board filter persistence and full calendar fit passed in both themes at desktop/390/320.");
   await adminPage.setViewportSize({width:1280,height:900});await adminPage.goto(`${origin}/tasks`);
   await views(adminPage).getByRole('button',{name:'Table',exact:true}).click();
   await views(adminPage).getByRole('button',{name:'Calendar',exact:true}).click();

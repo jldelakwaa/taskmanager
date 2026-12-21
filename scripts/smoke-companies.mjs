@@ -311,6 +311,10 @@ try {
     await signup.locator('input[name="confirmPassword"]:visible').fill(suppliedPassword);
     await signup.getByRole("button",{name:"Create account",exact:true}).click();
   }
+  await signup.getByText(/Email verification is unavailable/).waitFor();
+  assert.equal(await signup.getByRole("button",{name:"Continue with Google"}).count(),0);
+  // An abandoned invitation must not override an explicit company registration.
+  await signup.evaluate(() => sessionStorage.setItem("taskmanager-invite", "abandoned"));
   await registerAtCompany("alpha-company","Multi.Company@Example.test");
   await signup.waitForURL("**/join-company?company=alpha-company");
   await signup.getByRole("status").filter({hasText:"Access requested"}).waitFor();
@@ -327,6 +331,7 @@ try {
   await signup.waitForURL("**/sign-in?company=beta-company");
   await signup.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
   assert.equal(await signup.locator('input[name="companyCode"]:visible').count(),0);
+  await signup.getByText(/Password reset and email verification are currently unavailable/).waitFor();
   await signup.locator('input[name="email"]:visible').fill("multi.company@example.test");
   await signup.locator('input[name="password"]:visible').fill(password);
   await signup.getByRole("button",{name:"Sign In",exact:true}).click();

@@ -149,7 +149,7 @@ Reference: https://better-auth.com/docs/authentication/google
 - Passwords require 12-128 characters; Better Auth hashes them.
 - Sessions expire after seven days and refresh after one day of activity.
 - Rate limits persist in PostgreSQL, including five email login attempts per minute.
-- Signup is public but never grants company membership. Database roles control real admin access. Invitation delivery remains pending. Recovery and verification pages/transport are implemented; email delivery stays disabled until `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are configured with a verified sender. Existing accounts do not require verification to retain access.
+- Signup is public but never grants company membership. Database roles control real admin access. Invitation delivery remains pending. Configure [authentication email](#authentication-email) for recovery and verification. Existing accounts do not require verification to retain access.
 - Automatic account linking is disabled until email verification is implemented. Use the original login method for an existing email address; choosing another method does not automatically merge accounts.
 - Call `requireSession()` inside future protected pages, server actions, and data access functions. Future API endpoints must validate sessions and enforce task/user permissions separately. Hiding UI is not authorization.
 - Session data is not placed in a shared application cache.
@@ -168,3 +168,24 @@ pnpm test:companies-ui
 ```
 
 `test:workspace-ui` requires a fresh build and installed Microsoft Edge, or `PLAYWRIGHT_CHANNEL=chromium` with Playwright Chromium installed. It starts an ephemeral PGlite PostgreSQL socket and an isolated Next.js server with test-only credentials, then exercises real login, membership, task/project/settings saves, conflicts, deadline filters, archive/restore, password reset, and two-browser permissions. It does not load production credentials or create production accounts. Google sign-in still requires separate real OAuth/browser-consent verification. Before company rollout, also verify hosted signup/recovery and independent PostgreSQL connection behavior.
+
+### Authentication email
+
+For Gmail or Google Workspace, use a mailbox authorized to send Task Manager email.
+Enable 2-Step Verification and create a [Google app password](https://myaccount.google.com/apppasswords)
+named Task Manager if your organization allows it. In the ignored local `.env`, set
+`AUTH_EMAIL_FROM` to the bare mailbox address and `GMAIL_APP_PASSWORD` to that app password.
+Spaces between groups are accepted. Keep both settings server-side. Never reuse a
+normal account or Kintone password. Run `pnpm auth:check-gmail` to check SMTP login
+without sending email. Restart the app after changing settings.
+
+In production configure the same secrets in the host and set `BETTER_AUTH_URL` to
+the public HTTPS app origin (a stable Vercel URL is fine). Localhost links only
+work on the machine running the app. Keep the Google sign-in callback registered
+at that origin plus `/api/auth/callback/google`. Test a signup and a password reset
+using an inbox you control. Verification links expire after one hour and reset
+links after 30 minutes.
+
+Alternatively leave `GMAIL_APP_PASSWORD` empty and use `RESEND_API_KEY` with a
+verified Resend sender in `AUTH_EMAIL_FROM`. A configured Gmail mailbox takes
+precedence. Delivery failures never retry through another provider.

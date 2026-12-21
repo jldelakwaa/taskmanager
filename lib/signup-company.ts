@@ -24,3 +24,7 @@ export function consumeCompanyRequest(code: string) {
 export function companyJoinPath(code: string) {
   return "/join-company?company=" + encodeURIComponent(code);
 }
+
+export function authQuery(company: string | null, invited: boolean) {
+  return company ? "?company=" + encodeURIComponent(company) : invited ? "?invited=1" : "";
+}

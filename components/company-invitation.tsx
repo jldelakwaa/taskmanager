@@ -97,7 +97,7 @@ export function CompanyInvitation() {
         ) : !verified ? (
           <p>
             Verify your email before accepting this invitation.{" "}
-            <Link href="/verify-email">Verify email</Link>, or sign in with a
+            <Link href="/verify-email?invited=1">Verify email</Link>, or sign in with a
             verified Google account.
           </p>
         ) : (
@@ -112,7 +112,7 @@ export function CompanyInvitation() {
         <p>
           <Link href="/companies">My companies</Link>
         </p>
-        {signedIn && <SignOutButton />}
+        {signedIn && <SignOutButton returnToInvite />}
       </section></main>
     </div>
   );

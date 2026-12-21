@@ -1,15 +1,5 @@
-import type { Metadata } from "next";
-import { PreferencesContent } from "@/components/workspace-pages";
-
-export const metadata: Metadata = {
-  title: "Preferences | Coliconstruct",
-  robots: { index: false, follow: false },
-};
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return (
-    <>
-      <PreferencesContent />
-    </>
-  );
+  redirect("/account");
 }

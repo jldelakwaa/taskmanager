@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, Suspense, useId, useMemo, useRef, useState, useEffect, type ReactNode, type RefObject, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
+import { Columns3, ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Plus, Search, Table2, X } from "lucide-react";
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
 import { taskColor } from "@/lib/task-colors";
@@ -89,19 +89,18 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
   const filterId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const tableMode = !calendarOnly && view === "table";
+  const tableMode = !calendarOnly && (view === "table" || view === "board");
   const filterCount = [project, status, deadline].filter(value => value !== "all").length + Number(!["all", "__mine", "__unassigned"].includes(assignee));
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
-  const showAssignment = !month && view === "board" && !!assignmentActions;
   return <>
     <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-surface-toolbar px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
-      {!calendarOnly && <div role="group" aria-label="Task view" className="flex gap-1 rounded-lg bg-secondary p-1 ml-auto">
-        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-2 sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
+      {!calendarOnly && <div role="group" aria-label="Task view" className="ml-auto flex gap-0.5 rounded-lg bg-secondary p-1 max-sm:w-full sm:gap-1">
+        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }, { id: "board", label: "Board", icon: Columns3 }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-1 max-sm:grow sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
     </div>
     {tableMode && month && onMonth && today && <div className="border-b border-border p-2 sm:p-3"><TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} /></div>}
-    {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
+    {tableMode && <div role="toolbar" aria-label={view === "board" ? "Task board actions" : "Task table actions"} className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
       <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{hasFilters && <Button variant="ghost" size="icon" aria-label="Clear filters" title="Clear filters" onClick={onClear}><X aria-hidden="true" /></Button>}{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
       if (!filtersOpen) requestAnimationFrame(() => {
@@ -111,14 +110,10 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
         const gap = panel.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - 12;
         if (gap < 0 || panel.getBoundingClientRect().bottom > innerHeight) window.scrollBy({ top: gap, behavior: "smooth" });
       });
-    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}{actions}
+    }}><SlidersHorizontal aria-hidden="true" className="hidden sm:inline" />Filters{filterCount > 0 && <Badge variant="outline">{filterCount}</Badge>}</Button>}{view === "table" && actions}
     </div>}
-    {!calendarOnly && (view === "table" || view === "board") && <div hidden={tableMode ? !filtersOpen : !month && !(view === "board" && hasFilters) && !filtersOpen && !showAssignment} className="space-y-3 border-b border-border px-3 py-2 sm:px-5">
-    {!tableMode && month && onMonth && today && <TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} />}
-    {showAssignment && assignmentActions}
-    {view === "board" && hasFilters && <Button variant="ghost" onClick={onClear}><X aria-hidden="true" />Clear filters</Button>}
-    {tableMode && <div ref={filtersRef} id={filterId} hidden={!filtersOpen}>
-    <Button variant="ghost" className="mb-3" onClick={() => onView("board")}>Board</Button>
+    {tableMode && !month && assignmentActions}
+    {tableMode && <div ref={filtersRef} id={filterId} hidden={!filtersOpen} className="border-b border-border px-3 py-2 sm:px-5">
     <div className="grid gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
       <FormField label="Project"><NativeSelect aria-label="Filter by project" value={project} onChange={event => onProject(event.target.value)}>
         <option value="all">All projects</option>
@@ -134,8 +129,7 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
         <option value="all">All deadlines</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option>
       </NativeSelect></FormField>}
     </div>
-    </div>}
-  </div>}</>;
+    </div>}</>;
 }
 
 export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
@@ -187,7 +181,12 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
     if (onOrder) onOrder(next); else setLocalSort(next);
   };
   return <div>
-    <Table className={cn("min-w-[800px]",projectContext && "min-w-[360px] md:min-w-[800px]")} containerProps={{ role: "region", "aria-label": label, tabIndex: 0, className: scrollClassName }}>
+    <Table className={cn("md:min-w-[800px]", projectContext ? "min-w-[360px]" : [
+      "max-md:block max-md:[&_thead]:block max-md:[&_tbody]:block max-md:[&_td[colspan]]:block max-md:[&_td[colspan]]:content-center",
+      "max-md:[&_thead_tr]:relative max-md:[&_thead_tr]:flex max-md:[&_thead_tr]:items-center max-md:[&_thead_tr]:justify-between",
+      "max-md:[&_th]:content-center max-md:[&_th]:px-2 max-md:[&_th]:text-xs max-md:[&_th_button]:m-0 max-md:[&_th_button]:px-1 max-md:[&_th_button]:text-xs",
+      "max-md:[&_th:first-child]:sr-only max-md:[&_th:nth-child(3)]:sr-only max-md:[&_th:nth-child(4)]:sr-only max-md:[&_th:last-child]:sr-only max-md:[&_th:last-child]:left-1",
+    ])} containerProps={{ role: "region", "aria-label": label, tabIndex: 0, className: scrollClassName }}>
       <TableHeader className={cn("bg-shell-header text-shell-header-foreground",scrollClassName && "sticky top-0 z-10")}><TableRow className="border-shell-header-foreground/15 hover:bg-transparent">
         <TableHead scope="col" className="w-12 px-2"><span className="sr-only">Complete</span></TableHead>
         {["Task name", "Assignee", "Status"].map(label => <TableHead key={label} scope="col" className={cn("px-4 font-semibold text-shell-header-foreground",projectContext && label !== "Task name" && "hidden md:table-cell")}>{label}</TableHead>)}
@@ -199,12 +198,12 @@ export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks tabl
         {projectContext && <TableHead scope="col" className="w-16 px-2 font-semibold text-shell-header-foreground">Aging</TableHead>}
         <TableHead scope="col" className="sticky right-0 bg-shell-header px-4 font-semibold text-shell-header-foreground">Actions</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{sorted.map((task,index) => <Fragment key={task.id}>{groupByPhase && (index===0 || sorted[index-1].phase!==task.phase) && <TableRow><TableCell colSpan={projectContext ? 8 : 7} className="bg-secondary px-3 py-2 font-medium text-secondary-foreground">{task.phase || "No phase"}</TableCell></TableRow>}<TableRow key={task.id} data-task-status={task.status} className="group/task-row cursor-pointer border-border hover:bg-surface-toolbar focus-within:bg-surface-toolbar focus-visible:bg-surface-toolbar focus-visible:outline-2 focus-visible:outline-ring" tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
+      <TableBody>{sorted.map((task,index) => <Fragment key={task.id}>{groupByPhase && (index===0 || sorted[index-1].phase!==task.phase) && <TableRow><TableCell colSpan={projectContext ? 8 : 7} className="bg-secondary px-3 py-2 font-medium text-secondary-foreground">{task.phase || "No phase"}</TableCell></TableRow>}<TableRow key={task.id} data-task-status={task.status} className={cn(!projectContext && "max-md:grid max-md:grid-cols-[2.25rem_minmax(0,1fr)_2.5rem] max-md:items-start max-md:gap-y-1 max-md:py-2 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0 max-md:[&>td]:whitespace-normal max-md:[&>td:not(:first-child):not(:last-child)]:col-start-2 max-md:[&>td:last-child]:col-start-3 max-md:[&>td:last-child]:row-start-1 max-md:[&>td:first-child]:w-auto max-md:[&>td:first-child]:pt-1", "group/task-row cursor-pointer border-border hover:bg-surface-toolbar focus-within:bg-surface-toolbar focus-visible:bg-surface-toolbar focus-visible:outline-2 focus-visible:outline-ring")} tabIndex={0} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button,a,input,select,textarea")) onEdit(task); }} onKeyDown={event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); onEdit(task); } }}>
         <TableCell className={cn("w-12 px-2",projectContext && "align-top pt-2")}><TaskCompletionCheckbox task={task} onUpdate={onUpdate} /></TableCell>
-        <TableCell className={cn("min-w-48 max-w-sm whitespace-normal px-3 py-2 wrap-anywhere",projectContext && "min-w-0")}><div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1"><Button variant="link" className={cn("h-auto min-h-8 max-w-full px-0 text-left font-medium whitespace-normal text-foreground",projectContext && "items-start")} onClick={() => onEdit(task)}>{projectContext && (wbsNumbers?.[task.id] || task.wbs) && <span className="mt-0.5 mr-2 shrink-0 text-xs whitespace-nowrap tabular-nums text-muted-foreground">{wbsNumbers?.[task.id] || task.wbs}</span>}<span className="min-w-0">{task.title}</span></Button>{!projectContext && task.project && task.project !== "No project" && <><span aria-hidden="true" className="text-muted-foreground">-</span><Badge variant="secondary" className="max-w-full rounded-full whitespace-normal wrap-anywhere">{task.project}</Badge></>}</div>{projectContext && <div className="mb-1 flex min-w-0 flex-col items-start gap-1 md:hidden">{onUpdate ? <TaskStatusSelect subtasks={task.subtasks} appearance="inline" label={`Status for ${task.title}`} disabled={saving} value={task.status} onValueChange={status=>void onUpdate({...task,status},task)} /> : <TaskStatus status={task.status} />}<TaskScheduleRange metrics={projectContext} wrap task={task} today={today} onUpdate={onUpdate} /></div>}<TaskChecklist alwaysVisible task={task} disabled={saving} onUpdate={onUpdate} wbsPrefix={projectContext ? wbsNumbers?.[task.id] || task.wbs : undefined} /></TableCell>
+        <TableCell className={cn("min-w-48 max-w-sm whitespace-normal px-3 py-2 wrap-anywhere",projectContext && "min-w-0")}><div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1"><Button variant="link" className={cn("h-auto min-h-8 max-w-full px-0 text-left font-medium whitespace-normal text-foreground",projectContext && "items-start")} onClick={() => onEdit(task)}>{projectContext && (wbsNumbers?.[task.id] || task.wbs) && <span className="mt-0.5 mr-2 shrink-0 text-xs whitespace-nowrap tabular-nums text-muted-foreground">{wbsNumbers?.[task.id] || task.wbs}</span>}<span className="min-w-0">{task.title}</span></Button>{!projectContext && task.project && task.project !== "No project" && <><span aria-hidden="true" className="hidden text-muted-foreground md:inline">-</span><Badge variant="secondary" className="max-w-full rounded-full whitespace-normal wrap-anywhere">{task.project}</Badge></>}</div>{projectContext && <div className="mb-1 flex min-w-0 flex-col items-start gap-1 md:hidden">{onUpdate ? <TaskStatusSelect subtasks={task.subtasks} appearance="inline" label={`Status for ${task.title}`} disabled={saving} value={task.status} onValueChange={status=>void onUpdate({...task,status},task)} /> : <TaskStatus status={task.status} />}<TaskScheduleRange metrics={projectContext} wrap task={task} today={today} onUpdate={onUpdate} /></div>}<TaskChecklist alwaysVisible task={task} disabled={saving} onUpdate={onUpdate} wbsPrefix={projectContext ? wbsNumbers?.[task.id] || task.wbs : undefined} /></TableCell>
         <TableCell className={cn("min-w-32 px-3 py-2",projectContext && "hidden align-top md:table-cell")}><Assignee id={task.assignee} nameVisible /></TableCell>
         <TableCell className={cn("min-w-32 px-3 py-2",projectContext && "hidden align-top md:table-cell")}>{onUpdate ? <TaskStatusSelect subtasks={task.subtasks} appearance="inline" label={`Status for ${task.title}`} disabled={saving} value={task.status} onValueChange={status => void onUpdate({ ...task, status },task)} /> : <TaskStatus status={task.status} />}</TableCell><TableCell className={cn("min-w-32 px-3 py-2",projectContext && "hidden align-top md:table-cell")}>{onUpdate && (!remote || role === "Admin") ? <PrioritySelect appearance="inline" aria-label={`Priority for ${task.title}`} disabled={saving} value={task.priority} onValueChange={priority => void onUpdate({ ...task, priority },task)} /> : <span className="text-xs"><PriorityLabel priority={task.priority} /></span>}</TableCell>
-        <TableCell className={cn("min-w-60 px-3 py-2",projectContext && "hidden align-top md:table-cell")} onClick={event => event.stopPropagation()}><TaskScheduleRange metrics={projectContext} task={task} today={today} onUpdate={onUpdate} /></TableCell>
+        <TableCell className={cn("min-w-60 px-3 py-2",projectContext ? "hidden align-top md:table-cell" : "max-md:[&>div]:flex-wrap max-md:[&>div]:gap-x-1 max-md:[&>div]:gap-y-0")} onClick={event => event.stopPropagation()}><TaskScheduleRange metrics={projectContext} task={task} today={today} onUpdate={onUpdate} /></TableCell>
         {projectContext && <TableCell className="w-16 align-top px-2 pt-4"><TaskAgingBadge task={task} today={today} /></TableCell>}
         <TableCell className={cn("sticky right-0 bg-card px-3 py-2 group-hover/task-row:bg-surface-toolbar group-focus-within/task-row:bg-surface-toolbar",projectContext && "px-1 align-top pt-2 md:px-3")}><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></TableCell>
       </TableRow></Fragment>)}

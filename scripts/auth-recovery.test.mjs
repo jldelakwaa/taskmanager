@@ -1,4 +1,5 @@
 import test from "node:test";
+import nodemailer from "nodemailer";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
@@ -22,6 +23,46 @@ test("email transport is optional, validates origin, and hides provider failures
   assert.deepEqual(delivery.to, ["member@example.test"]);
   await assert.rejects(sendAuthEmail({ email: "x@example.test", url: "https://evil.example/reset", kind: "reset" }, { env }), /Invalid authentication/);
   await assert.rejects(sendAuthEmail({ email: "x@example.test", url: "https://app.example.test/reset", kind: "reset" }, { env, fetcher: async () => ({ ok: false }) }), /^Error: Authentication email delivery failed\.$/);
+});
+
+test("Workspace SMTP sends verification and reset messages using only the app password", async () => {
+  const env = {
+    BETTER_AUTH_URL: "https://app.example.test",
+    AUTH_EMAIL_FROM: "sender@example.test",
+    GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop",
+  };
+  assert.equal(authEmailConfigured(env), true);
+  assert.equal(authEmailConfigured({ ...env, GMAIL_APP_PASSWORD: "", KINTONE_PASSWORD: "abcdefghijklmnop" }), false);
+  assert.equal(authEmailConfigured({ ...env, GMAIL_APP_PASSWORD: "short" }), false);
+  const messages = [];
+  const createTransport = options => {
+    assert.equal(options.host, "smtp.gmail.com");
+    assert.equal(options.port, 465);
+    assert.equal(options.secure, true);
+    assert.deepEqual(options.auth, { user: env.AUTH_EMAIL_FROM, pass: "abcdefghijklmnop" });
+    const transport = nodemailer.createTransport({ jsonTransport: true });
+    return { async sendMail(message) {
+      const result = await transport.sendMail(message);
+      messages.push(JSON.parse(result.message));
+    } };
+  };
+  const email = "member@example.test";
+  for (const kind of ["verify", "reset"]) {
+    const url = env.BETTER_AUTH_URL + "/api/auth/" + kind + "?token=example";
+    await sendAuthEmail({ email, url, kind }, { env, createTransport });
+    const message = messages.at(-1);
+    assert.equal(message.from.address, env.AUTH_EMAIL_FROM);
+    assert.equal(message.to[0].address, email);
+    assert.ok(message.text.includes(url));
+    assert.match(message.text, kind === "verify" ? /one hour/ : /30 minutes/);
+    assert.match(message.subject, kind === "verify" ? /Verify/ : /Reset/);
+  }
+  await assert.rejects(sendAuthEmail({ email, url: "https://wrong.example.test/reset", kind: "reset" },
+    { env, createTransport }), /Invalid authentication email URL/);
+  assert.equal(messages.length, 2);
+  await assert.rejects(sendAuthEmail({ email, url: env.BETTER_AUTH_URL + "/reset", kind: "reset" }, {
+    env, createTransport: () => ({ sendMail: async () => { throw new Error("private SMTP details"); } }),
+  }), /^Error: Authentication email delivery failed\.$/);
 });
 
 test("real auth recovery, verification, session revocation, and bigint rate limits", async t => {

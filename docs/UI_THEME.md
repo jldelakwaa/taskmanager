@@ -107,7 +107,7 @@ Completed foundation:
 - Member deactivation and invitation revocation use confirmation dialogs.
 - Company ownership controls use shared fields/buttons and preserve atomic handover.
 - Tasks board/table, filters and calendar navigation.
-  Board cards stack on phones; table actions remain visible during horizontal scrolling.
+  Board cards stack on phones. Monthly and daily rows keep all actions visible on mobile.
 - Task status selects and drag/drop preserve the same save and permission paths.
 - Tasks and Projects have no archive/restore controls or archived-list filters.
   Preserve existing archived records and immutable history in storage.
@@ -267,8 +267,8 @@ Local component customizations to preserve when updating registry components:
 
 ### Portal-aligned work views and modal layout
 
-- Authenticated workspaces default to Table. Table, Calendar and Daily are the
-  primary view choices; Board remains a secondary choice inside Filters.
+- Tasks defaults to Calendar. Table, Daily, Calendar and Board are direct choices
+  in the same view selector.
 - Table/Board open at the current company month. Scheduled spans and due dates
   place tasks in a month. Unfinished task defaults on and retains
   earlier To do, In progress and On Hold work, including work without a deadline.
@@ -407,9 +407,10 @@ Use the suites' temporary databases; do not write production data for a UI check
 - The header Settings menu contains workspace settings (Company Admin only),
   account settings and sign out. Account settings also stays in the sidebar.
   Workspace settings is removed from sidebar navigation; direct routes retain permissions.
-- Tasks opens in Calendar, with view buttons ordered Table, Daily, Calendar.
-  Advanced filters and search are exclusive to Table; changing views clears these
-  filters so hidden controls cannot hide calendar work. Assignment shortcuts remain.
+- Tasks opens in Calendar, with view buttons ordered Table, Daily, Calendar, Board.
+  Clicking the selected view preserves its filters. Table and Board share search
+  and filters. Calendar retains project selection and clears hidden filters.
+  Daily keeps its own controls. Assignment shortcuts remain.
   Table keeps New task at the right of its search/refresh row. Omit the separate
   deadline-count and New task strip from every task view.
 
@@ -657,3 +658,23 @@ modal with an icon-only Copy action and Done. Retain View latest invitation for 
 again during the session. The app creates a link for the administrator to share; do not
 imply an email was sent. A failed list refresh after successful creation must preserve
 the generated link and must never invite the person twice through an automatic retry.
+
+### Account creation and sign-in
+
+Show Google and email recovery options according to the running server configuration.
+When email is unavailable, explain the approval limitation before password signup.
+Keep company codes and invitation context through sign-in and recovery. Invitation
+tokens stay in the original tab and never appear in authentication query parameters.
+
+### Mobile task rows and account settings
+
+Below 768 px, monthly and daily task rows stack assignee, status, priority and
+schedule under the task name. Keep the completion and edit actions within reach
+and retain the header sort controls. The schedule editor stays within the viewport
+when a failed save adds a draft or warning above the task.
+
+Personal preferences live at `/account`. The old `/settings` link redirects there.
+Keep profile, birthday, appearance and password settings available independently
+of company selection. Show the selected company's time zone and in-app alert
+preferences together, with the same controls as the inbox. Company administration
+remains under `/admin/settings`.

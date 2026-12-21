@@ -1037,7 +1037,11 @@ try {
     for (const width of [1280, 390]) {
       await adminPage.setViewportSize({ width, height: 844 });
       for (const path of ["/admin/settings", "/settings", "/team"]) {
-        await adminPage.goto(`${origin}${path}`); await ready(adminPage);
+        await adminPage.goto(`${origin}${path}`);
+        if (path === "/settings") {
+          await adminPage.waitForURL("**/account");
+          await adminPage.getByRole("heading",{name:"Account settings",exact:true}).waitFor();
+        } else await ready(adminPage);
         assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${theme} ${width} fits`);
         await adminPage.screenshot({ path: `.artifacts/ui-settings-${path.slice(1).replaceAll("/", "-")}-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
       }
