@@ -14,12 +14,12 @@ import { bootstrapWorkspace } from "../lib/workspace-store.mjs";
 // Full browser -> Next.js -> Better Auth -> pg -> ephemeral PostgreSQL flow.
 // Never load .env or use production credentials. Build first with pnpm build.
 async function openTaskCreate(page) {
-  const primary = page.getByRole("button", { name: "New task", exact: true });
+  const primary = page.getByRole("button", { name: "Add task", exact: true });
   if (await primary.isVisible().catch(() => false)) return primary.click();
   const shortcut = page.getByRole("button", { name: "Add task to To do", exact: true });
   if (await shortcut.isVisible().catch(() => false)) return shortcut.click();
   const table = page.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true });
-  if (await table.isVisible().catch(() => false) && !await page.getByRole("region", { name: "Task calendar", exact: true }).count()) { await table.click(); return page.getByRole("button", { name: "New task", exact: true }).click(); }
+  if (await table.isVisible().catch(() => false) && !await page.getByRole("region", { name: "Task calendar", exact: true }).count()) { await table.click(); return page.getByRole("button", { name: "Add task", exact: true }).click(); }
   await page.getByRole("button", { name: "To do", exact: true }).click();
   await shortcut.click();
 }
@@ -344,7 +344,7 @@ try {
   assert.equal((await memberPage.request.get(`${origin}/api/workspace/accounts`)).status(), 403);
   console.log("Account requests list, activation, loading states, refreshed persistence, privacy and mobile layout: passed");
   await memberPage.reload(); await ready(memberPage);
-  assert.equal(await memberPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
+  assert.equal(await memberPage.getByRole("button", { name: "Add task", exact: true }).count(), 0);
   await memberPage.goto(`${origin}/admin`); await memberPage.waitForURL("**/tasks");
   await memberPage.getByRole("group", { name: "Task view", exact: true }).getByRole("button", { name: "Table", exact: true }).click();
   for (const theme of ["light", "dark"]) {
@@ -825,7 +825,7 @@ try {
       await adminPage.screenshot({ animations: "disabled", path: `.artifacts/member-modal-${suffix}.png`, fullPage: true });
       await memberDialog.getByRole("button", { name: "Close member editor", exact: true }).click();
       await memberDialog.waitFor({ state: "hidden" });
-      await adminPage.waitForFunction(() => document.activeElement?.textContent?.includes("Add member"));
+      await adminPage.waitForFunction(() => document.activeElement?.getAttribute("aria-label")==="Add member");
 
 
       await adminPage.goto(`${origin}/tasks`); await ready(adminPage);
@@ -923,7 +923,7 @@ try {
       assert.equal(await dayDialog.locator('[data-slot="dialog-title"]').innerText(), dayTitle);
       await dayDialog.getByRole("tab", { name: "Table", exact: true }).click();
       await adminPage.screenshot({ path: `.artifacts/calendar-day-table-${suffix}.png`, animations: "disabled" });
-      await dayDialog.getByRole("button", { name: "New task", exact: true }).click();
+      await dayDialog.getByRole("button", { name: "Add task", exact: true }).click();
       const dayCreate = adminPage.getByRole("dialog", { name: "Create a task", exact: true });
       assert.equal(await dayCreate.getByLabel("Start date", { exact: true }).inputValue(), dayValue);
       assert.equal(await dayCreate.getByLabel("End date", { exact: true }).inputValue(), dayValue);
@@ -994,7 +994,7 @@ try {
       assert.equal(await adminPage.getByRole("button", { name: "Holiday types and sources", exact: true }).count(), 0);
       assert.equal(await adminPage.getByRole("dialog", { name: "Holiday types and sources", exact: true }).count(), 0);
       assert.equal(await adminPage.locator(".page-heading").count(), 0);
-      assert.equal(await adminPage.getByRole("button", { name: "New task", exact: true }).count(), 0);
+      assert.equal(await adminPage.getByRole("button", { name: "Add task", exact: true }).count(), 0);
       const calendarDaysVisible = await calendar.getByRole("group", { name: /^Calendar day / }).evaluateAll(elements => elements.every(element => { const rect=element.getBoundingClientRect(); return rect.top>=0 && rect.bottom<=innerHeight+1; }));
       assert.equal(calendarDaysVisible, true);
       await adminPage.screenshot({ path: `.artifacts/tasks-sticky-${suffix}.png`, fullPage: false, animations: "disabled" });

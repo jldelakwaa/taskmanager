@@ -68,7 +68,7 @@ export function ProductPreview() {
             </div>
             <span className="mock-add-button" aria-hidden="true">
               <Plus size={12} />
-              New task
+              Task
             </span>
           </div>
           <div className="product-mini-stats">

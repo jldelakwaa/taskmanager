@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Table2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Clock3, Table2 } from "lucide-react";
 import type { Task } from "@/lib/preview-tasks";
 import { dayTaskTime, dayTimeline, plannedOnDate } from "@/lib/workspace-client";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
@@ -14,6 +14,7 @@ import { TaskStatus } from "./task-views";
 import { HolidaySummary } from "./calendar-holidays";
 import type { Holiday } from "@/lib/ph-holidays.mjs";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import { PriorityLabel } from "./ui/priority-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
@@ -151,6 +152,6 @@ export function CalendarDayDialog({ date, onDate, tasks, holidays, onClose, onEd
         </TabsContent>
       </Tabs>
     </div>
-    <FormDialogFooter spread><Button variant="ghost" size="icon" aria-label={`View report for ${date}`} title={`View report for ${date}`} onClick={() => onReport(date)}><CalendarDays aria-hidden="true" /></Button><Button disabled={saving} onClick={() => onNew(date)}><Plus aria-hidden="true" />New task</Button></FormDialogFooter>
+    <FormDialogFooter spread><Button variant="ghost" size="icon" aria-label={`View report for ${date}`} title={`View report for ${date}`} onClick={() => onReport(date)}><CalendarDays aria-hidden="true" /></Button><CreateButton item="Task" disabled={saving} onClick={() => onNew(date)} /></FormDialogFooter>
   </FormDialog>;
 }

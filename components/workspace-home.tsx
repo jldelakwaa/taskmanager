@@ -16,6 +16,7 @@ import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./ui/accordion";
 import { FormField } from "./form-field";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
 import { TimePicker } from "./ui/time-picker";
 import dynamic from "next/dynamic";
@@ -58,7 +59,6 @@ import {
   UserRound,
   LayoutDashboard,
   ListTodo,
-  Plus,
   Users,
   X,
   FileChartColumn,
@@ -323,7 +323,7 @@ function WorkspaceContent({
           {isTaskPage && (page === "reports" ? <section className="min-w-0 rounded-xl border border-border bg-card text-card-foreground" aria-label="Daily task report">
             <DailyReports initialDate={reportDate} routed={routed} onDateChange={setReportDate} onOpenTask={setEditing} />
           </section> : <section className={calendarMode ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground" : "min-w-0 rounded-xl border border-border bg-card text-sm text-card-foreground"} aria-label="Task workspace" aria-busy={loadingTasks}>
-            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><Button onClick={() => openNew()} disabled={saving}><Plus aria-hidden="true" />New task</Button></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "board" || view === "table") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={changeMonth} query={query} onQuery={value => {setQuery(value);updateUrl({q:value});}} project={projectFilter} onProject={value => {setProjectFilter(value);updateUrl({project:value});}} assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} status={status} onStatus={value => {setStatus(value);updateUrl({status:value});}} deadline={deadline} onDeadline={value => {changeDeadline(value);updateUrl({deadline:value});}} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all");updateUrl({q:null,user:null,status:null,deadline:null,project:null}); }} />
+            <TaskFilters refreshAction={refreshAction} searchRef={searchRef} actions={<><span className="sr-only" role="status">{saving ? "Saving…" : refreshing ? "Refreshing…" : ""}</span><CreateButton item="Task" onClick={() => openNew()} disabled={saving} /></>} assignmentActions={assignmentActions} sticky={!calendarMode && (page === "tasks" || page === "calendar")} heading={page === "overview" ? "Team tasks" : undefined} count={filtered.length} view={view} calendarOnly={page === "calendar"} onView={changeView} month={page === "tasks" && (view === "board" || view === "table") ? month : undefined} includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} today={today} onMonth={changeMonth} query={query} onQuery={value => {setQuery(value);updateUrl({q:value});}} project={projectFilter} onProject={value => {setProjectFilter(value);updateUrl({project:value});}} assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} status={status} onStatus={value => {setStatus(value);updateUrl({status:value});}} deadline={deadline} onDeadline={value => {changeDeadline(value);updateUrl({deadline:value});}} onClear={() => { setQuery(""); setAssignee("all"); setStatus("all"); setDeadline("all"); setProjectFilter("all");updateUrl({q:null,user:null,status:null,deadline:null,project:null}); }} />
             {loadingTasks && <p role="status" className="px-3 py-1 text-xs text-muted-foreground">Loading tasks…</p>}
             {page === "calendar" || view === "calendar" ? <TaskCalendar includeEarlier={includeEarlier} onIncludeEarlier={setIncludeEarlier} assignmentActions={calendarAssignmentActions} tasks={filtered} today={today} month={month} onMonth={changeMonth} onEdit={openTask} onReschedule={updateTask} onNew={(date, endDate, time, endTime) => openNew({ date, endDate, time, endTime })} onReport={date => { setReportDate(date); navigate("reports", date); }} />
               : view === "daily" ? <TaskDaily assignmentActions={assignmentActions} tasks={filtered} today={today} date={dailyDate} onDate={value => {setDailyDate(value);updateUrl({date:value});}} onEdit={openTask} onUpdate={updateTask} onNew={(date, assignee) => openNew({ date, assignee })} />

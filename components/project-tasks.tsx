@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { LoaderCircle, Plus, RefreshCw, Search, X, Table2, ChartGantt, Download } from "lucide-react";
+import { LoaderCircle, RefreshCw, Search, X, Table2, ChartGantt, Download } from "lucide-react";
 import type { Project } from "@/lib/workspace-directory";
 import { projectWbsNumbers } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
@@ -10,6 +10,7 @@ import { TasksTable } from "./task-views";
 import dynamic from "next/dynamic";
 import { TaskTableCard } from "./task-table-card";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import {StatusLabel} from "./ui/task-status-select";
@@ -54,7 +55,7 @@ export function ProjectTasks({ project, today }: { project: Project; today: stri
     setExporting(true);setExportError("");
     try {const {buildProjectPdf}=await import("@/lib/project-pdf");const doc=await buildProjectPdf(directory.settings.name,project,projectRows,directory.members,today,directory.settings.timezone || "Asia/Manila");doc.save(`${project.name.replace(/[^a-z0-9 _-]/gi,"").trim().slice(0,70) || "project"}-report.pdf`);} catch {setExportError("Could not export the project PDF. Please try again.");} finally {setExporting(false);}
   }
-  const controls=<><Button variant="ghost" size="icon" aria-label={`Download PDF for ${project.name}`} title={`Download PDF for ${project.name}`} pending={exporting} disabled={!loaded || stale || refreshing || exporting || saving} onClick={()=>void exportPdf()}><Download aria-hidden="true" /></Button><Button variant="ghost" size="icon" aria-label={`Refresh tasks for ${project.name}`} title={`Refresh tasks for ${project.name}`} disabled={saving || stale || refreshing || !loaded} onClick={() => void reload()}><RefreshCw aria-hidden="true" className={refreshing || stale ? "motion-safe:animate-spin" : ""} /></Button><Button disabled={saving} aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`} onClick={() => actions.create({project:remote ? project.id : project.name,date:today})}><Plus aria-hidden="true" />Task</Button></>;
+  const controls=<><Button variant="ghost" size="icon" aria-label={`Download PDF for ${project.name}`} title={`Download PDF for ${project.name}`} pending={exporting} disabled={!loaded || stale || refreshing || exporting || saving} onClick={()=>void exportPdf()}><Download aria-hidden="true" /></Button><Button variant="ghost" size="icon" aria-label={`Refresh tasks for ${project.name}`} title={`Refresh tasks for ${project.name}`} disabled={saving || stale || refreshing || !loaded} onClick={() => void reload()}><RefreshCw aria-hidden="true" className={refreshing || stale ? "motion-safe:animate-spin" : ""} /></Button><CreateButton item="Task" disabled={saving} label={`Add task to ${project.name}`} onClick={() => actions.create({project:remote ? project.id : project.name,date:today})} /></>;
   return <section aria-labelledby={label} aria-busy={!error && (!loaded || stale || refreshing)} className="min-w-0 space-y-3 p-3 sm:p-4">
     <h3 id={label} className="sr-only">Tasks for {project.name}</h3>
     <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">{views}<div className="ml-auto flex items-center gap-1">{controls}</div></div>

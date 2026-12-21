@@ -240,7 +240,7 @@ Local component customizations to preserve when updating registry components:
   controls never overlap it. Modal/navigation overlays remain above these rows.
 - Keep advanced filters in the scrolling content. Opening Filters
   from the pinned row brings the fields into view; avoid tall pinned panels on
-  phones. Keep search and refresh/New task together, with pending announcements
+  phones. Keep search and refresh/+ Task together, with pending announcements
   available to assistive technology and a visible refresh spinner.
 - Remove routine calendar usage instructions and the visible automatic-refresh
   timestamp. Keep source/type information behind the labeled info icon, retain
@@ -310,7 +310,7 @@ Local component customizations to preserve when updating registry components:
   toolbar; task sticky offsets measure that toolbar rather than a second title.
 
 - Tasks places the deadline counts at the left of one sticky toolbar, with compact
-  search and refresh/New task actions at the right.
+  search and refresh/+ Task actions at the right.
   Keep this row sticky; do not repeat search in the top bar and filter panel.
 - Table, Board, Daily and Calendar share TaskDateNavigation: assignment shortcuts at the left,
   date/month picker centered, and Today plus optional export at the right. On phones the centered
@@ -411,12 +411,12 @@ Use the suites' temporary databases; do not write production data for a UI check
   Clicking the selected view preserves its filters. Table and Board share search
   and filters. Calendar retains project selection and clears hidden filters.
   Daily keeps its own controls. Assignment shortcuts remain.
-  Table keeps New task at the right of its search/refresh row. Omit the separate
+  Table keeps + Task at the right of its search/refresh row. Omit the separate
   deadline-count and New task strip from every task view.
 
 - Task modes share the same full-width page gutters and fixed-height view toolbar.
-  Keep mode tabs in the same position; Table search, Refresh, Filters and New task
-  occupy a separate row, with Filters immediately before New task. On phones the
+  Keep mode tabs in the same position; Table search, Refresh, Filters and + Task
+  occupy a separate row, with Filters immediately before + Task. On phones the
   search field spans its own row so it remains usable.
 - Shared shell tokens add logo-blue headers, pale-blue sidebars and blue-tinted
   toolbars in light mode, with matching dark surfaces. Keep content cards neutral
@@ -650,7 +650,7 @@ panels must not fetch data. Members and Account access searches use a 256px desk
 width, shrinking on mobile; group compact filters beside search and keep the primary
 action at the right. Stack filters below 380px rather than clipping their labels. Members filter locally by access role and active/inactive status.
 
-Create invitation opens FormDialog with the shared colored fixed header and footer.
+The + Invitation shortcut opens FormDialog with the shared colored fixed header and footer.
 Only invited email is entered; access remains Member and expiry remains seven days.
 Keep native email validation, failed/cancelled email drafts, pending state and guarded
 close/Escape while creating. On success, show the read-only link in an Invitation created
@@ -678,3 +678,14 @@ Keep profile, birthday, appearance and password settings available independently
 of company selection. Show the selected company's time zone and in-app alert
 preferences together, with the same controls as the inbox. Company administration
 remains under `/admin/settings`.
+
+### Creation buttons
+
+Use the shared `CreateButton` from `components/ui/create-button.tsx` for shortcuts
+that open a creation form. Use the default blue primary button with a single
+Plus icon and a noun (Task, Project, Member, Invitation or Company). Table,
+Daily, Board, the calendar day dialog and expanded projects use + Task.
+Keep compact calendar cells and project row actions icon-only with matching
+accessible names and tooltips. Form submissions retain verb labels such as
+Create task. Keep secondary controls, checklist editing and destructive actions
+in their existing semantic variants.

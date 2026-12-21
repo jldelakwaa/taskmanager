@@ -125,7 +125,7 @@ try {
     await adminPage.mouse.move(grid.x+grid.width-20,grid.y+540);await adminPage.mouse.down();await adminPage.mouse.move(grid.x+grid.width-20,viewport.y+viewport.height-5,{steps:8});
     await adminPage.waitForFunction(({initial})=>document.querySelector('[aria-label="Hourly task timeline"]').scrollTop>initial+90,{initial:initialScroll});
     await adminPage.keyboard.press("Escape");await adminPage.mouse.up();assert.equal(await ctx.day.isVisible(),true);assert.equal(await adminPage.getByRole("dialog",{name:"Create a task",exact:true}).count(),0);
-    await ctx.day.getByRole("button",{name:"New task",exact:true}).click();editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});await checkFields(editor,{time:"",endTime:""});await editor.getByRole("button",{name:"Close task editor",exact:true}).click();
+    await ctx.day.getByRole("button",{name:"Add task",exact:true}).click();editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});await checkFields(editor,{time:"",endTime:""});await editor.getByRole("button",{name:"Close task editor",exact:true}).click();
     await ctx.day.getByRole("button",{name:"Close day tasks",exact:true}).click();
     for(const width of [390,320]) {
       await adminPage.setViewportSize({width,height:844});ctx=await openTimeline(adminPage);

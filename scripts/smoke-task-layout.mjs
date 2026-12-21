@@ -105,10 +105,30 @@ try {
   await adminPage.getByRole("status").filter({hasText:"Loading day tasks"}).waitFor();await checkShell();await adminPage.screenshot({path:".artifacts/day-dialog-cold-load.png",animations:"disabled"});
   await adminPage.getByRole("button",{name:"Close day tasks",exact:true}).click();await releaseChunks();assert.equal(await adminPage.getByRole("button",{name:"Close day tasks",exact:true}).count(),0);await checkShell();assert.deepEqual(dataReads,[]);assert.ok(javascript.length>=2);
   console.log("Delayed first-load editor/day chunks stay inside local modal boundaries, preserve the workspace and draft, and allow cancelling the day load without data refetches.");
+  async function checkTaskShortcut(button) {
+    await button.waitFor();
+    assert.equal(await button.innerText(), "Task");
+    assert.equal(await button.locator("svg.lucide-plus").count(), 1);
+    assert.equal(await button.getAttribute("data-variant"), "default");
+    assert.equal(await button.getAttribute("title"), await button.getAttribute("aria-label"));
+    assert.equal(await button.evaluate(element => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--primary)";
+      element.append(probe);
+      const primary = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return getComputedStyle(element).backgroundColor === primary;
+    }), true, "Task creation uses the theme's primary background");
+  }
   for(const theme of ["light","dark"]){
     await adminPage.evaluate(value=>{localStorage.setItem("coliconstruct-theme",value);window.dispatchEvent(new StorageEvent("storage",{key:"coliconstruct-theme",newValue:value}));},theme);
     for(const width of [1280,390,320]){
       await adminPage.setViewportSize({width,height:844});await adminPage.goto(`${origin}/tasks`);const modes=adminPage.getByRole("group",{name:"Task view",exact:true});await modes.getByRole("button",{name:"Table",exact:true}).click();
+      await adminPage.mouse.move(0, 0);
+      await checkTaskShortcut(adminPage.getByRole("toolbar", {name:"Task table actions"}).getByRole("button", {name:"Add task",exact:true}));
+      await modes.getByRole("button",{name:"Board",exact:true}).click();
+      await checkTaskShortcut(adminPage.getByRole("button",{name:"Add task to To do",exact:true}));
+      await modes.getByRole("button",{name:"Table",exact:true}).click();
       const monthlyUserX=(await adminPage.locator("[data-header-user]").boundingBox()).x;
       const monthly=adminPage.getByRole("region",{name:"Monthly task list",exact:true});await monthly.waitFor();const nav=adminPage.getByRole("group",{name:"Task month navigation",exact:true});
       assert.equal(await monthly.getByRole("group",{name:"Task month navigation",exact:true}).count(),0);assert.equal(await monthly.locator('[data-slot="task-table-card-header"]').count(),0);
@@ -153,6 +173,8 @@ try {
       const cardClass=await monthly.getAttribute("class");await modes.getByRole("button",{name:"Daily",exact:true}).click();await adminPage.getByLabel("Daily date",{exact:true}).fill("2026-12-16");
       assert.ok(Math.abs(monthlyUserX-(await adminPage.locator("[data-header-user]").boundingBox()).x)<1);
       const cards=adminPage.locator('[data-slot="task-table-card"]');assert.equal(await cards.count(),2);assert.equal(await cards.first().getAttribute("class"),cardClass);assert.equal(await cards.locator('[data-slot="task-table-card-header"]').count(),0);const dailyGroup=adminPage.getByRole("region",{name:"Daily tasks for Seed Admin",exact:true});const dailyGroupCard=dailyGroup.locator('[data-slot="task-table-card"]');assert.equal(await dailyGroupCard.getByRole("button",{name:"Add task",exact:true}).count(),0);const addBox=await dailyGroup.getByRole("button",{name:"Add task",exact:true}).boundingBox();assert.ok(addBox.y+addBox.height<=(await dailyGroupCard.boundingBox()).y);
+      await adminPage.mouse.move(0, 0);
+      await checkTaskShortcut(dailyGroup.getByRole("button",{name:"Add task",exact:true}));
       assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 16, 2026");
       await adminPage.getByRole("button",{name:"Previous day",exact:true}).click();assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).inputValue(),"December 15, 2026");await adminPage.getByRole("button",{name:"Next day",exact:true}).click();
       await adminPage.getByLabel("Daily date",{exact:true}).fill("September 30, 2026");assert.equal(await adminPage.getByLabel("Daily date",{exact:true}).getAttribute("data-period-value"),"2026-09-30");assert.ok(await adminPage.getByLabel("Daily date",{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth+1));

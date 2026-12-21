@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { workspaceToday } from "@/lib/workspace-client";
 import {useUrlQuery,replaceUrlQuery} from "./use-url-query";
-import { Mail, Pencil, Plus, Search, UserCheck, UserRoundCheck, UserRoundMinus, Users, X } from "lucide-react";
+import { Mail, Pencil, Search, UserCheck, UserRoundCheck, UserRoundMinus, Users, X } from "lucide-react";
 import type { Member } from "@/lib/workspace-directory";
 import { useWorkspaceData } from "./workspace-data";
 import { AccountRequests } from "./account-requests";
@@ -13,6 +13,7 @@ import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -50,7 +51,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
       <div className="w-full min-[380px]:w-[calc(50%-0.25rem)] sm:w-40"><NativeSelect aria-label="Filter member status" className="bg-card" value={status} onChange={event=>setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></NativeSelect></div>
       {(query || role!=="all" || status!=="all") && <Button variant="ghost" size="icon" aria-label="Clear member filters" title="Clear member filters" onClick={()=>{setQuery("");setRole("all");setStatus("all");}}><X aria-hidden="true" /></Button>}
       <p className="text-xs text-muted-foreground" role="status">{members.length} {members.length===1 ? "member" : "members"}</p>
-      <Button className="ml-auto" disabled={saving} onClick={()=>onEdit(null)}><Plus aria-hidden="true" />{remote ? "Add member" : "Add sample member"}</Button>
+      <CreateButton item={remote ? "Member" : "Sample member"} className="ml-auto" disabled={saving} onClick={()=>onEdit(null)} />
     </div>
     <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
       <Table className="min-w-[740px]" containerProps={{ role: "region", "aria-label": "Members table", tabIndex: 0 }}>

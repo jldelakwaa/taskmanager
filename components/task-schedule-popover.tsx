@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Task } from "@/lib/preview-tasks";
 import { useWorkspaceData } from "./workspace-data";
 import { FormField } from "./form-field";
@@ -22,6 +22,19 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
   const [time, setTime] = useState(task.time);
   const [endTime, setEndTime] = useState(task.endTime || "");
   const form = useRef<HTMLFormElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // The draft and failure messages can push the anchor below the viewport.
+  useLayoutEffect(() => {
+    if (!failed || !open) return;
+    const frame = requestAnimationFrame(() => {
+      const anchor = trigger.current;
+      if (!anchor) return;
+      const bounds = anchor.getBoundingClientRect();
+      if (bounds.bottom > window.innerHeight - 16 || bounds.top < 64)
+        anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [failed, open]);
   const initialEnd = task.endDate || task.dueDate || "";
   const label = field === "deadline" ? "end date" : "start date";
   const busy = pending || saving;
@@ -31,7 +44,7 @@ export function TaskSchedulePopover({ task, field, onUpdate, children }: {
     if (next) { setDate(task.date); setEndDate(initialEnd); setTime(task.time); setEndTime(task.endTime || ""); setFailed(false); }
     setOpen(next);
   }}>
-    <PopoverTrigger asChild><Button type="button" variant="ghost" className="h-auto min-h-9 justify-start px-0 text-left text-xs font-normal whitespace-normal hover:bg-transparent" disabled={busy} aria-label={`Edit ${label} for ${task.title}`} title={`Edit ${label} for ${task.title}`}>{children}</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button ref={trigger} type="button" variant="ghost" className="h-auto min-h-9 justify-start px-0 text-left text-xs font-normal whitespace-normal hover:bg-transparent" disabled={busy} aria-label={`Edit ${label} for ${task.title}`} title={`Edit ${label} for ${task.title}`}>{children}</Button></PopoverTrigger>
     <PopoverContent aria-label={`Edit ${label}`} className="max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto" updatePositionStrategy="always" sticky="always" collisionPadding={16} onOpenAutoFocus={event => {
       event.preventDefault(); form.current?.querySelector<HTMLInputElement>(`[name="${field === "deadline" ? "endDate" : "date"}"]`)?.focus();
     }} onInteractOutside={event => { if (busy) event.preventDefault(); }} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>

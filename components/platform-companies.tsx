@@ -11,7 +11,6 @@ import {
 import {
   Building2,
   Pause,
-  Plus,
   Play,
   RefreshCw,
 } from "lucide-react";
@@ -24,6 +23,7 @@ import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { ManagementShell, type ManagementUser } from "./management-shell";
 
 type Company = {
@@ -160,18 +160,7 @@ export function PlatformCompanies({
     <ManagementShell title="Companies" mode="platform" platformAdmin user={user}>
       <div className="flex flex-wrap items-center justify-end gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-
-            disabled={busy}
-            onClick={() => {
-              setError("");
-              setCreating(true);
-            }}
-          >
-            <Plus size={16} />
-            Create company
-          </Button>
+          <CreateButton item="Company" label="Create company" disabled={busy} onClick={() => { setError(""); setCreating(true); }} />
           <Button
             type="button"
             variant="ghost" size="icon"

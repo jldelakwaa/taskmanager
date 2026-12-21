@@ -105,11 +105,11 @@ try {
   assert.deepEqual(await views(adminPage).getByRole("button").allTextContents(),["Table","Daily","Calendar","Board"]);
   assert.equal(await views(adminPage).getByRole("button",{name:"Calendar",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await adminPage.getByRole("button",{name:/^Filters/}).count(),0);
-  assert.equal(await adminPage.getByRole("button",{name:"New task",exact:true}).count(),0);
+  assert.equal(await adminPage.getByRole("button",{name:"Add task",exact:true}).count(),0);
   assert.equal(await adminPage.locator('[aria-label="Task deadlines"],.page-heading').count(),0);
   await views(adminPage).getByRole("button",{name:"Table",exact:true}).click();
   const toolbar=adminPage.getByRole("toolbar",{name:"Task table actions",exact:true});
-  await toolbar.getByRole("button",{name:"New task",exact:true}).click();
+  await toolbar.getByRole("button",{name:"Add task",exact:true}).click();
   const task=adminPage.getByRole("dialog",{name:"Create a task",exact:true});await task.getByLabel("Task name",{exact:true}).fill("Header navigation work");
   await task.getByRole("button",{name:"Task color",exact:true}).click();
   await adminPage.getByRole("textbox",{name:"Hex color",exact:true}).fill("#19a7ce");
@@ -147,7 +147,7 @@ try {
           await views(adminPage).getByRole("button",{name:"Table",exact:true}).click();
           const tableSwitch=await views(adminPage).boundingBox();
           assert.ok(Math.abs(initialSwitch.x-tableSwitch.x)<1&&Math.abs(initialSwitch.y-tableSwitch.y)<1&&Math.abs(initialSwitch.width-tableSwitch.width)<1,JSON.stringify({initialSwitch,tableSwitch}));
-          const search=toolbar.getByRole("textbox",{name:"Search tasks",exact:true}),add=toolbar.getByRole("button",{name:"New task",exact:true});
+          const search=toolbar.getByRole("textbox",{name:"Search tasks",exact:true}),add=toolbar.getByRole("button",{name:"Add task",exact:true});
           const filterBox=await toolbar.getByRole("button",{name:/^Filters/}).boundingBox(),addBox=await add.boundingBox();
           assert.ok(filterBox.x<addBox.x&&Math.abs(filterBox.y-addBox.y)<2,JSON.stringify({filterBox,addBox}));
           assert.ok((await search.boundingBox()).x<(await add.boundingBox()).x);
@@ -190,7 +190,7 @@ try {
   assert.equal(await views(adminPage).getByRole('button',{name:'Calendar',exact:true}).getAttribute('aria-pressed'),'true');
   await login(memberPage,member.email);await memberPage.goto(`${origin}/tasks`);await header(memberPage).waitFor();
   await header(memberPage).getByRole('button',{name:'Settings menu',exact:true}).click();assert.equal(await memberPage.getByRole('menuitem',{name:'Workspace settings',exact:true}).count(),0);await memberPage.keyboard.press('Escape');
-  await views(memberPage).getByRole('button',{name:'Table',exact:true}).click();await memberPage.getByRole('button',{name:'New task',exact:true}).click();const own=memberPage.getByRole('dialog',{name:'Create a task',exact:true});assert.equal(await own.getByRole('button',{name:'Assignee',exact:true}).count(),0);await own.getByRole('button',{name:'Close task editor',exact:true}).click();
+  await views(memberPage).getByRole('button',{name:'Table',exact:true}).click();await memberPage.getByRole('button',{name:'Add task',exact:true}).click();const own=memberPage.getByRole('dialog',{name:'Create a task',exact:true});assert.equal(await own.getByRole('button',{name:'Assignee',exact:true}).count(),0);await own.getByRole('button',{name:'Close task editor',exact:true}).click();
   await pool.query('INSERT INTO tm_platform_admin(user_id) VALUES ($1)',[admin.id]);await adminPage.goto(`${origin}/platform`);await checkHeader(adminPage,admin.name);
   await header(adminPage).getByRole('button',{name:'Settings menu',exact:true}).click();await adminPage.getByRole('menuitem',{name:'Company administration',exact:true}).waitFor();await adminPage.keyboard.press('Escape');
   let release;const held=new Promise(resolve=>release=resolve);await memberPage.route('**/api/auth/sign-out',async route=>{await held;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Retry sign out'})});});

@@ -8,6 +8,7 @@ import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { ContentLoading } from "./loading-state";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -134,7 +135,7 @@ export function CompanySettings({
           <div className="ml-auto flex flex-wrap items-center gap-1">
             {link && <Button type="button" variant="ghost" size="icon" aria-label="View latest invitation" title="View latest invitation" disabled={busy} onClick={()=>{setNotice("");setInvitationDialog("result");}}><Link2 aria-hidden="true" /></Button>}
             <Button type="button" variant="ghost" size="icon" aria-label="Refresh invitations" title="Refresh invitations" disabled={busy || loading || refreshingInvites} onClick={()=>void refreshInvitations()}><RefreshCw aria-hidden="true" className={loading || refreshingInvites ? "motion-safe:animate-spin" : ""} /></Button>
-            <Button type="button" data-invitation-create disabled={busy} onClick={()=>{setInviteError("");setInvitationDialog("create");}}><MailPlus aria-hidden="true" />Create invitation</Button>
+            <CreateButton item="Invitation" label="Create invitation" data-invitation-create disabled={busy} onClick={()=>{setInviteError("");setInvitationDialog("create");}} />
           </div>
         </div>
         {error && !revoking && <p role="alert" className="text-destructive">{error}</p>}

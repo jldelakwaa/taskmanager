@@ -45,7 +45,8 @@ export function CreateCompanyDialog({
     }
   }
   return (
-    <AppDialog title="Create company" busy={busy} onClose={onClose}>
+    <AppDialog title="Create company" busy={busy} onClose={onClose}
+      fallbackFocus={() => document.querySelector<HTMLElement>('[data-create="Company"]')}>
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="grid min-w-0 gap-5">
           <FormField label="Company name"><Input

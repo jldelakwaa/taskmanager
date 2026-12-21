@@ -182,7 +182,7 @@ try {
     await dialog.waitFor({ state: "hidden" });
     await page.goto(`${origin}/tasks`);
     await ready(page);
-    await page.getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("button", { name: "Add task", exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.locator('input[name="title"]').fill(title);
     await dialog.getByLabel("Project", { exact: true }).click();
@@ -230,7 +230,7 @@ try {
       await platform.screenshot({ animations: "disabled", path: `.artifacts/company-modal-${theme}-${width}.png`, fullPage: true });
       await platform.keyboard.press("Escape");
       await modal.waitFor({ state: "hidden" });
-      await platform.waitForFunction(() => document.activeElement?.textContent?.includes("Create company"));
+      await platform.waitForFunction(() => document.activeElement?.getAttribute("aria-label")==="Create company");
     }
   }
   for (const theme of ["light", "dark"]) {
@@ -414,7 +414,7 @@ try {
   await worker.waitForURL("**/tasks");
   await ready(worker);
   assert.equal(
-    await worker.getByRole("button", { name: "New task", exact: true }).count(),
+    await worker.getByRole("button", { name: "Add task", exact: true }).count(),
     1,
   );
   assert.deepEqual(await worker.locator(".sidebar-nav button").allTextContents(), ["My tasks", "My reports"]);
@@ -490,7 +490,7 @@ try {
   );
   assert.equal(
     await invitePage
-      .getByRole("button", { name: "New task", exact: true })
+      .getByRole("button", { name: "Add task", exact: true })
       .count(),
     1,
   );
@@ -556,7 +556,7 @@ try {
   await worker.waitForURL("**/tasks");
   await ready(worker);
   assert.equal(
-    await worker.getByRole("button", { name: "New task", exact: true }).count(),
+    await worker.getByRole("button", { name: "Add task", exact: true }).count(),
     1,
   );
   await worker
@@ -866,7 +866,7 @@ try {
   await worker.getByRole("button",{name:"Open Provisioned Customer",exact:true}).click();
   await worker.waitForURL("**/tasks");await ready(worker);
   assert.equal(await worker.locator(".workspace-app").getAttribute("data-company-id"),provisioned.id);
-  assert.equal(await worker.getByRole("button",{name:"New task",exact:true}).count(),1);
+  assert.equal(await worker.getByRole("button",{name:"Add task",exact:true}).count(),1);
   assert.equal((await worker.request.post(`${origin}/api/companies/platform`,{headers:{Origin:origin},data:{name:"Forbidden",email:users.Worker.email}})).status(),403);
   assert.deepEqual(runtimeErrors,[]);
   await companyAdmin.goto(`${origin}/admin/settings`);await ready(companyAdmin);
