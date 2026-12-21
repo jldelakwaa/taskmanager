@@ -518,7 +518,7 @@ redundant project badge and puts editable status/schedule beneath task names on 
 other task tables keep their existing layout.
 
 Projects offers Table and lazily loaded Gantt views over the same full project history,
-local search/status/phase state and fixed WBS order and shared task details. Gantt uses actual inclusive start/end
+local search/status state and numeric WBS order and shared task details. Gantt uses actual inclusive start/end
 dates, existing task colors, Fit/Days/Weeks/Months zoom, Today, and undated rows.
 Calendar keeps My tasks and replaces Unassigned with the shared SearchPicker project
 filter, including All projects. Keep this available on mobile, persist routed selection
@@ -527,8 +527,8 @@ retain their existing assignment controls.
 
 Project details adds optional manager (shared member picker), manual project status,
 start/target finish, client and site. New projects default to Planning without a status field in creation. Edit retains manual
-project status. Every project supports optional Phase/WBS fields for Admin task
-creation/editing, numeric WBS sorting, phase groups/filter and Gantt labels. Do not show
+project status. New project tasks receive the next WBS number at save time.
+Keep Phase and manual WBS fields out of task forms. Do not show
 a construction-planning toggle; the legacy flag no longer gates these tools.
 Do not convert checklist subtasks into scheduled child records or turn managers into
 an authorization role. Preserve task/member/company permissions and optimistic versions.
@@ -542,7 +542,10 @@ Projects always uses numeric WBS order in Table, Gantt and PDF; do not show a
 Default order/sort selector or priority/schedule sort buttons in the project panel.
 Saved WBS values remain authoritative. Legacy blank values receive stable display-only
 numbers based on task IDs while reserving saved WBS roots; use the full project list
-before applying filters so displayed numbers do not change with search or phase/status.
+before applying filters so displayed numbers do not change with search or status filtering.
+Admins reorder tasks in the unfiltered project table using the grip, arrow keys,
+Home or End. A move saves consecutive top-level numbers in a single transaction.
+Keep historical phase data out of ordering, Gantt labels and PDF exports.
 Checklist children display parent.index decimals (1.2.1) without becoming scheduled
 records. Task details uses saved WBS, or full-project cached display numbers when available.
 Project schedule cells append a value-only duration badge after the end date (e.g. 3d); Aging has its own column.
@@ -622,8 +625,8 @@ secondary controls follow. Task table subtasks remain visible by default.
 
 Rich text editable-state initialization must not emit content updates.
 
-Project creation asks for the name, description, client/manager, dates and site address.
-Only the name is required. Group client/manager and start/target dates in paired rows.
+Project creation uses the shared rich-text editor and client picker with saved site details.
+Only the name is required. Display saved contact information below the client and allow switching between saved sites.
 Site address uses the shared full-width textarea; preserve line breaks when saving and
 viewing it. Existing project statuses and legacy construction flags are preserved on
 normal edits; enabling planning tools never requires a bulk data rewrite. Show phase
@@ -691,7 +694,7 @@ in the fixed footer with their labels. The assignee owns progress, while crew
 and driver selections refer to directory records. Members see the dispatch
 summary on assigned tasks. Company Admins manage records and scheduling in Manpower & Vehicles. Clients has its own page.
 Project rows show the client and project dates beside the name with wrapping and spacing.
-The project form copies the chosen client and site into editable project details.
+Project and dispatch pickers show a loading status while fetching clients. The project form retains existing site addresses until the user changes the client or site.
 
 Manpower & Vehicles uses shared tables for availability and daily deployment. On narrow
 screens, stack details beneath each name and keep the action buttons reachable. Align
@@ -715,3 +718,17 @@ roles as text and use the card header actions to change assignments.
 The task schedule uses a single range picker beside Start time and End time.
 Use this day selects a single day. Due only sets a deadline for untimed tasks.
 Dispatch matches the Subtasks heading size and uses an outlined client picker.
+
+FormField marks required editable controls with a red asterisk. Use RequiredMark for
+standalone labels and update conditional markers with the form requirements. Keep
+the first date highlighted in the range picker while the user chooses an end date.
+
+Subtask grips reorder only direct siblings in their parent checklist. Dropping outside
+that list cancels. Table changes save immediately. In task forms the order is part
+of the edit and saves with the task. Members retain progress-only access.
+
+Project rows keep their expansion controls. The eye action opens a dedicated project
+page with a shared task search, Table and Gantt stacked vertically. Keep the directory
+description compact and display its rich formatting on the dedicated page.
+While dragging, show a floating preview beside the pointer. Table moves update the
+visible order immediately, show a spinner in the grip and revert on save failure.

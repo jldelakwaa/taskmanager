@@ -25,12 +25,12 @@ import { SearchPicker } from "./ui/search-picker";
 import { NativeSelect } from "./ui/native-select";
 import { TimePicker } from "./ui/time-picker";
 
-function ClientDetails({
+export function ClientDetails({
   value,
   sites = [],
   onSite,
 }: {
-  value: Dispatch;
+  value: Site;
   sites?: Site[];
   onSite?: (site: Site) => void;
 }) {
@@ -333,6 +333,7 @@ export function DispatchFields({
           <div className="space-y-1.5 rounded-lg border border-border bg-card px-3 py-2">
             <ClientPicker
               inline
+              loading={!data && !error}
               clients={clients}
               clientId={d.clientId}
               clientName={d.client}

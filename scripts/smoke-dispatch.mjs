@@ -125,7 +125,13 @@ try {
     }
     await page.setViewportSize({ width: 360, height: 800 });
     await btn("Add worker").click();
+    const marked = (control) => control.evaluate(el => {
+      const star = el.labels?.[0]?.querySelector('[data-slot="required-mark"]');
+      return !!star && star.offsetWidth > 0 && getComputedStyle(star, "::after").content.includes("*");
+    });
     await field("Name").fill("Alex");
+    assert.ok(await marked(field("Name")));
+    assert.equal(await marked(field("Position")), false);
     const memberPicker = page.getByRole("button", { name: "Linked member", exact: true });
     assert.equal(await memberPicker.evaluate((el) => !!el.closest('[data-slot="dialog-footer-host"]')), true);
     await memberPicker.click();
@@ -188,6 +194,7 @@ try {
     await page.getByRole("tab", { name: "Vehicles" }).click();
     await btn("Add vehicle").click();
     await field("Name").fill("Van");
+    assert.ok(await marked(field("Plate number")));
     await field("Vehicle type").fill("Service Van");
     await field("Plate number").pressSequentially("aaa123");
     assert.equal(await field("Plate number").inputValue(), "AAA 123");
@@ -234,11 +241,15 @@ try {
     await page.goto(origin + "/admin/projects");
     await page.locator("[data-project-create]").click();
     await field("Project name").fill("Site test");
+    assert.ok(await marked(field("Project name")));
     await btn("Client").click();
     await page.getByText("Client A", { exact: true }).last().click();
-    assert.equal(await field("Site address").inputValue(), "Makati");
-    await field("Saved site").selectOption("Pasig");
-    assert.equal(await field("Site address").inputValue(), "Pasig");
+    const projectInfo = page.getByRole("list",{name:"Client details"});
+    assert.match(await projectInfo.innerText(), /Lee/);
+    assert.equal(await btn("Saved site").innerText(), "Makati");
+    await btn("Saved site").click();
+    await btn("Pasig").click();
+    assert.equal(await btn("Saved site").innerText(), "Pasig");
     await field("Project start").fill("2027-01-01");
     await field("Target finish").fill("2027-01-15");
     await btn("Save project").click();
@@ -274,6 +285,14 @@ try {
     const dateButton = btn("Date range");
     const original = await page.locator('input[name="date"]').inputValue();
     const editor = page.getByRole("dialog",{name:"Create a task",exact:true});
+    assert.ok(await marked(field("Task name")));
+    assert.equal(await marked(dateButton), false);
+    await field("Dispatch").check();
+    for (const control of [dateButton, field("Start time"), page.locator('input[name="endTime"]')]) {
+      assert.ok(await marked(control));
+    }
+    await field("Dispatch").uncheck();
+    assert.equal(await marked(dateButton), false);
     await pickTaskDates(editor,"","2000-01-02");
     assert.equal(await editor.locator('[name="date"]').inputValue(),"");
     assert.equal(await editor.locator('[name="endDate"]').inputValue(),"2000-01-02");
@@ -281,7 +300,14 @@ try {
     await pickTaskDates(editor, original);
     await dateButton.click();
     const day = value => page.locator('[data-day="'+value+'"] button');
-    await day(original.slice(0,8)+"02").click();
+    const firstPick = day(original.slice(0,8)+"02");
+    await firstPick.click();
+    const fill = node => getComputedStyle(node).backgroundColor;
+    const applyColor = await btn("Use this day").evaluate(fill);
+    assert.equal(await firstPick.evaluate(fill), applyColor);
+    await page.mouse.move(0,0);
+    assert.equal(await firstPick.evaluate(fill), applyColor);
+    assert.notEqual(await day(original.slice(0,8)+"03").evaluate(fill), applyColor);
     await day(original.slice(0,8)+"04").click();
     assert.equal(await page.locator('input[name="endDate"]').inputValue(), original.slice(0,8)+"04");
     await dateButton.click();
@@ -373,7 +399,9 @@ try {
     await page.goto(origin + "/admin/availability");
     await page.getByRole("table", { name: "Daily deployment", exact: true }).waitFor();
     await btn("Edit Job A").waitFor();
-    console.log("Booking passed");
+    const occurrences = await pool.query("SELECT wbs FROM tm_task WHERE title='Job A' ORDER BY scheduled_start");
+    assert.deepEqual(occurrences.rows.map(row => row.wbs), ["1", "2"]);
+    console.log("Booking and automatic recurring WBS passed");
     assert.equal((await pool.query("select count(*) from tm_booking")).rows[0].count, "8");
     await width();
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);

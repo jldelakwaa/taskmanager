@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Plus } from "lucide-react";
+import { LoaderCircle, Plus } from "lucide-react";
 import type { Resource } from "@/lib/dispatch";
 import { ResourceDialog } from "./dispatch-directory";
 import { Button } from "./ui/button";
@@ -10,6 +10,7 @@ import { SearchPicker } from "./ui/search-picker";
 
 export function ClientPicker({
   inline = false,
+  loading = false,
   clients,
   clientId,
   clientName,
@@ -18,6 +19,7 @@ export function ClientPicker({
   reload,
 }: {
   inline?: boolean;
+  loading?: boolean;
   clients: Resource[];
   clientId?: string;
   clientName: string;
@@ -32,7 +34,15 @@ export function ClientPicker({
   const options = clients.map((c) => ({ value: c.id, label: c.name }));
   if (value && !options.some((o) => o.value === value))
     options.unshift({ value, label: clientName || "Unavailable" });
-  const picker = (
+  const picker = loading ? (
+    <span
+      role="status"
+      aria-live="polite"
+      className="flex min-h-8 items-center gap-2 text-sm text-muted-foreground"
+    >
+      <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" /> Loading clients…
+    </span>
+  ) : (
     <SearchPicker
       variant={inline ? "outline" : "secondary"}
       compact={inline}
@@ -55,14 +65,14 @@ export function ClientPicker({
     <div className="min-w-0 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          <Label htmlFor={id}>Client</Label>
+          <Label htmlFor={loading ? undefined : id}>Client</Label>
           {inline && <div className="min-w-0 flex-1 basis-32 max-w-64">{picker}</div>}
         </div>
         <Button
           type="button"
           variant="link"
           className="h-auto gap-1 px-0 py-0 text-xs"
-          disabled={disabled}
+          disabled={loading || disabled}
           onClick={() => setAdding(true)}
         >
           <Plus aria-hidden className="size-3.5" />

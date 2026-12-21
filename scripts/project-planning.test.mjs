@@ -19,6 +19,15 @@ test('project planning validates company scope, dates, WBS and permissions with 
  project=await save('projects',project.id,{version:project.version,status:'On hold'});assert.equal(project.status,'On hold');assert.equal((await query('SELECT status FROM tm_task WHERE id=$1',[task.id])).rows[0].status,'Done');
  const snapshot=await readWorkspaceSnapshot(pool,'one','admin',{month:'2026-12'});assert.equal(snapshot.projects.find(row=>row.id===project.id).client_name,'Client');assert.equal(snapshot.tasks.find(row=>row.id===task.id).wbs,'1.2');
  await query("UPDATE tm_membership SET active=false WHERE workspace_id='one' AND user_id='member'");project=await save('projects',project.id,{version:project.version,clientName:'Updated client'});assert.equal(project.manager_id,'member');await assert.rejects(save('projects',regular.id,{version:regular.version,managerId:'member'}),rejected(400));
+ const second=await save('tasks',null,{title:'Next task',projectId:project.id});
+ assert.equal(second.wbs,'2');
+ const move={moveTask:{from:1,to:0,count:2,id:second.id,target:task.id,version:second.version,targetVersion:task.version}};
+ await assert.rejects(save('projects',project.id,move,'member'),rejected(403));
+ const ordered=await save('projects',project.id,move);
+ assert.equal(ordered.find(row=>row.id===task.id).wbs,'2');
+ assert.equal(ordered.find(row=>row.id===second.id).wbs,'1');
+ await assert.rejects(save('projects',project.id,move),rejected(409));
+ assert.equal((await query("SELECT before_value->>'wbs' AS previous FROM tm_activity WHERE task_id=$1 AND after_value->>'wbs'='2' AND event_type='task.updated'",[task.id])).rows[0].previous,'1.2');
  const history=(await query('SELECT count(*)::int AS n FROM tm_activity')).rows[0].n;await assert.rejects(save('projects',project.id,{version:1,status:'Completed'}),rejected(409));assert.equal((await query('SELECT count(*)::int AS n FROM tm_activity')).rows[0].n,history);
  }finally{await db.close();}
 });

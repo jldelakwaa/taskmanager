@@ -7,7 +7,7 @@ import {DispatchReadOnly,DispatchFields,RepeatSettings} from "./dispatch-fields"
 
 import { checklistStatus } from "@/lib/task-checklist-status.mjs";
 import type { ProgressChange } from "@/lib/task-progress-queue";
-import { projectWbsNumbers } from "@/lib/workspace-client";
+import { projectWbsNumbers, nextProjectWbs } from "@/lib/project-order.mjs";
 import { TaskActionsProvider, type NewTaskDefaults } from "./task-actions";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 import { namedField, reportFieldError } from "@/lib/form-validation";
@@ -153,7 +153,8 @@ function WorkspaceContent({
   const searchRef = useRef<HTMLInputElement>(null);
   const focusTableSearch = useRef(false);
   const roleNav = companyNavigation(role);
-  const currentNav = roleNav.find(item => item.href === pathname);
+  const navPath=pathname.startsWith("/admin/projects/") ? "/admin/projects" : pathname;
+  const currentNav = roleNav.find(item => item.href === navPath);
   const pageTitle = remote ? currentNav?.label || (page === "settings" ? "Account preferences" : "Tasks") : navItems.find((item) => item.id === page)!.label;
   const isTaskPage = ["overview", "tasks", "calendar", "reports"].includes(
     page,
@@ -286,7 +287,7 @@ function WorkspaceContent({
   const assignmentActions = remote ? <TaskAssignmentShortcuts assignee={assignee} onAssignee={value => {setAssignee(value);updateUrl({user:value});}} /> : undefined;
   return (
     <TaskActionsProvider progress={updateProgress} create={openNew} open={openTask} update={updateTask}><WorkspaceShell title={pageTitle} badge={!remote ? <Badge variant="outline" className="hidden border-current/30 bg-shell-header-foreground/10 text-inherit sm:inline-flex">Demo</Badge> : undefined} access={access} navigation={remote ? roleNav.filter(item => item.icon !== "settings").map(item => ({
-      id: item.href, label: item.label, icon: companyIcons[item.icon], active: pathname === item.href, href: item.href,
+      id: item.href, label: item.label, icon: companyIcons[item.icon], active: navPath === item.href, href: item.href,
       select: () => { if (item.href === "/tasks") setView({ path: item.href, view: "calendar" }); startNavigation(() => router.push(item.href)); },
     })) : visibleNav.map(item => ({ id: item.id, label: item.label, icon: item.icon, active: page === item.id, href: routed ? WORKSPACE_ROUTES[item.id] : undefined, count: item.id === "tasks" ? tasks.length : undefined, select: () => navigate(item.id) }))}
       headerActions={!isTaskPage ? refreshAction : undefined} taskMode={isTaskPage && page !== "reports"} calendarMode={calendarMode} navigating={navigating} showSearch={false} query={query} onQuery={setQuery} searchRef={searchRef}>
@@ -398,15 +399,20 @@ function TaskDialog({
   const [repeat,setRepeat]=useState<Task["repeat"]>();
   const [clock,setClock]=useState(task?.time ?? initialTime ?? "");
   const [finishClock,setFinishClock]=useState(task?.endTime ?? initialEndTime ?? "");
-  const timeHint = `All day if blank · ${directory.settings.timezone || "Asia/Manila"}`;
+  const timesRequired = !progressOnly && Boolean(dispatch || clock || finishClock);
+  const datesRequired = !progressOnly && (timesRequired || !!repeat);
+  const timeHint = `${dispatch ? "Clock-in to return" : "All day if blank"} · ${directory.settings.timezone || "Asia/Manila"}`;
 
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
-  const [wbs,setWbs]=useState(task?.wbs ?? "");
   const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
   const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
-  const showPlanning=!!planningProject && canAssign && !progressOnly;
+  const sameProject = task && chosenProject === (remote ? task.projectId : task.project);
+  const projectRows = chosenProject && (!remote || projectLoaded(chosenProject))
+    ? tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject) : null;
+  const wbs = sameProject ? task.wbs || (projectRows && projectWbsNumbers(projectRows)[task.id])
+    : projectRows && nextProjectWbs(projectRows);
   const projects = directory.projects.filter(
     (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );
@@ -445,8 +451,8 @@ function TaskDialog({
       subtasks:subtasks.map(item=>({...item,title:item.title.trim()})),status:task ? derivedStatus : "To do",priority:(form.get("priority") || source?.priority || "Low") as Task["priority"],
       assignee:canAssign ? String(form.get("assignee") || "") : userId || "",
       project:projectValue ? remote ? directory.projects.find(project=>project.id===projectValue)?.name || "Project" : projectValue : "No project",projectId:remote ? projectValue : undefined,
-      phase:showPlanning ? String(form.get("phase") || "").trim() : task&&(remote ? projectValue===task.projectId : projectValue===task.project) ? task.phase || "" : "",
-      wbs:showPlanning ? String(form.get("wbs") || "").trim() : task&&(remote ? projectValue===task.projectId : projectValue===task.project) ? task.wbs || "" : "",
+      phase:sameProject ? task.phase : "",
+      wbs:sameProject ? task.wbs : (!remote && wbs) || "",
       date,time:String(form.get("time") || ""),endTime:String(form.get("endTime") || ""),endDate:finish,dueDate:!task || finish!==initialEndDate ? finish : task.dueDate || "",
     };
   }
@@ -478,18 +484,17 @@ function TaskDialog({
             autoFocus={!progressOnly}
           />
         </FormField>
-        {showPlanning && <div className="grid gap-4 sm:grid-cols-2"><FormField label="Phase"><Input name="phase" onChange={()=>{dirty.current=true;}} maxLength={80} defaultValue={source?.phase || ""} placeholder="e.g. Site preparation" disabled={saving} /></FormField><FormField label="WBS"><Input name="wbs" maxLength={60} pattern="[0-9]{1,4}(\.[0-9]{1,4}){0,7}" title="Use numbers separated by dots, such as 1.2.3" value={wbs} onChange={event=>{dirty.current=true;setWbs(event.target.value);}} placeholder="e.g. 1.1" disabled={saving} /></FormField></div>}
         <FormField label="Description">{progressOnly ? <div role="textbox" aria-label="Description" aria-readonly="true" tabIndex={0} className="rounded-md border border-border p-3"><RichTextView doc={descriptionDoc} text={description} /></div> : <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc, text) => { dirty.current=true;setDescriptionDoc(doc); setDescription(text); }} />}</FormField>
         <input type="hidden" name="description" value={description} />
         <div className={task && !progressOnly ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>{task && !progressOnly && statusField}{priorityField}<FormField label="Color"><TaskColorPicker value={color} onChange={value=>{dirty.current=true;setColor(value);}} disabled={progressOnly || saving} /></FormField></div>
         <div className="grid gap-3 sm:grid-cols-[1.6fr_1fr_1fr]">
-          <FormField label="Date range"><DateRangePicker allowDeadline={!clock && !finishClock} start={startDate} end={endDate} disabled={progressOnly || saving}
+          <FormField label="Date range" required={datesRequired}><DateRangePicker required={datesRequired} allowDeadline={!datesRequired} start={startDate} end={endDate} disabled={progressOnly || saving}
             onChange={(from,to)=>{dirty.current=true;setStartDate(from);setEndDate(to);}} /></FormField>
-          <FormField label="Start time"><TimePicker name="time" onChange={event=>{dirty.current=true;setClock(event.target.value);}} disabled={progressOnly || saving}
+          <FormField label="Start time"><TimePicker name="time" required={timesRequired} onChange={event=>{dirty.current=true;setClock(event.target.value);}} disabled={progressOnly || saving}
               data-required-with="endTime" data-required-message="Choose a start time."
               defaultValue={task?.time ?? initialTime ?? ""} aria-description={timeHint}
             /></FormField>
-          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" onChange={event=>{dirty.current=true;setFinishClock(event.target.value);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" required={timesRequired} onChange={event=>{dirty.current=true;setFinishClock(event.target.value);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
               data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
               defaultValue={task?.endTime ?? initialEndTime ?? ""}
             /></FormField>
@@ -509,7 +514,7 @@ function TaskDialog({
           <DispatchFields schedule={schedule} date={startDate} endDate={endDate} start={clock} end={finishClock} taskId={task?.id} project={planningProject} value={dispatch} onChange={value=>{dirty.current=true;setDispatch(value)}}/>
         </fieldset>}
         {progressOnly && task?.dispatch && <DispatchReadOnly value={task.dispatch}/>}
-        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={chosenProject ? wbs || (task && (!remote || projectLoaded(chosenProject)) ? projectWbsNumbers(tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject))[task.id] : undefined) : undefined} items={subtasks} onChange={items=>{dirty.current=true;setSubtasks(items);}} progressOnly={progressOnly} disabled={saving} />}
+        {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={wbs || undefined} items={subtasks} onChange={items=>{dirty.current=true;setSubtasks(items);}} progressOnly={progressOnly} disabled={saving} />}
         {progressError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>Could not save checkbox changes. {progressError.message}</span><Button type="button" variant="outline" disabled={saving} onClick={()=>void retryProgress(progressError.id)}>Retry</Button><Button type="button" variant="ghost" disabled={saving} onClick={()=>discardProgress(progressError.id)}>Discard</Button></div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { dirty.current=false;onClose(); void refresh(); }}>Reload latest task</Button>}

@@ -153,7 +153,7 @@ function updateSummary(summary: WorkspaceSummary, before: Task | undefined, afte
 
 type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { birthday_month?: number; birthday_day?: number; user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
-type ProjectRow = { manager_id?: string | null; status?: import("./workspace-directory").Project["status"]; start_date?: string | null; target_date?: string | null; client_name?: string; site_address?: string; construction?: boolean; id: string; name: string; description: string; archived_at: string | null; version: number };
+type ProjectRow = { description_doc?: Task["descriptionDoc"]; manager_id?: string | null; status?: import("./workspace-directory").Project["status"]; start_date?: string | null; target_date?: string | null; client_name?: string; site_address?: string; construction?: boolean; id: string; name: string; description: string; archived_at: string | null; version: number };
 export type TaskRow = { dispatch?: Task["dispatch"]; occurrences?: TaskRow[]; phase?: string; wbs?: string; color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; loadedProjects?: string[]; staleProjects?: string[]; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[]; period?: TaskPeriod; summary?: WorkspaceSummary; notificationUnread?: number };
@@ -167,7 +167,7 @@ export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows
     settings: { companyId:workspace.id,slug:workspace.slug,logoUrl:workspace.logo_url||"",ownerUserId:workspace.owner_user_id,name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
     members: members.map((row, index) => ({ id: row.user_id, name: row.name, birthdayMonth: row.birthday_month, birthdayDay: row.birthday_day, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,
       initials: row.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(), color: ["blue", "purple", "orange"][index % 3] })),
-    projects: projects.map(row => ({managerId:row.manager_id || "",status:row.status || "Planning",startDate:row.start_date?.slice(0,10) || "",targetDate:row.target_date?.slice(0,10) || "",clientName:row.client_name || "",siteAddress:row.site_address || "",construction:row.construction || false,id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
+    projects: projects.map(row => ({descriptionDoc:row.description_doc || null,managerId:row.manager_id || "",status:row.status || "Planning",startDate:row.start_date?.slice(0,10) || "",targetDate:row.target_date?.slice(0,10) || "",clientName:row.client_name || "",siteAddress:row.site_address || "",construction:row.construction || false,id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
   };
   const tasks = rows.filter(row => !row.archived_at).map(row => mapTaskRow(row, directory));
   return { directory, tasks, role: workspace.viewer.role, userId: workspace.viewer.userId, ...(period ? { period } : {}), ...(summary ? { summary, summaries: { [summary.month]: summary } } : {}), ...(notificationUnread !== undefined ? { notificationUnread } : {}) };
@@ -229,7 +229,7 @@ export function taskMutation(task: Task, old: Task | undefined, timezone: string
     ...(role==="Admin" && JSON.stringify(task.dispatch ?? null)!==JSON.stringify(old?.dispatch ?? null) ? {dispatch:task.dispatch ?? null} : {}),
     ...(role==="Admin" && !old && task.repeat ? {repeat:task.repeat} : {}),
     version: task.version, title: task.title, description: task.description, descriptionDoc: task.descriptionDoc, color: task.color || "blue", status: role === "Member" && !old ? "To do" : task.status, priority: task.priority,
-    phase:task.phase || "",wbs:task.wbs || "",projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };
+    projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };
 }
 
 /** Clip timed work to a local calendar day and allocate lanes by visible overlap. */
@@ -299,21 +299,7 @@ export function groupTasksByPhase(tasks: Task[]) {
   return [...groups.values()].flat();
 }
 
-/** Display-only numbers for legacy tasks: reserve saved roots and use stable IDs for the rest. */
-export function projectWbsNumbers(tasks: Task[]): Record<string,string> {
-  const numbers: Record<string,string>={};
-  const roots=new Set(tasks.filter(task=>task.wbs).map(task=>Number(task.wbs!.split(".")[0])));
-  let next=1;
-  for(const task of [...tasks].sort((a,b)=>a.id.localeCompare(b.id))) {
-    if(task.wbs) {numbers[task.id]=task.wbs;continue;}
-    while(roots.has(next)) next++;
-    numbers[task.id]=String(next);roots.add(next++);
-  }
-  return numbers;
-}
-export function sortProjectTasks(tasks: Task[],numbers: Record<string,string>) {
-  return [...tasks].sort((a,b)=>(numbers[a.id] || a.wbs || "").localeCompare(numbers[b.id] || b.wbs || "",undefined,{numeric:true}) || a.id.localeCompare(b.id));
-}
+export {projectWbsNumbers, sortProjectTasks} from "./project-order.mjs";
 /** Construction duration is inclusive calendar days; midnight timed ends stay exclusive. */
 export function taskDurationDays(task: Task) {
   const start=ganttDay(task.date),end=ganttDay(taskScheduleEnd(task));

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { DIRECTORY_EVENT, DIRECTORY_KEY, parseDirectory, type AccessRole, type Directory } from "@/lib/workspace-directory";
 import { parseTasks, readStoredTasks, subscribeToTasks, storeTasks, STORAGE_KEY, type Task } from "@/lib/preview-tasks";
 import { loadWorkspace, taskMutation, applySavedTask, type TaskRow, workspaceRequest, WorkspaceRequestError, mapTaskRow, mergePeriodSnapshot, mergeProjectTasks, summarizeTasks, workspaceToday, type WorkspaceSummary, type WorkspaceSnapshot } from "@/lib/workspace-client";
+import {moveProjectRow} from "@/lib/project-order.mjs";
 import {ProgressRecovery} from "@/lib/task-progress-recovery";
 import {rebaseTaskEdit} from "@/lib/task-edit";
 import {checklistStatus} from "@/lib/task-checklist-status.mjs";
@@ -19,6 +20,7 @@ type Data = {
   saving: boolean; refreshing: boolean; error: string; conflict: boolean;
   refresh: () => Promise<void>;
   saveDirectory: (value: Directory) => Promise<boolean>;
+  moveTask: (project:string,rows:Task[],from:number,to:number)=>Promise<boolean>;
   saveTasks: (tasks: Task[], baseTask?:Task) => Promise<boolean>;
   enqueueProgress:(id:string,change:ProgressChange)=>void;
   progressPending:(id:string,subtaskId?:string)=>boolean;
@@ -63,7 +65,11 @@ function DemoData({ children, scope }: { children: ReactNode; scope: "public" | 
     try { storeTasks(value.map(task=>({...task,status:checklistStatus(task.status,task.subtasks)})), taskKey); setError(""); return true; }
     catch { setError("Your browser could not save this change. Allow browser storage and try again."); return false; }
   }
-  return <Context value={{ directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, projectLoaded: () => true, projectStale: () => false, loadProject: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks,enqueueProgress:(id,change)=>{const latest=readStoredTasks(taskKey);const rows=parseTasks(latest);void saveTasks(rows.map(task=>task.id!==id ? task : "status" in change ? {...task,status:change.status} : {...task,subtasks:task.subtasks?.map(item=>item.id===change.subtaskId ? {...item,done:change.done} : item)}));},progressPending:()=>false,syncStatus:"",progressErrors:[],retryProgress:async()=>{},discardProgress:()=>{} }}>{children}</Context>;
+  const moveTask: Data["moveTask"] = (_,rows,from,to) => {
+    const order = new Map(moveProjectRow(rows,from,to).map((task,i)=>[task.id,String(i+1)]));
+    return saveTasks(tasks.map(task=>order.has(task.id)?{...task,wbs:order.get(task.id)}:task));
+  };
+  return <Context value={{ moveTask,directory, tasks, remote: false, role: "Admin", userId: null, saving: false, refreshing: false, error, conflict: false, refresh: async () => {}, notificationUnread: 0, loadingTasks: false, ensureMonth: async () => true, projectLoaded: () => true, projectStale: () => false, loadProject: async () => true, loadTask: async id => tasks.find(task => task.id === id) || null, summaryFor: month => summarizeTasks(tasks,month,workspaceToday(directory.settings.timezone)), saveDirectory, saveTasks,enqueueProgress:(id,change)=>{const latest=readStoredTasks(taskKey);const rows=parseTasks(latest);void saveTasks(rows.map(task=>task.id!==id ? task : "status" in change ? {...task,status:change.status} : {...task,subtasks:task.subtasks?.map(item=>item.id===change.subtaskId ? {...item,done:change.done} : item)}));},progressPending:()=>false,syncStatus:"",progressErrors:[],retryProgress:async()=>{},discardProgress:()=>{} }}>{children}</Context>;
 }
 function RemoteData({ children, initialSnapshot }: { children: ReactNode; initialSnapshot?: WorkspaceSnapshot }) {
   const [snapshot, setSnapshotState] = useState<WorkspaceSnapshot | null>(initialSnapshot ?? null);
@@ -322,14 +328,20 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       if (projects.length) {
         const project = projects[0]; const existing = old.projects.find(item => item.id === project.id);
         return workspaceRequest(existing ? `/projects/${encodeURIComponent(project.id)}` : "/projects", existing ? "PATCH" : "POST", {
-          managerId:project.managerId || null,status:project.status || "Planning",startDate:project.startDate || null,targetDate:project.targetDate || null,clientName:project.clientName || "",siteAddress:project.siteAddress || "",construction:project.construction ?? true,name: project.name, description: project.description, archived: project.archived, version: project.version,
+          managerId:project.managerId || null,status:project.status || "Planning",startDate:project.startDate || null,targetDate:project.targetDate || null,clientName:project.clientName || "",siteAddress:project.siteAddress || "",construction:project.construction ?? true,name: project.name, description: project.description, descriptionDoc:project.descriptionDoc, archived: project.archived, version: project.version,
         });
       }
       return workspaceRequest("", "PATCH", { name: next.settings.name, description: next.settings.description, timezone: next.settings.timezone,
         weekStartsOn: next.settings.weekStartsOn, logoUrl:next.settings.logoUrl, version: next.settings.version });
     });
   }
-  return <Context value={{ directory: snapshot.directory, tasks: snapshot.tasks.map(task=>applyProgressView(task,progressView.find(view=>view.id===task.id&&view.scope===progressScope))), remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, notificationUnread: snapshot.notificationUnread || 0, loadingTasks, ensureMonth, loadTask, loadProject, projectLoaded: id => !!snapshot.loadedProjects?.includes(id), projectStale:id=>!!snapshot.staleProjects?.includes(id), summaryFor: month => snapshot.summaries?.[month] || (snapshot.summary?.month === month ? snapshot.summary : null), refresh: async () => { setRefreshing(true); await refresh(false,true); }, saveTasks, saveDirectory,enqueueProgress:(id,change)=>progress.enqueue(id,change),progressPending:(id,subtaskId)=>progressView.some(view=>view.id===id&&view.scope===progressScope&&view.pending&&(!subtaskId||Object.hasOwn(view.checks,subtaskId))),syncStatus:storageFailed ? "Device recovery unavailable. Keep this page open until changes save." : !online ? (progressView.some(view=>view.scope===progressScope&&view.pending) ? "Offline · Changes saved on this device" : "Offline") : progressView.some(view=>view.scope===progressScope&&view.waiting) ? "Reconnecting…" : "",progressErrors:progressView.filter(view=>view.scope===progressScope&&view.failed&&!view.pending).map(view=>({id:view.id,title:snapshot.tasks.find(task=>task.id===view.id)?.title || "Task",message:view.message})),retryProgress:id=>progress.retry(id),discardProgress:id=>progress.discard(id) }}>{children}</Context>;
+  const moveTask: Data["moveTask"] = (project,rows,from,to) => {
+    const source=rows[from],target=rows[to];
+    const moveTask={from,to,id:source.id,target:target.id,version:source.version,targetVersion:target.version,count:rows.length};
+    return mutate(()=>workspaceRequest<TaskRow[]>("/projects/"+encodeURIComponent(project),"PATCH",{moveTask}),
+      result=>setSnapshot(current=>current ? mergeProjectTasks(current,project,result) : current));
+  };
+  return <Context value={{ moveTask,directory: snapshot.directory, tasks: snapshot.tasks.map(task=>applyProgressView(task,progressView.find(view=>view.id===task.id&&view.scope===progressScope))), remote: true, role: snapshot.role, userId: snapshot.userId, saving, refreshing, error, conflict, notificationUnread: snapshot.notificationUnread || 0, loadingTasks, ensureMonth, loadTask, loadProject, projectLoaded: id => !!snapshot.loadedProjects?.includes(id), projectStale:id=>!!snapshot.staleProjects?.includes(id), summaryFor: month => snapshot.summaries?.[month] || (snapshot.summary?.month === month ? snapshot.summary : null), refresh: async () => { setRefreshing(true); await refresh(false,true); }, saveTasks, saveDirectory,enqueueProgress:(id,change)=>progress.enqueue(id,change),progressPending:(id,subtaskId)=>progressView.some(view=>view.id===id&&view.scope===progressScope&&view.pending&&(!subtaskId||Object.hasOwn(view.checks,subtaskId))),syncStatus:storageFailed ? "Device recovery unavailable. Keep this page open until changes save." : !online ? (progressView.some(view=>view.scope===progressScope&&view.pending) ? "Offline · Changes saved on this device" : "Offline") : progressView.some(view=>view.scope===progressScope&&view.waiting) ? "Reconnecting…" : "",progressErrors:progressView.filter(view=>view.scope===progressScope&&view.failed&&!view.pending).map(view=>({id:view.id,title:snapshot.tasks.find(task=>task.id===view.id)?.title || "Task",message:view.message})),retryProgress:id=>progress.retry(id),discardProgress:id=>progress.discard(id) }}>{children}</Context>;
 }
 export function useWorkspaceData() {
   const value = useContext(Context);

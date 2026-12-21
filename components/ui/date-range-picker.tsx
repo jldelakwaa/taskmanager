@@ -23,6 +23,7 @@ export function DateRangePicker({
   end,
   disabled,
   allowDeadline,
+  required,
   onChange,
 }: {
   id?: string;
@@ -30,6 +31,7 @@ export function DateRangePicker({
   end: string;
   disabled?: boolean;
   allowDeadline?: boolean;
+  required?: boolean;
   onChange: (from: string, to: string) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -73,7 +75,7 @@ export function DateRangePicker({
             type="button"
             variant="outline"
             disabled={disabled}
-            aria-description={label}
+            aria-description={required ? "Required. " + label : label}
             className="h-10 w-full min-w-0 justify-start gap-2 px-2 font-normal has-[>svg]:px-2"
           >
             <CalendarDays aria-hidden />
@@ -94,6 +96,11 @@ export function DateRangePicker({
             resetOnSelect
             autoFocus
             selected={range}
+            modifiers={{ firstPick: range?.from && !range.to ? range.from : false }}
+            modifiersClassNames={{
+              firstPick:
+                "[&>button]:bg-primary [&>button]:text-primary-foreground [&>button:hover]:bg-primary [&>button:hover]:text-primary-foreground",
+            }}
             defaultMonth={from || to}
             onSelect={(next) => {
               setRange(next);
@@ -125,8 +132,10 @@ export function DateRangePicker({
               day_button:
                 "size-[min(2.25rem,11vw)] rounded-md hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
               today: "font-bold underline underline-offset-4",
-              range_start: "rounded-l-md bg-primary text-primary-foreground",
-              range_end: "rounded-r-md bg-primary text-primary-foreground",
+              range_start:
+                "rounded-l-md bg-primary text-primary-foreground [&>button:hover]:bg-primary [&>button:hover]:text-primary-foreground",
+              range_end:
+                "rounded-r-md bg-primary text-primary-foreground [&>button:hover]:bg-primary [&>button:hover]:text-primary-foreground",
               range_middle: "bg-secondary text-secondary-foreground",
               outside: "opacity-50",
             }}

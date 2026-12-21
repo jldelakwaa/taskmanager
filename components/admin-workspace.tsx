@@ -1,6 +1,10 @@
 "use client";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { CompanySettings } from "./company-settings";
+import dynamic from "next/dynamic";
+import { RichTextLoading } from "./rich-text-loading";
+import { ClientDetails } from "./dispatch-fields";
+import { emptySite, type Site } from "@/lib/dispatch";
 import { ClientPicker } from "./client-picker";
 import { useSchedule } from "./use-schedule";
 import { workspaceToday } from "@/lib/workspace-client";
@@ -12,7 +16,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Label } from "./ui/label";
-import { FormField } from "./form-field";
+import { FormField, RequiredMark } from "./form-field";
 import { SearchPicker } from "./ui/search-picker";
 import { NativeSelect } from "./ui/native-select";
 
@@ -29,10 +33,14 @@ import { localId } from "@/lib/local-id";
 import { AccountRequests } from "./account-requests";
 import type { AccessRole, Member, Project } from "@/lib/workspace-directory";
 
+const RichTextEditor = dynamic(() => import("./rich-text-editor").then(m=>m.RichTextEditor), {
+  ssr:false,loading:()=><RichTextLoading />
+});
+
 export type AdminSection = "overview" | "users" | "accounts" | "projects" | "settings";
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
-export function AdminWorkspace({ section }: { section: AdminSection }) {
+export function AdminWorkspace({ section, projectId }: { section: AdminSection; projectId?:string }) {
   const { directory, saveDirectory, remote, saving, conflict, role: viewerRole, error: dataError } = useWorkspaceData();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -185,7 +193,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
         error={dataError || error}
       />}
       {section === "projects" && (
-        <ProjectsPanel onEdit={(project) => { setError(""); setEditingProject(project); }} />
+        <ProjectsPanel projectId={projectId} onEdit={(project) => { setError(""); setEditingProject(project); }} />
       )}
       {section === "settings" && (
         <section className="space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
@@ -200,7 +208,7 @@ export function AdminWorkspace({ section }: { section: AdminSection }) {
           </header>
           <form aria-busy={saving} onSubmit={saveSettings} onChangeCapture={() => { settingsVersion.current ??= directory.settings.version; }} className="grid min-w-0 gap-5"><fieldset disabled={saving} className="grid min-w-0 gap-5">
             <Label className="grid min-w-0 gap-2">
-              Company name
+              <span className="flex items-center gap-1">Company name<RequiredMark /></span>
               <Input
                 name="name"
                 required
@@ -372,9 +380,14 @@ function ProjectDialog({
   const clients=data?.resources.filter(r=>r.active && r.kind==="client") || [];
   const [clientName,setClientName]=useState(project?.clientName || "");
   const [clientId,setClientId]=useState<string | undefined>();
-  const [site,setSite]=useState(project?.siteAddress || "");
+  const [site,setSite]=useState<Site | null>(null);
+  const [description,setDescription]=useState(project?.description || "");
+  const [descriptionDoc,setDescriptionDoc]=useState(project?.descriptionDoc || null);
   const selected=clientId===undefined ? clients.find(c=>c.name===clientName) : clients.find(c=>c.id===clientId);
-  const sites=selected?.details.sites?.filter(s=>s.site) || [];
+  const sites=selected?.details.sites || [];
+  const savedAddress=project?.siteAddress || "";
+  const currentSite=site || sites.find(s=>s.site===savedAddress) || {...emptySite,site:savedAddress};
+  const options=savedAddress && !site && !sites.some(s=>s.site===savedAddress) && sites.length ? [currentSite,...sites] : sites;
 
   const id = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -388,42 +401,36 @@ function ProjectDialog({
       ...project,
       id: project?.id ?? localId(),
       name,
-      description: String(form.get("description") ?? "").trim(),
+      description:description.trim(),descriptionDoc,
       archived: project?.archived ?? false,
       managerId:String(form.get("managerId") || ""),status:project ? form.get("projectStatus") as NonNullable<Project["status"]> : "Planning",startDate,targetDate,
-      clientName:clean(String(form.get("clientName") || "")),siteAddress:String(form.get("siteAddress") || "").trim(),construction:project?.construction ?? true,
+      clientName:clean(clientName),siteAddress:currentSite.site,construction:project?.construction ?? true,
     });
   }
   return (
     <FormDialog title={project ? "Edit project details" : "Create a project"} closeLabel="Close project editor" busy={saving} fallbackFocus={()=>document.querySelector<HTMLElement>(project ? `[data-project-edit="${CSS.escape(project.id)}"]` : "[data-project-create]")} onClose={onClose} className="sm:max-w-2xl">
       <form onSubmit={submit} className="space-y-5">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-name`}>Project name</Label>
+        <FormField label="Project name">
           <Input id={`${id}-name`} name="name" required maxLength={80} defaultValue={project?.name} readOnly={!remote && Boolean(project)} autoFocus />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-description`}>Description</Label>
-          <Textarea id={`${id}-description`} name="description" rows={4} maxLength={300} defaultValue={project?.description} className="min-h-24 resize-y" />
-        </div>
+        </FormField>
+        <FormField label="Description">
+          <RichTextEditor doc={descriptionDoc} text={description} disabled={saving} onChange={(doc,text)=>{setDescriptionDoc(doc);setDescription(text);}} />
+        </FormField>
+        {remote ? <div className="space-y-1.5 rounded-lg border border-border bg-card px-3 py-2">
+          <ClientPicker inline loading={!data && !clientsError} clients={clients} clientName={clientName} clientId={selected?.id || clientId} disabled={saving || !data} reload={reload} onSelect={client=>{
+            setClientId(client?.id || "");
+            setClientName(client?.name || "");
+            setSite(client?.details.sites?.[0] || emptySite);
+          }}/>
+          <ClientDetails value={currentSite} sites={options} onSite={saving ? undefined : setSite}/>
+          {clientsError && <p role="alert">{clientsError} <Button type="button" variant="link" onClick={reload}>Retry</Button></p>}
+        </div> : <FormField label="Client"><Input name="clientName" maxLength={160} value={clientName} onChange={e=>setClientName(e.target.value)} disabled={saving}/></FormField>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0 space-y-2">
-            {remote ? <>
-              <ClientPicker clients={clients} clientName={clientName} clientId={selected?.id || clientId} disabled={saving || !data} reload={reload} onSelect={client=>{
-                setClientId(client?.id || "");
-                setClientName(client?.name || "");
-                setSite(client?.details.sites?.find(s=>s.site)?.site || "");
-              }}/>
-              <input type="hidden" name="clientName" value={clientName}/>
-            </> : <FormField label="Client"><Input name="clientName" maxLength={160} value={clientName} onChange={e=>setClientName(e.target.value)} disabled={saving}/></FormField>}
-            {clientsError && <p role="alert">{clientsError} <Button type="button" variant="link" onClick={reload}>Retry</Button></p>}
-          </div>
           <FormField label="Project manager"><SearchPicker name="managerId" aria-label="Project manager" title="Choose project manager" searchLabel="Search members" closeLabel="Close manager picker" defaultValue={project?.managerId || ""} noneLabel="Unassigned" disabled={saving} options={directory.members.filter(member=>member.active || member.id===project?.managerId).map(member=>({value:member.id,label:member.name}))} /></FormField>
           <FormField label="Project start"><Input name="startDate" type="date" defaultValue={project?.startDate || ""} disabled={saving} /></FormField>
           <FormField label="Target finish"><Input name="targetDate" type="date" defaultValue={project?.targetDate || ""} disabled={saving} data-revalidate-with="startDate" /></FormField>
         </div>
         {project && <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>}
-        {sites.length>1 && <FormField label="Saved site"><NativeSelect disabled={saving} value={sites.some(s=>s.site===site)?site:""} onChange={e=>setSite(e.target.value)}><option value="">Custom address</option>{sites.map((s,i)=><option key={i} value={s.site}>{s.site}</option>)}</NativeSelect></FormField>}
-        <FormField label="Site address"><Textarea name="siteAddress" rows={2} maxLength={500} value={site} onChange={e=>setSite(e.target.value)} disabled={saving} className="min-h-20 resize-y" /></FormField>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>

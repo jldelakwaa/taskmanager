@@ -3,7 +3,7 @@ import { autoTable } from "jspdf-autotable";
 import { pdfFonts } from "./daily-pdf";
 import type { Project, Member } from "./workspace-directory";
 import type { Task } from "./preview-tasks";
-import { groupTasksByPhase, projectWbsNumbers, sortProjectTasks, projectProgress, taskOverdueDays, taskDurationDays, ganttRange, ganttDay, ganttDate, projectGanttRange } from "./workspace-client";
+import { projectWbsNumbers, sortProjectTasks, projectProgress, taskOverdueDays, taskDurationDays, ganttRange, ganttDay, ganttDate, projectGanttRange } from "./workspace-client";
 
 const BLUE = [23, 78, 124] as const;
 const STATUS_COLORS: Record<Task["status"], [number, number, number]> = {
@@ -19,7 +19,7 @@ export async function buildProjectPdf(company: string, project: Project, tasks: 
   doc.setProperties({ title: `Project report - ${project.name}`, subject: "Project summary, task schedule and Gantt chart", author: company });
   const names = new Map(members.map(member => [member.id, member.name]));
   const progress = projectProgress(tasks, today), numbers = projectWbsNumbers(tasks);
-  const sorted = groupTasksByPhase(sortProjectTasks(tasks, numbers));
+  const sorted = sortProjectTasks(tasks, numbers);
   const width = doc.internal.pageSize.getWidth(), height = doc.internal.pageSize.getHeight(), margin = 32;
   const sections = new Map<number, string>();
   const tableStyles = { font: "NotoSans", fontSize: 8, cellPadding: 7, overflow: "linebreak" as const, lineColor: [216, 224, 232] as [number, number, number], lineWidth: 0.35, textColor: [40, 52, 66] as [number, number, number] };
@@ -57,7 +57,7 @@ export async function buildProjectPdf(company: string, project: Project, tasks: 
   doc.addPage();
   const detailRows = sorted.flatMap(task => {
     const duration = taskDurationDays(task), overdue = taskOverdueDays(task, today);
-    const main = [numbers[task.id], task.title + (task.phase ? `\nPhase: ${task.phase}` : ""), names.get(task.assignee) || "Unassigned", task.status,
+    const main = [numbers[task.id], task.title, names.get(task.assignee) || "Unassigned", task.status,
       `${task.date ? dateLabel(task.date) : "Unscheduled"}${task.time ? ` ${task.time}` : ""}`,
       `${dateLabel(task.endDate || task.dueDate)}${task.endTime ? ` ${task.endTime}` : ""}`, duration === null ? "-" : `${duration}d`, overdue ? `${overdue}d` : "-"];
     return [main, ...(task.subtasks || []).map((item, index) => [`${numbers[task.id]}.${index + 1}`, item.title, "", item.done ? "Done" : "To do", "", "", "", ""])];
@@ -90,7 +90,7 @@ export async function buildProjectPdf(company: string, project: Project, tasks: 
   const tickFormat = new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", ...(range.days <= 70 ? { month: "short", day: "numeric" } as const : { month: "short", year: "numeric" } as const) });
   autoTable(doc, {
     startY: 110, head: [["WBS / TASK", "STATUS", ""]],
-    body: sorted.length ? sorted.map(task => [`${numbers[task.id]}  ${task.title}${task.phase ? `\n${task.phase}` : ""}`, task.status, ""]) : [["No tasks yet", "-", ""]],
+    body: sorted.length ? sorted.map(task => [`${numbers[task.id]}  ${task.title}`, task.status, ""]) : [["No tasks yet", "-", ""]],
     styles: { ...tableStyles, minCellHeight: 38, valign: "middle" }, headStyles: { ...headStyles, minCellHeight: 46 },
     columnStyles: { 0: { cellWidth: 166 }, 1: { cellWidth: 78 }, 2: { cellWidth: chartWidth } },
     margin: margins, showHead: "everyPage", rowPageBreak: "avoid",
