@@ -694,9 +694,9 @@ in their existing semantic variants.
 
 ## Field dispatch
 
-Directory and Availability use the shared tabs, form controls, icon actions,
+People & Vehicles and Availability use Team’s blue brand tabs and card panels, form controls, icon actions,
 creation shortcuts and dialogs. Worker, Vehicle and Client shortcuts use the
-same blue CreateButton as Task. Keep manual time blocks separate from task
+same blue CreateButton as Task. Use the shared Switch for Can drive, Available only and edit-only Active. New records start active. Keep Position and Vehicle type free-form with case-insensitive suggestions. Keep manual time blocks separate from task
 bookings. Always include readable times and status alongside the timeline.
 
 Dispatch details expand inside the task dialog body. Assignee and Project stay

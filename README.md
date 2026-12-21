@@ -196,7 +196,7 @@ Preview the database changes with `pnpm workspace:check`. Apply migration
 015_dispatch.sql with `pnpm workspace:migrate` before enabling the pages.
 Existing tasks start with empty dispatch details.
 
-1. In Directory, a Company Admin can add workers, mark drivers, register
+1. In People & Vehicles, a Company Admin can add workers, mark drivers, register
    vehicles and save clients with multiple sites. Linking a worker to a
    member is optional. The link does not create an account or change access.
 2. In Availability, choose a company-local date and time window. Block leave

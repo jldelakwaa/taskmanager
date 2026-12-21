@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { Pencil, Trash2, Users, Truck, Building2 } from "lucide-react";
 import { emptySite, type Resource } from "@/lib/dispatch";
 import { workspaceRequest, workspaceToday } from "@/lib/workspace-client";
 import { useSchedule } from "./use-schedule";
@@ -10,11 +10,15 @@ import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { CreateButton } from "./ui/create-button";
-import { Checkbox } from "./ui/checkbox";
+import { Switch } from "./ui/switch";
+import { Badge } from "./ui/badge";
+import { Label } from "./ui/label";
+import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
+import { ResourceSearch, ResourceTabs } from "./dispatch-controls";
 import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 import { Textarea } from "./ui/textarea";
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Tabs, TabsContent } from "./ui/tabs";
 
 const labels = { person: "Worker", vehicle: "Vehicle", client: "Client" } as const;
 type Kind = Resource["kind"];
@@ -43,90 +47,126 @@ export function DirectoryPanel() {
         .includes(query.trim().toLowerCase()),
   );
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          value={kind}
-          onValueChange={(v) => {
-            setKind(v as Kind);
-            setQuery("");
-          }}
-        >
-          <TabsList>
-            <TabsTrigger value="person">Manpower</TabsTrigger>
-            <TabsTrigger value="vehicle">Vehicles</TabsTrigger>
-            <TabsTrigger value="client">Clients</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <CreateButton
-          disabled={!data}
-          item={labels[kind]}
-          onClick={() =>
-            setEditing({ id: "", version: 0, name: "", active: true, kind, details: { notes: "" } })
-          }
-        />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Workers can be scheduled without a sign-in. Manage account access in Team.
-      </p>
-      <Input
-        aria-label="Search directory"
-        placeholder="Search directory"
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
+    <Tabs
+      className="min-w-0 gap-4"
+      value={kind}
+      onValueChange={(value) => {
+        setKind(value as Kind);
+        setQuery("");
+      }}
+    >
+      <ResourceTabs
+        label="People & Vehicles"
+        items={[
+          ["person", "Manpower", Users],
+          ["vehicle", "Vehicles", Truck],
+          ["client", "Clients", Building2],
+        ]}
       />
-      {error ? (
-        <p role="alert">
-          {error} <Button onClick={reload}>Retry</Button>
-        </p>
-      ) : !rows ? (
-        <p role="status">Loading directory…</p>
-      ) : !rows.length ? (
-        <p className="text-sm text-muted-foreground">{query ? "No matches." : "No entries yet."}</p>
-      ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-          {rows.map((r) => {
-            const d = r.details,
-              action = "Edit " + r.name;
-            return (
-              <li key={r.id} className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-medium">
-                    {r.name}
-                    {!r.active && " (Inactive)"}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {[
-                      d.position,
-                      d.skills,
-                      d.driver && "Driver",
-                      d.plate,
-                      d.type,
-                      d.email,
-                      ...(d.sites || []).map((s) => [s.site, s.contact, s.phone].filter(Boolean).join(", ")),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title={action}
-                  aria-label={action}
-                  onClick={() => setEditing(r)}
-                >
-                  <Pencil />
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <TabsContent variant="card" className="min-w-0 space-y-4" value={kind}>
+        <div className="flex items-center gap-2">
+          <ResourceSearch
+            label={"Search " + labels[kind].toLowerCase() + "s"}
+            placeholder="Search…"
+            value={query}
+            onChange={setQuery}
+          />
+          <CreateButton
+            className="ml-auto"
+            disabled={!data}
+            item={labels[kind]}
+            onClick={() =>
+              setEditing({ id: "", version: 0, name: "", active: true, kind, details: { notes: "" } })
+            }
+          />
+        </div>
+        {error ? (
+          <p role="alert">
+            {error} <Button onClick={reload}>Retry</Button>
+          </p>
+        ) : !rows ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-border">
+            <Table className="table-fixed" aria-label={labels[kind] + "s"}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col" className="px-3">
+                    {labels[kind]}
+                  </TableHead>
+                  <TableHead scope="col" className="hidden px-3 md:table-cell">
+                    {{ person: "Position", vehicle: "Plate number", client: "Email" }[kind]}
+                  </TableHead>
+                  <TableHead scope="col" className="hidden px-3 md:table-cell">
+                    {{ person: "Skills", vehicle: "Vehicle type", client: "Sites & contacts" }[kind]}
+                  </TableHead>
+                  <TableHead scope="col" className="w-20 text-right px-3">
+                    Actions
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {!rows.length && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="p-6 text-center text-muted-foreground whitespace-normal"
+                    >
+                      {query ? "No matches." : "No " + labels[kind].toLowerCase() + "s yet."}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {rows.map((r) => {
+                  const d = r.details,
+                    action = "Edit " + r.name;
+                  const info = d.position || d.plate || d.email;
+                  const details =
+                    d.skills ||
+                    d.type ||
+                    d.sites?.map((s) => [s.site, s.contact, s.phone].filter(Boolean).join(" · ")).join("\n");
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell className="whitespace-normal wrap-anywhere px-3 py-3">
+                        <div className="flex flex-wrap items-center gap-2 font-medium">
+                          <span className="min-w-0">{r.name}</span>
+                          {d.driver && <Badge variant="progress">Driver</Badge>}
+                          {!r.active && <Badge variant="todo">Inactive</Badge>}
+                        </div>
+                        <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground md:hidden">
+                          {[info, details].filter(Boolean).join("\n")}
+                        </p>
+                      </TableCell>
+                      {[info, details].map((text, i) => (
+                        <TableCell
+                          key={i}
+                          className="hidden whitespace-pre-line wrap-anywhere px-3 py-3 md:table-cell"
+                        >
+                          {text || "—"}
+                        </TableCell>
+                      ))}
+                      <TableCell className="text-right px-3">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={action}
+                          aria-label={action}
+                          onClick={() => setEditing(r)}
+                        >
+                          <Pencil />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </TabsContent>
       {editing && (
         <ResourceDialog
           row={editing}
+          resources={data?.resources || []}
           close={() => setEditing(null)}
           saved={() => {
             setEditing(null);
@@ -134,13 +174,41 @@ export function DirectoryPanel() {
           }}
         />
       )}
-    </div>
+    </Tabs>
   );
 }
 
-function ResourceDialog({ row, close, saved }: { row: Resource; close: () => void; saved: () => void }) {
+function ResourceDialog({
+  row,
+  resources,
+  close,
+  saved,
+}: {
+  resources: Resource[];
+  row: Resource;
+  close: () => void;
+  saved: () => void;
+}) {
   const { directory } = useWorkspaceData();
   const { kind, details: d } = row;
+  const listId = useId();
+  const key = kind === "person" ? "position" : "type";
+  const suggestions = new Map<string, string>();
+  const clean = (value: string) => value.trim().replace(/\s+/gu, " ");
+  for (const r of resources) {
+    if (r.kind !== kind) continue;
+    const text = clean(r.details[key] || "");
+    if (text && !suggestions.has(text.toLowerCase())) suggestions.set(text.toLowerCase(), text);
+  }
+  const choices = (
+    <datalist id={listId}>
+      {Array.from(suggestions.values())
+        .sort((a, b) => a.localeCompare(b))
+        .map((text) => (
+          <option key={text} value={text} />
+        ))}
+    </datalist>
+  );
   const [sites, setSites] = useState(d.sites || [emptySite]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -148,6 +216,10 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
     event.preventDefault();
     if (busy) return;
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (kind !== "client") {
+      const text = clean(String(fields[key] || ""));
+      fields[key] = suggestions.get(text.toLowerCase()) ?? text;
+    }
     setBusy(true);
     setError("");
     try {
@@ -155,7 +227,7 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
         kind,
         version: row.version,
         name: fields.name,
-        active: !!fields.active,
+        active: !row.id || !!fields.active,
         details: {
           ...fields,
           driver: !!fields.driver,
@@ -173,7 +245,7 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
       title={(row.id ? "Edit " : "Add ") + labels[kind].toLowerCase()}
       busy={busy}
       onClose={close}
-      closeLabel="Close directory editor"
+      closeLabel="Close editor"
     >
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="min-w-0 space-y-4">
@@ -183,11 +255,21 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
           {kind === "person" && (
             <>
               <FormField label="Position">
-                <Input name="position" maxLength={160} defaultValue={d.position} />
+                <Input
+                  list={listId}
+                  autoComplete="off"
+                  name="position"
+                  maxLength={160}
+                  defaultValue={d.position}
+                />
               </FormField>
               <FormField label="Skills">
-                <Input name="skills" maxLength={300} defaultValue={d.skills} />
+                <Textarea rows={3} name="skills" maxLength={300} defaultValue={d.skills} />
               </FormField>
+              <Label className="flex min-h-9 items-center gap-3">
+                <Switch name="driver" defaultChecked={d.driver} disabled={busy} />
+                Can drive
+              </Label>
               <FormField label="Linked member (optional)">
                 <NativeSelect name="member" defaultValue={d.member || ""}>
                   <option value="">No account</option>
@@ -200,10 +282,6 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
                     ))}
                 </NativeSelect>
               </FormField>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox name="driver" defaultChecked={d.driver} />
-                Can drive
-              </label>
             </>
           )}
           {kind === "vehicle" && (
@@ -212,7 +290,7 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
                 <Input required name="plate" maxLength={40} defaultValue={d.plate} />
               </FormField>
               <FormField label="Vehicle type">
-                <Input name="type" maxLength={160} defaultValue={d.type} />
+                <Input list={listId} autoComplete="off" name="type" maxLength={160} defaultValue={d.type} />
               </FormField>
             </>
           )}
@@ -268,10 +346,13 @@ function ResourceDialog({ row, close, saved }: { row: Resource; close: () => voi
           <FormField label="Notes">
             <Textarea name="notes" maxLength={500} defaultValue={d.notes} />
           </FormField>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox name="active" defaultChecked={row.active} />
-            Active
-          </label>
+          {kind !== "client" && choices}
+          {row.id && (
+            <Label className="flex min-h-9 items-center gap-3">
+              <Switch name="active" defaultChecked={row.active} disabled={busy} />
+              Active
+            </Label>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

@@ -185,8 +185,7 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
           ) : (
             <p className="text-xs text-muted-foreground">
               {workers.filter((w) => !busy.has(w.id)).length} workers and{" "}
-              {vehicles.filter((v) => !busy.has(v.id)).length} vehicles available. Manage entries in
-              Directory.
+              {vehicles.filter((v) => !busy.has(v.id)).length} vehicles available.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2">

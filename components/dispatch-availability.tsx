@@ -1,6 +1,18 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { CalendarOff, Copy, Download, Pencil, Printer, RefreshCw, X } from "lucide-react";
+import {
+  Users,
+  Truck,
+  Car,
+  LayoutGrid,
+  CalendarOff,
+  Copy,
+  Download,
+  Pencil,
+  Printer,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { busyResources, localTime, dispatchText, mapUrl, type Booking, type Resource } from "@/lib/dispatch";
 import { workspaceRequest, workspaceToday, zonedInstant } from "@/lib/workspace-client";
 import { useSchedule } from "./use-schedule";
@@ -12,7 +24,11 @@ import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
-import { NativeSelect } from "./ui/native-select";
+import { Tabs, TabsContent } from "./ui/tabs";
+import { Switch } from "./ui/switch";
+import { Label } from "./ui/label";
+import { Badge } from "./ui/badge";
+import { ResourceTabs, ResourceSearch } from "./dispatch-controls";
 import { TimePicker } from "./ui/time-picker";
 import { Textarea } from "./ui/textarea";
 
@@ -53,6 +69,7 @@ export function AvailabilityPanel() {
     [end, setEnd] = useState("17:00");
   const [filter, setFilter] = useState("all"),
     [query, setQuery] = useState("");
+  const [free, setFree] = useState(false);
   const [blocking, setBlocking] = useState<Resource | null>(null);
   const [message, setMessage] = useState(""),
     [fallback, setFallback] = useState("");
@@ -64,10 +81,8 @@ export function AvailabilityPanel() {
     (r) =>
       r.active &&
       r.kind !== "client" &&
-      (filter === "all" ||
-        filter === r.kind ||
-        (filter === "driver" && r.details.driver) ||
-        (filter === "free" && busy && !busy.has(r.id))) &&
+      (filter === "all" || filter === r.kind || (filter === "driver" && r.details.driver)) &&
+      (!free || (busy && !busy.has(r.id))) &&
       [r.name, r.details.plate, r.details.type, r.details.skills, r.details.position]
         .join(" ")
         .toLowerCase()
@@ -147,151 +162,179 @@ export function AvailabilityPanel() {
   }
   return (
     <section className="min-w-0 space-y-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <FormField label="Date">
-          <Input
-            type="date"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setMessage("");
-              setFallback("");
-            }}
-          />
-        </FormField>
-        <FormField label="From">
-          <TimePicker value={start} onChange={(e) => setStart(e.target.value)} />
-        </FormField>
-        <FormField label="To">
-          <TimePicker value={end} onChange={(e) => setEnd(e.target.value)} />
-        </FormField>
-        <Button
-          size="icon"
-          variant="outline"
-          title="Refresh availability"
-          aria-label="Refresh availability"
-          onClick={reload}
-        >
-          <RefreshCw />
-        </Button>
-        <CreateButton
-          item="Task"
-          disabled={!busy || !data}
-          onClick={() => actions.create({ date, endDate: date, time: start, endTime: end })}
+      <Tabs className="min-w-0 gap-4" value={filter} onValueChange={setFilter}>
+        <ResourceTabs
+          label="Availability"
+          items={[
+            ["all", "All", LayoutGrid],
+            ["person", "Manpower", Users],
+            ["driver", "Drivers", Car],
+            ["vehicle", "Vehicles", Truck],
+          ]}
         />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {busy
-          ? "Availability uses the selected window. Bars show the full day from midnight to midnight in " +
-            zone +
-            "."
-          : "Choose a valid date and an end time after the start time."}
-      </p>
-      {error ? (
-        <p role="alert">
-          {error} <Button onClick={reload}>Retry</Button>
-        </p>
-      ) : !data ? (
-        date && <p role="status">Checking availability…</p>
-      ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input
-              type="search"
-              aria-label="Search resources"
-              placeholder="Name, skill or plate"
+        <TabsContent variant="card" value={filter} className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <ResourceSearch
+              label="Search resources"
+              placeholder="Search…"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
             />
-            <NativeSelect
-              aria-label="Filter resources"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">All resources</option>
-              <option value="person">Manpower</option>
-              <option value="driver">Drivers</option>
-              <option value="vehicle">Vehicles</option>
-              <option value="free">Available only</option>
-            </NativeSelect>
+            <Label className="min-h-9 max-[480px]:order-last max-[480px]:basis-full">
+              <Switch checked={free} onCheckedChange={setFree} />
+              Available only
+            </Label>
+            <CreateButton
+              className="ml-auto"
+              item="Task"
+              disabled={!busy || !data}
+              onClick={() => actions.create({ date, endDate: date, time: start, endTime: end })}
+            />
           </div>
-          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-            {!rows?.length && (
-              <li className="p-4 text-sm text-muted-foreground">
-                No matching resources. Add workers and vehicles in Directory.
-              </li>
-            )}
-            {rows?.map((r) => {
-              const items = data.bookings.filter((b) => b.resource_id === r.id);
-              const block = "Block time for " + r.name;
-              return (
-                <li key={r.id} className="space-y-1 p-4">
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 wrap-anywhere">
-                      <strong>{r.name}</strong>
-                      <span className="text-sm text-muted-foreground">
-                        {" "}
-                        {[r.details.plate, r.details.position, r.details.driver && "Driver", r.details.skills]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                    {busy && (
-                      <span
-                        className={
-                          busy.has(r.id) ? "text-sm font-medium" : "text-sm font-medium text-primary"
-                        }
-                      >
-                        {busy.has(r.id) ? "Busy" : "Available"}
-                      </span>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      title={block}
-                      aria-label={block}
-                      disabled={!busy || pending}
-                      onClick={() => setBlocking(r)}
-                    >
-                      <CalendarOff />
-                    </Button>
-                  </div>
-                  <Timeline items={items} date={date} zone={zone} />
-                  {items.map((b) => {
-                    const release = "Release " + b.reason + " for " + r.name;
-                    return (
-                      <div
-                        key={b.id}
-                        className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
-                      >
-                        {interval(b)} · {b.title || b.reason}
-                        {!b.task_id && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={release}
-                            title={release}
-                            disabled={pending}
-                            onClick={() => {
-                              if (window.confirm("Release " + interval(b) + " for " + r.name + "?"))
-                                void run(async () => {
-                                  await workspaceRequest("/resources/" + b.id, "PATCH", {
-                                    action: "release",
-                                  });
-                                  reload();
-                                });
-                            }}
-                          >
-                            <X />
-                          </Button>
+          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+            <div className="col-span-2 sm:w-44">
+              <FormField label="Date">
+                <Input
+                  type="date"
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setMessage("");
+                    setFallback("");
+                  }}
+                />
+              </FormField>
+            </div>
+            <FormField label="From">
+              <TimePicker value={start} onChange={(e) => setStart(e.target.value)} />
+            </FormField>
+            <FormField label="To">
+              <TimePicker value={end} onChange={(e) => setEnd(e.target.value)} />
+            </FormField>
+            <div className="col-span-2 flex items-center justify-between gap-3 sm:ml-auto">
+              <span className="text-xs text-muted-foreground">{zone}</span>
+              <Button
+                size="icon"
+                variant="ghost"
+                title="Refresh availability"
+                aria-label="Refresh availability"
+                onClick={reload}
+              >
+                <RefreshCw />
+              </Button>
+            </div>
+          </div>
+          {!busy && (
+            <p role="alert" className="text-sm text-destructive">
+              Choose a valid date and an end time after the start time.
+            </p>
+          )}
+          {error ? (
+            <p role="alert">
+              {error} <Button onClick={reload}>Retry</Button>
+            </p>
+          ) : !data ? (
+            date && <p role="status">Checking availability…</p>
+          ) : (
+            <>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                {!rows?.length && (
+                  <li className="p-4 text-sm text-muted-foreground">
+                    {data.resources.some((r) => r.active && r.kind !== "client")
+                      ? "No matches."
+                      : "Add workers or vehicles in People & Vehicles."}
+                  </li>
+                )}
+                {rows?.map((r) => {
+                  const items = data.bookings.filter((b) => b.resource_id === r.id);
+                  const block = "Block time for " + r.name;
+                  return (
+                    <li key={r.id} className="space-y-1 p-4">
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1 wrap-anywhere">
+                          <p className="font-medium">{r.name}</p>
+                          <span className="block text-xs text-muted-foreground">
+                            {[
+                              r.details.plate,
+                              r.details.type,
+                              r.details.position,
+                              r.details.driver && "Driver",
+                              r.details.skills,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                        {busy && (
+                          <Badge variant={busy.has(r.id) ? "hold" : "done"}>
+                            {busy.has(r.id) ? "Busy" : "Available"}
+                          </Badge>
                         )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={block}
+                          aria-label={block}
+                          disabled={!busy || pending}
+                          onClick={() => setBlocking(r)}
+                        >
+                          <CalendarOff />
+                        </Button>
                       </div>
-                    );
-                  })}
-                </li>
-              );
-            })}
-          </ul>
+                      {items.length > 0 && (
+                        <>
+                          <Timeline items={items} date={date} zone={zone} />
+                          <div
+                            aria-hidden
+                            className="flex justify-between text-xs tabular-nums text-muted-foreground"
+                          >
+                            {["00", "06", "12", "18", "24"].map((t) => (
+                              <span key={t}>{t}:00</span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      {items.map((b) => {
+                        const release = "Release " + b.reason + " for " + r.name;
+                        return (
+                          <div
+                            key={b.id}
+                            className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
+                          >
+                            {interval(b)} · {b.title || b.reason}
+                            {!b.task_id && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={release}
+                                title={release}
+                                disabled={pending}
+                                onClick={() => {
+                                  if (window.confirm("Release " + interval(b) + " for " + r.name + "?"))
+                                    void run(async () => {
+                                      await workspaceRequest("/resources/" + b.id, "PATCH", {
+                                        action: "release",
+                                      });
+                                      reload();
+                                    });
+                                }}
+                              >
+                                <X />
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
+      {data && (
+        <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-auto text-lg font-semibold">Daily deployment</h2>
             {(
@@ -359,7 +402,7 @@ export function AvailabilityPanel() {
               </article>
             ))}
           </div>
-        </>
+        </section>
       )}
       {blocking && (
         <BlockDialog

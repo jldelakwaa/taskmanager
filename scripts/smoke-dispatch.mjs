@@ -94,23 +94,67 @@ try {
   }
   try {
     await page.goto(origin + "/admin/directory");
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((value) => localStorage.setItem("coliconstruct-theme", value), theme);
+      for (const path of ["/admin/availability", "/admin/directory"]) {
+        await page.goto(origin + path);
+        await page.locator('[data-slot="tabs-list"][data-variant="brand"]').waitFor();
+        for (const w of [1280, 320, 390]) {
+          await page.setViewportSize({ width: w, height: 800 });
+          await width();
+          assert.ok(
+            await page.locator(".workspace-topbar h1").evaluate((el) => el.scrollWidth <= el.clientWidth),
+          );
+          assert.ok(await page.getByRole("tablist").evaluate((el) => el.scrollWidth <= el.clientWidth));
+        }
+      }
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
     await btn("Add worker").click();
     await field("Name").fill("Alex");
-    await field("Can drive").check();
+    assert.equal(await page.getByRole("switch", { name: "Active" }).count(), 0);
+    await field("Position").fill("Field Tech");
+    await field("Skills").fill("Welding\nRepairs");
+    assert.equal(await field("Skills").evaluate((node) => node.tagName), "TEXTAREA");
+    await page.getByRole("switch", { name: "Can drive" }).click();
     await btn("Save").click();
     await btn("Edit Alex").waitFor();
     await width();
     await btn("Add worker").click();
     await field("Name").fill("Jamie");
-    await field("Can drive").check();
+    assert.deepEqual(
+      await field("Position").evaluate((node) => Array.from(node.list.options, (o) => o.value)),
+      ["Field Tech"],
+    );
+    await field("Position").fill("FIELD   tech");
+    await page.getByRole("switch", { name: "Can drive" }).click();
+    await btn("Save").click();
+    await btn("Edit Jamie").click();
+    assert.equal(await field("Position").inputValue(), "Field Tech");
+    assert.equal(await page.getByRole("switch", { name: "Active" }).getAttribute("aria-checked"), "true");
+    assert.equal(await field("Position").evaluate((node) => node.list.options.length), 1);
     await btn("Save").click();
     await btn("Edit Jamie").waitFor();
     await page.getByRole("tab", { name: "Vehicles" }).click();
     await btn("Add vehicle").click();
     await field("Name").fill("Van");
+    await field("Vehicle type").fill("Service Van");
     await field("Plate number").fill("AAA 123");
     await btn("Save").click();
     await btn("Edit Van").waitFor();
+    await btn("Add vehicle").click();
+    assert.deepEqual(
+      await field("Vehicle type").evaluate((node) => Array.from(node.list.options, (o) => o.value)),
+      ["Service Van"],
+    );
+    await field("Vehicle type").fill("SERVICE VAN");
+    await field("Name").fill("Van B");
+    await field("Plate number").fill("CCC 456");
+    await btn("Save").click();
+    await btn("Edit Van B").click();
+    assert.equal(await field("Vehicle type").inputValue(), "Service Van");
+    await btn("Save").click();
+    await btn("Edit Van B").waitFor();
     await page.getByRole("tab", { name: "Clients" }).click();
     await btn("Add client").click();
     await field("Name").fill("Client A");
@@ -125,6 +169,13 @@ try {
     await btn("Block time for Alex").click();
     await btn("Block time").click();
     await btn("Release Leave for Alex").waitFor();
+    await page.getByRole("tab", { name: "Drivers" }).click();
+    await page.getByRole("switch", { name: "Available only" }).click();
+    assert.equal(await btn("Block time for Alex").count(), 0);
+    assert.equal(await btn("Block time for Van").count(), 0);
+    await btn("Block time for Jamie").waitFor();
+    await page.getByRole("switch", { name: "Available only" }).click();
+    await page.getByRole("tab", { name: "All", exact: true }).click();
     page.once("dialog", (d) => d.accept());
     await btn("Release Leave for Alex").click();
     await btn("Release Leave for Alex").waitFor({ state: "hidden" });

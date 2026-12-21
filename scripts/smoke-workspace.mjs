@@ -213,7 +213,7 @@ try {
   await adminPage.evaluate(() => { window.testSidebar = document.querySelector(".workspace-sidebar"); });
   for (const [label, path, heading] of [
     ["Tasks", "/tasks", "Tasks"], ["Projects", "/admin/projects", "Projects"],
-    ["Directory", "/admin/directory", "Directory"], ["Availability", "/admin/availability", "Availability"],
+    ["People & Vehicles", "/admin/directory", "People & Vehicles"], ["Availability", "/admin/availability", "Availability"],
     ["Team", "/admin/users", "Team"], ["Settings", "/admin/settings", "Settings"],
     ["Overview", "/admin", "Overview"],
   ]) {
