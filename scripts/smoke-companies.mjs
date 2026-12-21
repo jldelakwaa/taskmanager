@@ -1,3 +1,4 @@
+import { pickTaskDates } from "./pick-task-dates.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -189,7 +190,7 @@ try {
     const projectPicker = page.getByRole("dialog", { name: "Choose a project", exact: true });
     await projectPicker.getByRole("textbox", { name: "Search projects" }).fill(`${title} project`);
     await projectPicker.getByRole("button", { name: `${title} project`, exact: true }).click();
-    await dialog.locator('input[name="date"]').fill("");
+    await pickTaskDates(dialog, "");
     if (title === "Alpha private task") {
       await dialog.getByRole("button", { name: "Assignee", exact: true }).click();
       const assigneePicker = page.getByRole("dialog", { name: "Choose an assignee", exact: true });

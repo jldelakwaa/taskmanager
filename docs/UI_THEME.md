@@ -14,7 +14,7 @@ migrate existing interfaces when editing them.
 - `components/form-field.tsx`: shared labels and help text associated with real form controls.
 - `components/projects-panel.tsx` and `ProjectDialog` in
   `components/admin-workspace.tsx`: the first migrated page and form.
-- `components/task-views.tsx`: task filters, board, table, and calendar using
+- `components/task-views.tsx`: task filters, daily, table, and calendar using
   shared controls and the existing workspace save/navigation handlers.
 - `components/workspace-shell.tsx`: persistent desktop navigation, mobile Sheet,
   header search, account links, skip link, and workspace content layout.
@@ -106,8 +106,8 @@ Completed foundation:
   Mobile member/invitation tables keep their action column visible.
 - Member deactivation and invitation revocation use confirmation dialogs.
 - Company ownership controls use shared fields/buttons and preserve atomic handover.
-- Tasks board/table, filters and calendar navigation.
-  Board cards stack on phones. Monthly and daily rows keep all actions visible on mobile.
+- Task table, filters and calendar navigation.
+  Monthly and daily rows keep all actions visible on mobile.
 - Task status selects and drag/drop preserve the same save and permission paths.
 - Tasks and Projects have no archive/restore controls or archived-list filters.
   Preserve existing archived records and immutable history in storage.
@@ -269,7 +269,7 @@ Local component customizations to preserve when updating registry components:
 
 - Tasks defaults to Calendar. Table, Daily, Calendar and Board are direct choices
   in the same view selector.
-- Table/Board open at the current company month. Scheduled spans and due dates
+- Table open at the current company month. Scheduled spans and due dates
   place tasks in a month. Unfinished task defaults on and retains
   earlier To do, In progress and On Hold work, including work without a deadline.
   Unscheduled tasks remain available. Completed older work stays in its month.
@@ -333,7 +333,7 @@ Local component customizations to preserve when updating registry components:
 - Keep Duration after assignment shortcuts on the left, the date picker centered,
   and Unfinished task immediately before Today on the right. Use the shared 36px
   control height and one row on desktop; allow wrapping on small screens. Unfinished task
-  retains earlier unfinished work in Table/Board and the Calendar task list.
+  retains earlier unfinished work in Table and the Calendar task list.
 - Subtasks are a task-owned checklist (50 items, 200 characters per title).
   Admins manage items; assigned members can update completion only. Drafts save
   with the parent form; inline checks use the same versioned save path. Include
@@ -390,7 +390,7 @@ Use the suites' temporary databases; do not write production data for a UI check
   dragging a bar preserves the grabbed date's position within its duration.
 
 - Task colors use a shared seven-color palette with paired light/dark tokens.
-  Color sits beside status/priority and colors calendar, board, and queue cards.
+  Color sits beside status/priority and colors calendar and queue cards.
 - Task descriptions use a lazy-loaded Tiptap editor with shared toolbar buttons.
   Store a validated document alongside canonical plain text; render rich content
   through React without arbitrary HTML. Legacy notes and plain-text exports stay.
@@ -409,8 +409,8 @@ Use the suites' temporary databases; do not write production data for a UI check
 - The header Settings menu contains workspace settings (Company Admin only),
   account settings and sign out. Account settings also stays in the sidebar.
   Workspace settings is removed from sidebar navigation; direct routes retain permissions.
-- Tasks opens in Calendar, with view buttons ordered Table, Daily, Calendar, Board.
-  Clicking the selected view preserves its filters. Table and Board share search
+- Tasks opens in Calendar, with view buttons ordered Table, Daily, Calendar.
+  Clicking the selected view preserves its filters. Table contains search
   and filters. Calendar retains project selection and clears hidden filters.
   Daily keeps its own controls. Assignment shortcuts remain.
   Table keeps + Task at the right of its search/refresh row. Omit the separate
@@ -606,18 +606,9 @@ transient failures automatically. Limit recovery reads and writes to three at a 
 use 20-second request timeouts, and retry transient failures every 15 seconds while online.
 Keep connection feedback in the header; show device-storage failures honestly.
 
-Task forms preserve recoverable drafts on this device, including rich text and checklist
-edits. Review drafts explicitly before saving; never automatically submit a recovered
-creation or overwrite newer server metadata. Successful saves and explicit discard clear
-the draft. Storage keys include company, account and role; never show another account's
-draft. Closing a dirty editor keeps its draft available for review.
-Persist controlled form drafts after their change handlers update state; do not force
-parent renders during input capture, which can reset typed checklist values. Validate
-before setting a form's pending state so invalid fields retain focus and browser popups.
-On narrow screens, use the connection icon with accessible status text and a tooltip.
-Inline task metadata edits (priority, status and schedules) also retain a reviewable
-Task details draft until the server confirms their save. Recovery never silently submits
-metadata; keep the draft recovery prompt hidden during healthy in-flight saves.
+Task editor values only live in the open form. Preserve inputs while retrying a failed
+save. Closing the form abandons changes. Offline progress recovery for checkboxes stays
+independent of task forms.
 
 Refresh data uses an icon-only ghost button, including in the page header; retain its
 accessible label, tooltip, disabled state and spinning icon while refreshing. Project
@@ -629,11 +620,7 @@ Keep Table, Daily and Calendar date pickers centered at the same position and si
 shrinking or vertically shifting the picker. On mobile, dates occupy the first row and
 secondary controls follow. Task table subtasks remain visible by default.
 
-Rich text editable-state initialization must not emit content updates. Task drafts
-compare editable content with normalized empty defaults and equivalent plain/rich text,
-not versions, derived timestamps or project display names. Merely opening/focusing a
-task must not create a draft. Filter legacy no-op drafts while retaining actual edits;
-reverting changes made in the current editor clears that editor's saved draft.
+Rich text editable-state initialization must not emit content updates.
 
 Project creation asks for the name, description, client/manager, dates and site address.
 Only the name is required. Group client/manager and start/target dates in paired rows.
@@ -673,7 +660,7 @@ tokens stay in the original tab and never appear in authentication query paramet
 Below 768 px, monthly and daily task rows stack assignee, status, priority and
 schedule under the task name. Keep the completion and edit actions within reach
 and retain the header sort controls. The schedule editor stays within the viewport
-when a failed save adds a draft or warning above the task.
+when a failed save adds a warning above the task.
 
 Personal preferences live at `/account`. The old `/settings` link redirects there.
 Keep profile, birthday, appearance and password settings available independently
@@ -686,7 +673,7 @@ remains under `/admin/settings`.
 Use the shared `CreateButton` from `components/ui/create-button.tsx` for shortcuts
 that open a creation form. Use the default blue primary button with a single
 Plus icon and a noun (Task, Project, Member, Invitation or Company). Table,
-Daily, Board, the calendar day dialog and expanded projects use + Task.
+Daily, the calendar day dialog and expanded projects use + Task.
 Keep compact calendar cells and project row actions icon-only with matching
 accessible names and tooltips. Form submissions retain verb labels such as
 Create task. Keep secondary controls, checklist editing and destructive actions
@@ -694,12 +681,37 @@ in their existing semantic variants.
 
 ## Field dispatch
 
-People & Vehicles and Availability use Team’s blue brand tabs and card panels, form controls, icon actions,
+Manpower & Vehicles uses Team’s blue brand tabs and card panels, form controls, icon actions,
 creation shortcuts and dialogs. Worker, Vehicle and Client shortcuts use the
 same blue CreateButton as Task. Use the shared Switch for Can drive, Available only and edit-only Active. New records start active. Keep Position and Vehicle type free-form with case-insensitive suggestions. Keep manual time blocks separate from task
 bookings. Always include readable times and status alongside the timeline.
 
-Dispatch details expand inside the task dialog body. Assignee and Project stay
+Dispatch expands inside the task dialog body. Assignee and Project stay
 in the fixed footer with their labels. The assignee owns progress, while crew
 and driver selections refer to directory records. Members see the dispatch
-summary on assigned tasks. Company Admins manage resources and scheduling.
+summary on assigned tasks. Company Admins manage records and scheduling in Manpower & Vehicles. Clients has its own page.
+Project rows show the client and project dates beside the name with wrapping and spacing.
+The project form copies the chosen client and site into editable project details.
+
+Manpower & Vehicles uses shared tables for availability and daily deployment. On narrow
+screens, stack details beneath each name and keep the action buttons reachable. Align
+Show inactive and Available only, in that order, with the tabs where space permits.
+Place the compact date and time filters on the left and search above the create
+actions on the right. Worker Skills uses the shared rich-text editor and viewer.
+Create tasks from Tasks. The worker form uses the footer member picker and places Can
+drive next to Position. Dispatch and project client selection use searchable dialogs.
+
+The task creation header places Additional settings immediately before Close.
+Repeatable settings take effect on Apply. Worker, driver and vehicle pickers
+support multiple selections with search, Apply and cancel. Busy assignments
+can be removed but cannot be added. Projects and dispatch share the Client
+picker and Add client shortcut. Saving a new client leaves the parent form open.
+
+Dispatch shows saved site and contact information as bullets beneath the client picker.
+Workers, Drivers and Vehicles each have a card with a vertical list. Keep the three
+cards in one row on wider screens and stack them on phones. Display existing worker
+roles as text and use the card header actions to change assignments.
+
+The task schedule uses a single range picker beside Start time and End time.
+Use this day selects a single day. Due only sets a deadline for untimed tasks.
+Dispatch matches the Subtasks heading size and uses an outlined client picker.

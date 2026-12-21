@@ -1,22 +1,118 @@
 "use client";
-import { X } from "lucide-react";
+import { useState } from "react";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { AssignmentCard, DispatchPicker } from "./dispatch-picker";
+import { ClientPicker } from "./client-picker";
+import { Settings2 } from "lucide-react";
 import {
   busyResources,
+  selectedDrivers,
+  selectedVehicles,
   dispatchText,
   emptySite,
   mapUrl,
   type Dispatch,
   type Repeat,
-  type Resource,
+  type Site,
 } from "@/lib/dispatch";
-import { workspaceToday } from "@/lib/workspace-client";
-import { useSchedule } from "./use-schedule";
+
+import type { useSchedule } from "./use-schedule";
 import { FormField } from "./form-field";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
+import { SearchPicker } from "./ui/search-picker";
 import { NativeSelect } from "./ui/native-select";
 import { TimePicker } from "./ui/time-picker";
+
+function ClientDetails({
+  value,
+  sites = [],
+  onSite,
+}: {
+  value: Dispatch;
+  sites?: Site[];
+  onSite?: (site: Site) => void;
+}) {
+  const { site, contact, phone } = value;
+  const canChoose = sites.length > 1 && onSite;
+  if (!site && !contact && !phone && !canChoose) return null;
+  const index = sites.findIndex((s) => s.site === site && s.contact === contact && s.phone === phone);
+  return (
+    <ul
+      aria-label="Client details"
+      className="list-disc pl-5 space-y-0.5 text-sm leading-5 wrap-anywhere marker:text-primary"
+    >
+      {(site || canChoose) && (
+        <li>
+          <span className="text-muted-foreground">Site </span>
+          {canChoose ? (
+            <SearchPicker
+              name="dispatchSite"
+              aria-label="Saved site"
+              title="Choose a site"
+              searchLabel="Search sites"
+              closeLabel="Close site picker"
+              variant="link"
+              allowClear={false}
+              value={String(index)}
+              noneLabel={site || "Choose site"}
+              options={sites.map((s, i) => ({
+                value: String(i),
+                label: s.site || s.contact || s.phone || "Site " + (i + 1),
+              }))}
+              onValueChange={(id) => onSite(sites[Number(id)])}
+            />
+          ) : (
+            site
+          )}
+        </li>
+      )}
+      {contact && (
+        <li>
+          <span className="text-muted-foreground">Contact </span>
+          {contact}
+        </li>
+      )}
+      {phone && (
+        <li>
+          <span className="text-muted-foreground">Phone </span>
+          {phone}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function crewMembers(value: Dispatch) {
+  return value.crew.map((w) => ({ id: w.id, name: w.name || "Unavailable", role: w.role }));
+}
+
+export function DispatchReadOnly({ value }: { value: Dispatch }) {
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1 rounded-lg border border-border p-3 text-sm wrap-anywhere">
+        <p className="font-medium">{value.client || "Dispatch"}</p>
+        <ClientDetails value={value} />
+        {value.site && (
+          <a className="text-primary underline" href={mapUrl(value.site)} target="_blank" rel="noreferrer">
+            Open in Google Maps
+          </a>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3 text-sm">
+        {value.departure && <span>Departure {value.departure}</span>}
+        {value.arrival && <span>Expected arrival {value.arrival}</span>}
+        {value.completion && <span>Expected finish {value.completion}</span>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <AssignmentCard label="Workers" selected={crewMembers(value)} />
+        <AssignmentCard label="Drivers" selected={selectedDrivers(value)} />
+        <AssignmentCard label="Vehicles" selected={selectedVehicles(value)} />
+      </div>
+    </div>
+  );
+}
 
 export function DispatchSummary({ value }: { value: Dispatch }) {
   return (
@@ -31,49 +127,102 @@ export function DispatchSummary({ value }: { value: Dispatch }) {
   );
 }
 
-export function RepeatFields({ value, onChange }: { value?: Repeat; onChange: (value?: Repeat) => void }) {
+export function RepeatSettings({
+  value: current,
+  onChange: apply,
+  disabled,
+}: {
+  value?: Repeat;
+  onChange: (value?: Repeat) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, onChange] = useState(current);
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <FormField label="Repeat">
-        <NativeSelect
-          value={value?.frequency || ""}
-          onChange={(e) =>
-            onChange(
-              e.target.value
-                ? { frequency: e.target.value as Repeat["frequency"], count: value?.count || 2 }
-                : undefined,
-            )
-          }
+    <>
+      <Button
+        type="button"
+        aria-label="Additional settings"
+        title="Additional settings"
+        variant="ghost"
+        size="icon"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          onChange(current);
+          setOpen(true);
+        }}
+        className="relative text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+      >
+        <Settings2 aria-hidden />
+        {current && (
+          <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-primary-foreground" />
+        )}
+      </Button>
+      {open && (
+        <FormDialog
+          title="Additional settings"
+          closeLabel="Close additional settings"
+          onClose={() => setOpen(false)}
         >
-          <option value="">Does not repeat</option>
-          <option value="daily">Daily</option>
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
-        </NativeSelect>
-      </FormField>
-      {value && (
-        <>
-          <FormField label="Total tasks">
-            <Input
-              type="number"
-              min={2}
-              max={26}
-              required
-              value={value.count || ""}
-              onChange={(e) => onChange({ ...value, count: Number(e.target.value) })}
-            />
-          </FormField>
-          <p className="text-xs text-muted-foreground sm:col-span-2">
-            Creates 2–26 independent tasks including this one. Leave WBS blank. A conflict cancels the entire
-            series.
-          </p>
-        </>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              apply(value);
+              setOpen(false);
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Repeatable">
+                <NativeSelect
+                  value={value?.frequency || ""}
+                  onChange={(e) =>
+                    onChange(
+                      e.target.value
+                        ? { frequency: e.target.value as Repeat["frequency"], count: value?.count || 2 }
+                        : undefined,
+                    )
+                  }
+                >
+                  <option value="">Does not repeat</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </NativeSelect>
+              </FormField>
+              {value && (
+                <>
+                  <FormField label="Total tasks">
+                    <Input
+                      type="number"
+                      min={2}
+                      max={26}
+                      required
+                      value={value.count || ""}
+                      onChange={(e) => onChange({ ...value, count: Number(e.target.value) })}
+                    />
+                  </FormField>
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
+                    Creates 2–26 independent tasks including this one. Leave WBS blank. A conflict cancels the
+                    entire series.
+                  </p>
+                </>
+              )}
+            </div>
+            <FormDialogFooter>
+              <Button type="submit">Apply</Button>
+            </FormDialogFooter>
+          </form>
+        </FormDialog>
       )}
-    </div>
+    </>
   );
 }
 
 type Props = {
+  schedule: ReturnType<typeof useSchedule>;
   date: string;
   endDate: string;
   start: string;
@@ -83,8 +232,18 @@ type Props = {
   value?: Dispatch | null;
   onChange: (d: Dispatch | null) => void;
 };
-export function DispatchFields({ date, endDate, start, end, taskId, project, value: d, onChange }: Props) {
-  const { data, error, reload, zone } = useSchedule(d ? date || workspaceToday() : "");
+export function DispatchFields({
+  schedule,
+  date,
+  endDate,
+  start,
+  end,
+  taskId,
+  project,
+  value: d,
+  onChange,
+}: Props) {
+  const { data, error, reload, zone } = schedule;
   const busy = data && date === endDate ? busyResources(data.bookings, date, start, end, zone, taskId) : null;
   const active = data?.resources.filter((r) => r.active) || [];
   const clients = active.filter((r) => r.kind === "client");
@@ -94,34 +253,22 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
   const update = (patch: Partial<Dispatch>) => {
     if (d) onChange({ ...d, ...patch });
   };
-  function options(rows: Resource[], selected = "", name = "") {
-    return (
-      <>
-        {selected && !rows.some((r) => r.id === selected) && (
-          <option value={selected}>{name || "Unavailable"}</option>
-        )}
-        {rows.map((r) => (
-          <option key={r.id} value={r.id} disabled={busy?.has(r.id)}>
-            {[r.name, r.details.plate, r.details.position, busy?.has(r.id) ? "Busy" : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          </option>
-        ))}
-      </>
-    );
-  }
+  const drivers = d ? selectedDrivers(d) : [];
+  const vans = d ? selectedVehicles(d) : [];
+  const driverIds = drivers.map((r) => r.id);
+  const vehicleIds = vans.map((r) => r.id);
   const conflicts =
     d && busy
-      ? [d.driverId, d.vehicleId, ...d.crew.map((w) => w.id)].filter(
+      ? [...driverIds, ...vehicleIds, ...d.crew.map((w) => w.id)].filter(
           (id, i, ids) => busy.has(id) && ids.indexOf(id) === i,
         )
       : [];
   function alternatives(id: string) {
     if (!d || !busy) return "";
     const selected = active.find((r) => r.id === id);
-    const assigned = new Set([d.driverId, d.vehicleId, ...d.crew.map((w) => w.id)]);
-    const replacements = (id === d.vehicleId ? vehicles : workers).filter(
-      (r) => !busy.has(r.id) && !assigned.has(r.id) && (id !== d.driverId || r.details.driver),
+    const assigned = new Set([...driverIds, ...vehicleIds, ...d.crew.map((w) => w.id)]);
+    const replacements = (vehicleIds.includes(id) ? vehicles : workers).filter(
+      (r) => !busy.has(r.id) && !assigned.has(r.id) && (!driverIds.includes(id) || r.details.driver),
     );
     const matches = replacements
       .slice(0, 3)
@@ -136,7 +283,7 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
   }
   return (
     <div className="space-y-4 rounded-lg border border-border p-4">
-      <label className="flex items-center gap-2 text-sm font-medium">
+      <label className="flex min-h-9 items-center gap-2 font-medium">
         <Checkbox
           checked={!!d}
           onChange={(e) =>
@@ -148,8 +295,8 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
                     client: project?.clientName || "",
                     site: project?.siteAddress || "",
                     crew: [],
-                    driverId: "",
-                    vehicleId: "",
+                    drivers: [],
+                    vehicles: [],
                     departure: "",
                     arrival: "",
                     completion: "",
@@ -158,13 +305,10 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
             )
           }
         />
-        Dispatch details
+        Dispatch
       </label>
       {d && (
         <>
-          <p className="text-sm text-muted-foreground">
-            Start time is clock-in. End time is return. All bookings use this full window in {zone}.
-          </p>
           {error ? (
             <p role="alert">
               {error}{" "}
@@ -174,9 +318,7 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
             </p>
           ) : !data ? (
             <p role="status">Checking availability…</p>
-          ) : !busy ? (
-            <p role="status">Choose start and end times on the same day to check availability.</p>
-          ) : conflicts.length ? (
+          ) : !busy ? null : conflicts.length ? (
             <div role="alert" className="space-y-1 text-sm text-destructive wrap-anywhere">
               {conflicts.map((id) => (
                 <p key={id}>{alternatives(id)}</p>
@@ -188,69 +330,23 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
               {vehicles.filter((v) => !busy.has(v.id)).length} vehicles available.
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Client">
-              <NativeSelect
-                value={d.clientId}
-                onChange={(e) => {
-                  const c = clients.find((c) => c.id === e.target.value);
-                  update({
-                    clientId: c?.id || "",
-                    client: c?.name || "",
-                    ...(c?.details.sites?.[0] || emptySite),
-                  });
-                }}
-              >
-                <option value="">Enter manually</option>
-                {options(clients, d.clientId, d.client)}
-              </NativeSelect>
-            </FormField>
-            {!d.clientId && (
-              <FormField label="Client name">
-                <Input
-                  maxLength={160}
-                  value={d.client}
-                  onChange={(e) => update({ client: e.target.value })}
-                />
-              </FormField>
-            )}
-            {sites.length > 1 && (
-              <FormField label="Saved site">
-                <NativeSelect
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) update(sites[Number(e.target.value)]);
-                  }}
-                >
-                  <option value="">Choose site</option>
-                  {sites.map((s, i) => (
-                    <option key={i} value={i}>
-                      {s.site || s.contact || i + 1}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </FormField>
-            )}
-            <div className="sm:col-span-2">
-              <FormField label="Site address">
-                <Input maxLength={500} value={d.site} onChange={(e) => update({ site: e.target.value })} />
-              </FormField>
-            </div>
-            <FormField label="Contact person">
-              <Input
-                maxLength={160}
-                value={d.contact}
-                onChange={(e) => update({ contact: e.target.value })}
-              />
-            </FormField>
-            <FormField label="Phone">
-              <Input
-                type="tel"
-                maxLength={60}
-                value={d.phone}
-                onChange={(e) => update({ phone: e.target.value })}
-              />
-            </FormField>
+          <div className="space-y-1.5 rounded-lg border border-border bg-card px-3 py-2">
+            <ClientPicker
+              inline
+              clients={clients}
+              clientId={d.clientId}
+              clientName={d.client}
+              reload={reload}
+              disabled={!data}
+              onSelect={(client) =>
+                update({
+                  clientId: client?.id || "",
+                  client: client?.name || "",
+                  ...(client?.details.sites?.[0] || emptySite),
+                })
+              }
+            />
+            <ClientDetails value={d} sites={sites} onSite={update} />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {(["departure", "arrival", "completion"] as const).map((k) => (
@@ -264,64 +360,38 @@ export function DispatchFields({ date, endDate, start, end, taskId, project, val
               </FormField>
             ))}
           </div>
-          <FormField label="Add worker">
-            <NativeSelect
-              value=""
-              disabled={d.crew.length >= 50}
-              onChange={(e) => {
-                const r = workers.find((w) => w.id === e.target.value);
-                if (r) update({ crew: [...d.crew, { id: r.id, name: r.name, role: "" }] });
-              }}
-            >
-              <option value="">Select manpower</option>
-              {options(workers.filter((w) => !d.crew.some((c) => c.id === w.id)))}
-            </NativeSelect>
-          </FormField>
-          {d.crew.map((w, i) => (
-            <div className="flex items-center gap-2" key={w.id}>
-              <span className="min-w-0 flex-1 wrap-anywhere text-sm">
-                {w.name}
-                {busy?.has(w.id) && " · Busy"}
-              </span>
-              <Input
-                className="min-w-0 flex-1"
-                aria-label={"Role for " + w.name}
-                placeholder="Lead, Assist, QA"
-                maxLength={80}
-                value={w.role}
-                onChange={(e) =>
-                  update({ crew: d.crew.map((c, j) => (i === j ? { ...c, role: e.target.value } : c)) })
-                }
-              />
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label={"Remove " + w.name}
-                title={"Remove " + w.name}
-                onClick={() => update({ crew: d.crew.filter((c) => c.id !== w.id) })}
-              >
-                <X />
-              </Button>
-            </div>
-          ))}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Driver">
-              <NativeSelect value={d.driverId} onChange={(e) => update({ driverId: e.target.value })}>
-                <option value="">None</option>
-                {options(
-                  workers.filter((w) => w.details.driver),
-                  d.driverId,
-                  d.driver,
-                )}
-              </NativeSelect>
-            </FormField>
-            <FormField label="Vehicle">
-              <NativeSelect value={d.vehicleId} onChange={(e) => update({ vehicleId: e.target.value })}>
-                <option value="">None</option>
-                {options(vehicles, d.vehicleId, d.vehicle)}
-              </NativeSelect>
-            </FormField>
+          <div className="grid gap-3 sm:grid-cols-3" data-slot="dispatch-assignments">
+            <DispatchPicker
+              label="Workers"
+              items={workers}
+              selected={crewMembers(d)}
+              disabled={!data}
+              busy={busy}
+              onChange={(rows) =>
+                update({
+                  crew: rows.map((row) => ({
+                    ...row,
+                    role: d.crew.find((w) => w.id === row.id)?.role || "",
+                  })),
+                })
+              }
+            />
+            <DispatchPicker
+              label="Drivers"
+              items={workers.filter((w) => w.details.driver)}
+              selected={drivers}
+              disabled={!data}
+              busy={busy}
+              onChange={(drivers) => update({ drivers })}
+            />
+            <DispatchPicker
+              label="Vehicles"
+              items={vehicles}
+              selected={vans}
+              disabled={!data}
+              busy={busy}
+              onChange={(vehicles) => update({ vehicles })}
+            />
           </div>
         </>
       )}

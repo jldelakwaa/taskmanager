@@ -8,33 +8,25 @@ import {
   CalendarDays,
   Check,
   CheckCheck,
-  Circle,
   Clock3,
   FileChartColumn,
   LayoutGrid,
   ListTodo,
-  Pause,
   Plus,
   Table2,
   Users,
 } from "lucide-react";
-import { SAMPLE_TASKS, STATUSES, TEAM, statusClass } from "@/lib/preview-tasks";
+import { SAMPLE_TASKS, TEAM, statusClass } from "@/lib/preview-tasks";
 
 const views = [
-  { id: "board", label: "Board", icon: LayoutGrid },
   { id: "table", label: "Table", icon: Table2 },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "report", label: "Daily report", icon: FileChartColumn },
 ] as const;
-const icons = {
-  "To do": Circle,
-  "In progress": Clock3,
-  Done: CheckCheck,
-  "On Hold": Pause,
-};
+
 
 export function ProductPreview() {
-  const [view, setView] = useState<(typeof views)[number]["id"]>("board");
+  const [view, setView] = useState<(typeof views)[number]["id"]>("table");
 
   return (
     <div className="product-preview" id="product-preview">
@@ -104,61 +96,6 @@ export function ProductPreview() {
             ))}
           </div>
           <div className="product-demo-content" aria-live="polite">
-            {view === "board" && (
-              <div className="product-demo-board">
-                {STATUSES.map((status) => {
-                  const Icon = icons[status];
-                  return (
-                    <div
-                      key={status}
-                      className={`mini-column ${statusClass(status)}`}
-                    >
-                      <h3>
-                        <Icon size={11} />
-                        {status}
-                        <span>
-                          {
-                            SAMPLE_TASKS.filter(
-                              (task) => task.status === status,
-                            ).length
-                          }
-                        </span>
-                      </h3>
-                      {SAMPLE_TASKS.filter((task) => task.status === status)
-                        .slice(0, 1)
-                        .map((task) => (
-                          <div className="mini-task" key={task.id}>
-                            <span
-                              className={`mini-project ${task.project === "Engineering" ? "engineering" : task.project === "Operations" ? "operations" : "site"}`}
-                            >
-                              {task.project}
-                            </span>
-                            <h4>{task.title}</h4>
-                            <span
-                              className={`mini-priority ${task.priority.toLowerCase()}`}
-                            >
-                              {task.priority} priority
-                            </span>
-                            <footer>
-                              <span>
-                                <CalendarDays size={9} />
-                                Oct {task.date.slice(-2)}
-                              </span>
-                              <span className="mini-avatar">
-                                {
-                                  TEAM.find(
-                                    (member) => member.id === task.assignee,
-                                  )?.initials
-                                }
-                              </span>
-                            </footer>
-                          </div>
-                        ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
             {view === "table" && (
               <div className="product-demo-table">
                 <div className="mini-table-header">

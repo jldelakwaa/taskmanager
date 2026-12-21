@@ -126,8 +126,7 @@ try {
       await adminPage.setViewportSize({width,height:844});await adminPage.goto(`${origin}/tasks`);const modes=adminPage.getByRole("group",{name:"Task view",exact:true});await modes.getByRole("button",{name:"Table",exact:true}).click();
       await adminPage.mouse.move(0, 0);
       await checkTaskShortcut(adminPage.getByRole("toolbar", {name:"Task table actions"}).getByRole("button", {name:"Add task",exact:true}));
-      await modes.getByRole("button",{name:"Board",exact:true}).click();
-      await checkTaskShortcut(adminPage.getByRole("button",{name:"Add task to To do",exact:true}));
+      assert.equal(await modes.getByRole("button",{name:"Board",exact:true}).count(),0);
       await modes.getByRole("button",{name:"Table",exact:true}).click();
       const monthlyUserX=(await adminPage.locator("[data-header-user]").boundingBox()).x;
       const monthly=adminPage.getByRole("region",{name:"Monthly task list",exact:true});await monthly.waitFor();const nav=adminPage.getByRole("group",{name:"Task month navigation",exact:true});

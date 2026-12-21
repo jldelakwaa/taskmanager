@@ -105,7 +105,7 @@ try {
     const editor=page.getByRole("dialog",{name:"Create a task",exact:true});await editor.waitFor();return editor;
   }
   async function checkFields(editor,{date="2026-12-13",endDate=date,time,endTime}) {
-    assert.equal(await editor.getByLabel("Start date",{exact:true}).inputValue(),date);assert.equal(await editor.getByLabel("End date",{exact:true}).inputValue(),endDate);
+    assert.equal(await editor.locator('[name="date"]').inputValue(),date);assert.equal(await editor.locator('[name="endDate"]').inputValue(),endDate);
     assert.equal(await editor.getByLabel("Start time",{exact:true}).inputValue(),time);assert.equal(await editor.getByLabel("End time",{exact:true}).inputValue(),endTime);
     assert.equal(await editor.locator('[name="time"]').getAttribute("data-slot"),"time-picker");assert.equal(await editor.locator('[name="time"]').getAttribute("step"),"60");
   }

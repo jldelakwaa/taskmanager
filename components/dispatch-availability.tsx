@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { busyResources, localTime, dispatchText, mapUrl, type Booking, type Resource } from "@/lib/dispatch";
 import { workspaceRequest, workspaceToday, zonedInstant } from "@/lib/workspace-client";
+import { ResourceDialog } from "./dispatch-directory";
 import { useSchedule } from "./use-schedule";
 import { useWorkspaceData } from "./workspace-data";
 import { useTaskActions } from "./task-actions";
@@ -24,9 +25,11 @@ import { FormField } from "./form-field";
 import { Button } from "./ui/button";
 import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
+import { RichTextView } from "./rich-text-view";
 import { Tabs, TabsContent } from "./ui/tabs";
 import { Switch } from "./ui/switch";
 import { Label } from "./ui/label";
+import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
 import { Badge } from "./ui/badge";
 import { ResourceTabs, ResourceSearch } from "./dispatch-controls";
 import { TimePicker } from "./ui/time-picker";
@@ -70,6 +73,18 @@ export function AvailabilityPanel() {
   const [filter, setFilter] = useState("all"),
     [query, setQuery] = useState("");
   const [free, setFree] = useState(false);
+  const [editing, setEditing] = useState<Resource | null>(null);
+  const [inactive, setInactive] = useState(false);
+  function createResource(kind: "person" | "vehicle") {
+    setEditing({
+      id: "",
+      version: 0,
+      active: true,
+      kind,
+      name: "",
+      details: { notes: "", driver: filter === "driver" },
+    });
+  }
   const [blocking, setBlocking] = useState<Resource | null>(null);
   const [message, setMessage] = useState(""),
     [fallback, setFallback] = useState("");
@@ -79,10 +94,10 @@ export function AvailabilityPanel() {
   const busy = busyResources(data?.bookings || [], date, start, end, zone);
   const rows = data?.resources.filter(
     (r) =>
-      r.active &&
+      (r.active || inactive) &&
       r.kind !== "client" &&
       (filter === "all" || filter === r.kind || (filter === "driver" && r.details.driver)) &&
-      (!free || (busy && !busy.has(r.id))) &&
+      (!free || (r.active && busy && !busy.has(r.id))) &&
       [r.name, r.details.plate, r.details.type, r.details.skills, r.details.position]
         .join(" ")
         .toLowerCase()
@@ -163,67 +178,104 @@ export function AvailabilityPanel() {
   return (
     <section className="min-w-0 space-y-5">
       <Tabs className="min-w-0 gap-4" value={filter} onValueChange={setFilter}>
-        <ResourceTabs
-          label="Availability"
-          items={[
-            ["all", "All", LayoutGrid],
-            ["person", "Manpower", Users],
-            ["driver", "Drivers", Car],
-            ["vehicle", "Vehicles", Truck],
-          ]}
-        />
-        <TabsContent variant="card" value={filter} className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <ResourceSearch
-              label="Search resources"
-              placeholder="Search…"
-              value={query}
-              onChange={setQuery}
-            />
-            <Label className="min-h-9 max-[480px]:order-last max-[480px]:basis-full">
-              <Switch checked={free} onCheckedChange={setFree} />
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          <ResourceTabs
+            label="Availability"
+            items={[
+              ["all", "All", LayoutGrid],
+              ["person", "Manpower", Users],
+              ["driver", "Drivers", Car],
+              ["vehicle", "Vehicles", Truck],
+            ]}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <Label className="shrink-0 whitespace-nowrap">
+              <Switch
+                checked={inactive}
+                onCheckedChange={(v) => {
+                  setInactive(v);
+                  if (v) setFree(false);
+                }}
+              />
+              Show inactive
+            </Label>
+            <Label className="shrink-0 whitespace-nowrap">
+              <Switch
+                checked={free}
+                onCheckedChange={(v) => {
+                  setFree(v);
+                  if (v) setInactive(false);
+                }}
+              />
               Available only
             </Label>
-            <CreateButton
-              className="ml-auto"
-              item="Task"
-              disabled={!busy || !data}
-              onClick={() => actions.create({ date, endDate: date, time: start, endTime: end })}
-            />
-          </div>
-          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-            <div className="col-span-2 sm:w-44">
-              <FormField label="Date">
-                <Input
-                  type="date"
-                  value={date}
-                  onChange={(e) => {
-                    setDate(e.target.value);
-                    setMessage("");
-                    setFallback("");
-                  }}
+          </div>{" "}
+        </div>
+        <TabsContent variant="card" value={filter} className="min-w-0 space-y-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:justify-between xl:items-start">
+            {" "}
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3 sm:flex sm:flex-wrap sm:[&>div]:min-w-0">
+              <div className="col-start-3 row-start-1 sm:order-last">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  title="Refresh availability"
+                  aria-label="Refresh availability"
+                  onClick={reload}
+                >
+                  <RefreshCw />
+                </Button>
+              </div>
+              <div className="col-span-2 sm:w-44">
+                <FormField variant="compact" label="Date">
+                  <Input
+                    type="date"
+                    value={date}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      setMessage("");
+                      setFallback("");
+                    }}
+                  />
+                </FormField>
+              </div>
+              <div className="col-span-3 grid grid-cols-2 gap-3 sm:contents">
+                <FormField variant="compact" label="From">
+                  <TimePicker value={start} onChange={(e) => setStart(e.target.value)} />
+                </FormField>
+                <FormField variant="compact" label="To">
+                  <TimePicker value={end} onChange={(e) => setEnd(e.target.value)} />
+                </FormField>
+              </div>
+            </div>
+            <div className="flex flex-col items-end gap-2 xl:w-64">
+              <div className="w-full">
+                {" "}
+                <ResourceSearch
+                  label="Search resources"
+                  placeholder="Search…"
+                  value={query}
+                  onChange={setQuery}
                 />
-              </FormField>
+              </div>{" "}
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                {filter !== "vehicle" && (
+                  <CreateButton
+                    item="Worker"
+                    disabled={!data || pending}
+                    onClick={() => createResource("person")}
+                  />
+                )}
+                {(filter === "vehicle" || filter === "all") && (
+                  <CreateButton
+                    item="Vehicle"
+                    disabled={!data || pending}
+                    onClick={() => createResource("vehicle")}
+                  />
+                )}
+              </div>
             </div>
-            <FormField label="From">
-              <TimePicker value={start} onChange={(e) => setStart(e.target.value)} />
-            </FormField>
-            <FormField label="To">
-              <TimePicker value={end} onChange={(e) => setEnd(e.target.value)} />
-            </FormField>
-            <div className="col-span-2 flex items-center justify-between gap-3 sm:ml-auto">
-              <span className="text-xs text-muted-foreground">{zone}</span>
-              <Button
-                size="icon"
-                variant="ghost"
-                title="Refresh availability"
-                aria-label="Refresh availability"
-                onClick={reload}
-              >
-                <RefreshCw />
-              </Button>
-            </div>
-          </div>
+          </div>{" "}
           {!busy && (
             <p role="alert" className="text-sm text-destructive">
               Choose a valid date and an end time after the start time.
@@ -237,98 +289,165 @@ export function AvailabilityPanel() {
             date && <p role="status">Checking availability…</p>
           ) : (
             <>
-              <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                {!rows?.length && (
-                  <li className="p-4 text-sm text-muted-foreground">
-                    {data.resources.some((r) => r.active && r.kind !== "client")
-                      ? "No matches."
-                      : "Add workers or vehicles in People & Vehicles."}
-                  </li>
-                )}
-                {rows?.map((r) => {
-                  const items = data.bookings.filter((b) => b.resource_id === r.id);
-                  const block = "Block time for " + r.name;
-                  return (
-                    <li key={r.id} className="space-y-1 p-4">
-                      <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1 wrap-anywhere">
-                          <p className="font-medium">{r.name}</p>
-                          <span className="block text-xs text-muted-foreground">
-                            {[
-                              r.details.plate,
-                              r.details.type,
-                              r.details.position,
-                              r.details.driver && "Driver",
-                              r.details.skills,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </div>
-                        {busy && (
-                          <Badge variant={busy.has(r.id) ? "hold" : "done"}>
-                            {busy.has(r.id) ? "Busy" : "Available"}
-                          </Badge>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title={block}
-                          aria-label={block}
-                          disabled={!busy || pending}
-                          onClick={() => setBlocking(r)}
+              <div className="overflow-hidden rounded-lg border border-border">
+                <Table aria-label="Manpower and vehicle availability" className="table-fixed">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col" className="px-3">
+                        {filter === "vehicle"
+                          ? "Vehicle"
+                          : filter === "person" || filter === "driver"
+                            ? "Worker"
+                            : "Name"}
+                      </TableHead>
+                      <TableHead scope="col" className="hidden md:table-cell">
+                        {filter === "vehicle" ? "Type" : filter === "all" ? "Position / Type" : "Position"}
+                      </TableHead>
+                      <TableHead scope="col" className="hidden lg:table-cell">
+                        {filter === "vehicle" ? "Plate" : filter === "all" ? "Skills / Plate" : "Skills"}
+                      </TableHead>
+                      <TableHead scope="col" className="hidden w-28 sm:table-cell">
+                        Status
+                      </TableHead>
+                      <TableHead scope="col" className="hidden w-[30%] md:table-cell">
+                        Schedule
+                      </TableHead>
+                      <TableHead scope="col" className="w-24 text-right pr-3">
+                        Actions
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {!rows?.length && (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="p-6 text-center whitespace-normal text-muted-foreground"
                         >
-                          <CalendarOff />
-                        </Button>
-                      </div>
-                      {items.length > 0 && (
+                          {data.resources.some((r) => r.kind !== "client")
+                            ? "No matches."
+                            : "No workers or vehicles yet."}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {rows?.map((r) => {
+                      const items = data.bookings.filter((b) => b.resource_id === r.id);
+                      const block = "Block time for " + r.name;
+                      const position = r.details.position || r.details.type;
+                      const extra = r.details.skills ? (
+                        <RichTextView doc={r.details.skillsDoc} text={r.details.skills} />
+                      ) : (
+                        r.details.plate
+                      );
+                      const status = !r.active ? (
+                        <Badge variant="todo">Inactive</Badge>
+                      ) : busy ? (
+                        <Badge variant={busy.has(r.id) ? "hold" : "done"}>
+                          {busy.has(r.id) ? "Busy" : "Available"}
+                        </Badge>
+                      ) : (
+                        "—"
+                      );
+                      const schedule = items.length ? (
                         <>
                           <Timeline items={items} date={date} zone={zone} />
                           <div
                             aria-hidden
                             className="flex justify-between text-xs tabular-nums text-muted-foreground"
                           >
-                            {["00", "06", "12", "18", "24"].map((t) => (
+                            {["00", "12", "24"].map((t) => (
                               <span key={t}>{t}:00</span>
                             ))}
                           </div>
+                          {items.map((b) => {
+                            const release = "Release " + b.reason + " for " + r.name;
+                            return (
+                              <div
+                                key={b.id}
+                                className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
+                              >
+                                {interval(b)} · {b.title || b.reason}
+                                {!b.task_id && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={release}
+                                    title={release}
+                                    disabled={pending}
+                                    onClick={() => {
+                                      if (window.confirm("Release " + interval(b) + " for " + r.name + "?"))
+                                        void run(async () => {
+                                          await workspaceRequest("/resources/" + b.id, "PATCH", {
+                                            action: "release",
+                                          });
+                                          reload();
+                                        });
+                                    }}
+                                  >
+                                    <X />
+                                  </Button>
+                                )}
+                              </div>
+                            );
+                          })}
                         </>
-                      )}
-                      {items.map((b) => {
-                        const release = "Release " + b.reason + " for " + r.name;
-                        return (
-                          <div
-                            key={b.id}
-                            className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
-                          >
-                            {interval(b)} · {b.title || b.reason}
-                            {!b.task_id && (
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      );
+                      return (
+                        <TableRow key={r.id}>
+                          <TableCell className="whitespace-normal wrap-anywhere px-3 py-3">
+                            <div className="flex flex-wrap items-center gap-2 font-medium">
+                              <span className="min-w-0">{r.name}</span>
+                              {r.details.driver && <Badge variant="progress">Driver</Badge>}
+                            </div>
+                            <p className="text-xs text-muted-foreground md:hidden">{position}</p>
+                            <div className="text-xs whitespace-pre-line text-muted-foreground lg:hidden">
+                              {extra}
+                            </div>
+                            <div className="mt-1 sm:hidden">{status}</div>
+                            {items.length > 0 && <div className="mt-2 md:hidden">{schedule}</div>}
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell whitespace-normal wrap-anywhere">
+                            {position || "—"}
+                          </TableCell>
+                          <TableCell className="hidden lg:table-cell whitespace-pre-line wrap-anywhere">
+                            {extra || "—"}
+                          </TableCell>
+                          <TableCell className="hidden sm:table-cell">{status}</TableCell>
+                          <TableCell className="hidden md:table-cell whitespace-normal wrap-anywhere">
+                            {schedule}
+                          </TableCell>
+                          <TableCell className="pr-3">
+                            <div className="flex justify-end gap-1">
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label={release}
-                                title={release}
-                                disabled={pending}
-                                onClick={() => {
-                                  if (window.confirm("Release " + interval(b) + " for " + r.name + "?"))
-                                    void run(async () => {
-                                      await workspaceRequest("/resources/" + b.id, "PATCH", {
-                                        action: "release",
-                                      });
-                                      reload();
-                                    });
-                                }}
+                                title={block}
+                                aria-label={block}
+                                disabled={!r.active || !busy || pending}
+                                onClick={() => setBlocking(r)}
                               >
-                                <X />
+                                <CalendarOff />
                               </Button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </li>
-                  );
-                })}
-              </ul>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={"Edit " + r.name}
+                                title={"Edit " + r.name}
+                                disabled={pending}
+                                onClick={() => setEditing(r)}
+                              >
+                                <Pencil />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
             </>
           )}
         </TabsContent>
@@ -367,42 +486,81 @@ export function AvailabilityPanel() {
             />
           )}
           {!sheets.length && <p className="text-sm text-muted-foreground">No dispatches for this date.</p>}
-          <div className="grid gap-4 xl:grid-cols-2">
-            {data.jobs.map((j) => (
-              <article
-                key={j.id}
-                className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-4 wrap-anywhere"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold">{j.title}</h3>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title={"Edit " + j.title}
-                    aria-label={"Edit " + j.title}
-                    disabled={pending}
-                    onClick={() =>
-                      void run(async () => {
-                        const task = await loadTask(j.id);
-                        if (task) actions.open(task);
-                        else throw new Error("Refresh to load this task.");
-                      })
-                    }
-                  >
-                    <Pencil />
-                  </Button>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {[j.project, j.assignee].filter(Boolean).join(" · ")}
-                </p>
-                <p className="text-sm">
-                  Clock-in {clock(j.scheduled_start)} · Return {clock(j.scheduled_end)}
-                </p>
-                <DispatchSummary value={j.dispatch} />
-              </article>
-            ))}
-          </div>
+          {data.jobs.length > 0 && (
+            <div className="rounded-lg border border-border overflow-hidden">
+              <Table className="table-fixed" aria-label="Daily deployment">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col" className="px-3">
+                      Task
+                    </TableHead>
+                    <TableHead scope="col" className="hidden md:table-cell w-44">
+                      Clock-in / Return
+                    </TableHead>
+                    <TableHead scope="col" className="hidden md:table-cell">
+                      Dispatch details
+                    </TableHead>
+                    <TableHead scope="col" className="w-20 pr-3 text-right">
+                      Actions
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.jobs.map((j) => {
+                    const times = clock(j.scheduled_start) + " – " + clock(j.scheduled_end);
+                    return (
+                      <TableRow key={j.id}>
+                        <TableCell className="px-3 py-3 whitespace-normal wrap-anywhere">
+                          <p className="font-medium">{j.title}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {[j.project, j.assignee].filter(Boolean).join(" · ")}
+                          </p>
+                          <div className="space-y-2 md:hidden">
+                            <p>{times}</p>
+                            <DispatchSummary value={j.dispatch} />
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell tabular-nums">{times}</TableCell>
+                        <TableCell className="hidden md:table-cell whitespace-normal wrap-anywhere py-3">
+                          <DispatchSummary value={j.dispatch} />
+                        </TableCell>
+                        <TableCell className="text-right pr-3">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title={"Edit " + j.title}
+                            aria-label={"Edit " + j.title}
+                            disabled={pending}
+                            onClick={() =>
+                              void run(async () => {
+                                const task = await loadTask(j.id);
+                                if (task) actions.open(task);
+                                else throw new Error("Refresh to load this task.");
+                              })
+                            }
+                          >
+                            <Pencil />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </section>
+      )}
+      {editing && (
+        <ResourceDialog
+          row={editing}
+          resources={data?.resources || []}
+          close={() => setEditing(null)}
+          saved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
       )}
       {blocking && (
         <BlockDialog

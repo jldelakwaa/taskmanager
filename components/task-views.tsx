@@ -1,14 +1,14 @@
 "use client";
 
 import { Fragment, Suspense, useId, useMemo, useRef, useState, useEffect, type ReactNode, type RefObject, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Columns3, ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Search, Table2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, RefreshCw, ChevronLeft, ChevronRight, CheckCheck, Circle, Clock3, List, SlidersHorizontal, Pause, Pencil, Search, Table2, X } from "lucide-react";
 import { calendarWeekLayout, type CalendarSegment } from "@/lib/calendar-layout";
 import { BirthdaySummary, birthdaysOnDate } from "./calendar-birthdays";
 import { taskColor } from "@/lib/task-colors";
 import { TaskAgingBadge, TaskScheduleRange } from "./task-schedule-range";
 import { TaskStatusSelect, statusPillColors } from "./ui/task-status-select";
 import { cn } from "@/lib/utils";
-import { calendarDays, displayDate, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
+import { calendarDays, STATUSES, type Status, type Task } from "@/lib/preview-tasks";
 import { calendarDayClasses, HolidaySummary, HolidayStatus, usePhilippineHolidays } from "./calendar-holidays";
 import { taskDeadline, sortTaskRows, type TaskSort, taskOnCalendarDate, calendarReschedule, returnTaskToTodo, taskInMonth, groupTasksByPhase, sortProjectTasks, type CalendarDateMode } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
@@ -23,14 +23,14 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { CreateButton } from "./ui/create-button";
 import { Input } from "./ui/input";
-import { PrioritySelect, PriorityLabel, priorityPillColors } from "./ui/priority-select";
+import { PrioritySelect, PriorityLabel } from "./ui/priority-select";
 import dynamic from "next/dynamic";
 import { NativeSelect } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 const CalendarDayDialog = dynamic(() => import("./calendar-day-dialog").then(module => module.CalendarDayDialog));
 
-export type TaskView = "board" | "table" | "calendar" | "daily";
+export type TaskView = "table" | "calendar" | "daily";
 const statusIcons = { "To do": Circle, "In progress": Clock3, Done: CheckCheck, "On Hold": Pause };
 
 const statusVariants = { "To do": "todo", "In progress": "progress", Done: "done", "On Hold": "hold" } as const;
@@ -39,10 +39,6 @@ const statusVariants = { "To do": "todo", "In progress": "progress", Done: "done
 export function TaskStatus({ status }: { status: Status }) {
   const Icon = statusIcons[status];
   return <Badge variant={statusVariants[status]} className={statusPillColors[status]}><Icon aria-hidden="true" />{status}</Badge>;
-}
-
-function Priority({ task }: { task: Task }) {
-  return <Badge variant="outline" className={priorityPillColors[task.priority]}><PriorityLabel priority={task.priority} /></Badge>;
 }
 
 function Assignee({ id, nameVisible = false }: { id: string; nameVisible?: boolean }) {
@@ -90,18 +86,18 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
   const filterId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const tableMode = !calendarOnly && (view === "table" || view === "board");
+  const tableMode = !calendarOnly && view === "table";
   const filterCount = [project, status, deadline].filter(value => value !== "all").length + Number(!["all", "__mine", "__unassigned"].includes(assignee));
   const hasFilters = !!query || project !== "all" || assignee !== "all" || status !== "all" || deadline !== "all";
   return <>
     <div ref={toolbarRef} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border bg-surface-toolbar px-3 py-2 sm:px-5", sticky && "sticky top-[var(--app-header-height,3rem)] z-10")}>
       {heading ? <h2 className="flex items-center gap-2 font-semibold">{heading}<Badge variant="secondary">{count}</Badge></h2> : <p role="status" className="sr-only text-sm text-muted-foreground sm:not-sr-only">{count} {count === 1 ? "task" : "tasks"}</p>}
       {!calendarOnly && <div role="group" aria-label="Task view" className="ml-auto flex gap-0.5 rounded-lg bg-secondary p-1 max-sm:w-full sm:gap-1">
-        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }, { id: "board", label: "Board", icon: Columns3 }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-1 max-sm:grow sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
+        {([{ id: "table", label: "Table", icon: Table2 }, { id: "daily", label: "Daily", icon: List }, { id: "calendar", label: "Calendar", icon: CalendarDays }] as const).map(item => <Button key={item.id} className="gap-1 border border-transparent px-1 max-sm:grow sm:gap-2 sm:px-3" variant={view === item.id ? "default" : "ghost"} aria-pressed={view === item.id} onClick={() => onView(item.id)}><item.icon aria-hidden="true" className="hidden sm:inline" />{item.label}</Button>)}
       </div>}
     </div>
     {tableMode && month && onMonth && today && <div className="border-b border-border p-2 sm:p-3"><TaskDateNavigation leading={assignmentActions} beforeToday={onIncludeEarlier && <UnfinishedTasksToggle checked={includeEarlier} onChange={onIncludeEarlier} />} value={month} today={today} label="Task month" previousLabel="Previous task month" nextLabel="Next task month" onChange={onMonth} /></div>}
-    {tableMode && <div role="toolbar" aria-label={view === "board" ? "Task board actions" : "Task table actions"} className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
+    {tableMode && <div role="toolbar" aria-label="Task table actions" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-3 py-2 sm:px-5">
       <div className="relative min-w-0 basis-full max-w-none flex-1 sm:basis-0 sm:max-w-64"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input ref={searchRef} aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={event => onQuery(event.target.value)} /></div>{hasFilters && <Button variant="ghost" size="icon" aria-label="Clear filters" title="Clear filters" onClick={onClear}><X aria-hidden="true" /></Button>}{refreshAction}{tableMode && <Button variant={filterCount ? "secondary" : "outline"} className="gap-1 px-2 sm:px-3" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => {
       setFiltersOpen(value => !value);
       if (!filtersOpen) requestAnimationFrame(() => {
@@ -131,41 +127,6 @@ export function TaskFilters({ refreshAction, actions, searchRef, assignmentActio
       </NativeSelect></FormField>}
     </div>
     </div>}</>;
-}
-
-export function TaskBoard({ tasks, today, onEdit, onNew, onStatus, onUpdate }: {
-  tasks: Task[]; today: string; onEdit: (task: Task) => void; onNew: (status: Status) => void; onStatus: (id: string, status: Status) => void; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean>;
-}) {
-  const { saving, remote, role } = useWorkspaceData();
-  const canManage = !remote || role === "Admin";
-  const newDisabled = saving;
-  const [dropTarget, setDropTarget] = useState<Status | null>(null);
-  return <div className="grid min-w-0 gap-4 bg-muted/50 p-4 sm:grid-cols-2 xl:grid-cols-4">
-    {STATUSES.map(status => {
-      const Icon = statusIcons[status];
-      const items = tasks.filter(task => task.status === status);
-      return <section key={status} aria-label={`${status} tasks`} className={cn("min-w-0 self-start space-y-3 rounded-xl border border-border bg-secondary/40 p-3", dropTarget === status && "ring-2 ring-ring")} onDragOver={event => { if (!saving) { event.preventDefault(); setDropTarget(status); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }} onDrop={event => {
-        event.preventDefault();
-        const id = event.dataTransfer.getData("text/plain");
-        if (!saving && tasks.some(task => task.id === id)) onStatus(id, status);
-        setDropTarget(null);
-      }}>
-        <div className="flex items-center gap-2"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><h3 className="text-sm font-medium">{status}</h3><Badge variant="outline">{items.length}</Badge>
-          {canManage && status === "To do" && <CreateButton item="Task" className="ml-auto" label={`Add task to ${status}`} disabled={newDisabled} onClick={() => onNew(status)} />}
-        </div>
-        {items.map(task => <article key={task.id} style={taskColor(task).style} className={cn("task-card min-w-0 space-y-3 rounded-lg border border-l-4 border-border bg-card p-3 text-card-foreground shadow-xs", taskColor(task).classes)} draggable={!saving} onDragStart={event => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDropTarget(null)}>
-          <div className="flex min-w-0 items-center justify-between gap-2"><Badge variant="secondary" className="project-tag min-w-0 max-w-full shrink truncate" title={task.project}>{task.project}</Badge><Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title={`Edit ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil aria-hidden="true" /></Button></div>
-          <Button variant="link" className={cn("block h-auto min-h-9 w-full px-0 py-0 text-left text-sm font-semibold whitespace-normal text-foreground wrap-anywhere", task.status === "Done" && "text-muted-foreground")} onClick={() => onEdit(task)}>{task.title}</Button>
-          <Assignee id={task.assignee} nameVisible />
-          <TaskChecklist task={task} disabled={saving} onUpdate={onUpdate} />
-          {remote && task.dueDate && <Deadline task={task} today={today} />}
-          <div className="flex flex-wrap items-center justify-between gap-2"><Priority task={task} /><div className="min-w-0 flex-1 basis-32"><NativeSelect aria-label={`Status for ${task.title}`} disabled={saving} size="sm" value={task.status} onChange={event => onStatus(task.id, event.target.value as Status)}>{STATUSES.map(status => <option key={status}>{status}</option>)}</NativeSelect></div></div>
-          {task.description && <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{task.description}</p>}
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays aria-hidden="true" className="size-3" />{displayDate(task.date, today)}</span></div>
-        </article>)}
-      </section>;
-    })}
-  </div>;
 }
 
 export function TasksTable({ tasks, today, onEdit, onUpdate, label = "Tasks table", order, onOrder, scrollClassName, projectContext = false, groupByPhase = false, wbsNumbers, emptyLabel = "No matching tasks" }:    { tasks: Task[]; today: string; onEdit: (task: Task) => void; onUpdate?: (task: Task, baseTask?:Task) => Promise<boolean>; label?: string; order?: TaskSort; onOrder?: (sort: TaskSort) => void; scrollClassName?: string; projectContext?: boolean; groupByPhase?: boolean; wbsNumbers?: Record<string,string>; emptyLabel?: string }) {

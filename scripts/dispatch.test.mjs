@@ -125,6 +125,55 @@ test("dispatch checks access, resources, intervals and atomic recurrence", async
     await save("resources", unavailable.id, { action: "release" });
     await save("tasks", feb.id, { version: archived.version, archived: false });
     assert.equal((await day("2027-02-28")).bookings.length, 3);
+    const driver2 = await resource("person", "Second driver", { driver: true });
+    const vehicle2 = await resource("vehicle", "Truck", { plate: "ABC 1234" });
+    const all = {
+      crew: [
+        { id: driver, role: "Lead" },
+        { id: person, role: "QA" },
+      ],
+      drivers: [{ id: driver }, { id: driver2 }],
+      vehicles: [{ id: vehicle }, { id: vehicle2 }],
+    };
+    const multi = {
+      ...job,
+      scheduledStart: "2099-02-01T00:00:00Z",
+      scheduledEnd: "2099-02-01T09:00:00Z",
+      dispatch: all,
+    };
+    await assert.rejects(
+      save("tasks", null, { ...multi, dispatch: { ...all, drivers: [{ id: driver }, { id: driver }] } }),
+      rejected(400),
+    );
+    await assert.rejects(
+      save("tasks", null, { ...multi, dispatch: { ...all, drivers: [{ id: driver }, { id: person }] } }),
+      rejected(400),
+    );
+    const assigned = await save("tasks", null, multi);
+    assert.equal((await day("2099-02-01")).bookings.length, 5);
+    assert.equal(assigned.dispatch.drivers[1].name, "Second driver");
+    assert.match(assigned.dispatch.vehicles[1].name, /ABC 1234/);
+    for (const selection of [{ drivers: [{ id: driver2 }] }, { vehicles: [{ id: vehicle2 }] }]) {
+      await assert.rejects(
+        save("tasks", null, { ...multi, dispatch: { crew: [], ...selection } }),
+        rejected(422),
+      );
+    }
+    await assert.rejects(
+      save("resources", driver2, {
+        kind: "person",
+        name: "Second driver",
+        version: 1,
+        active: true,
+        details: { driver: false },
+      }),
+      rejected(422),
+    );
+    await save("tasks", assigned.id, {
+      version: assigned.version,
+      dispatch: { crew: [], drivers: [{ id: driver }], vehicles: [] },
+    });
+    assert.equal((await day("2099-02-01")).bookings.length, 1);
     const weekly = await save("tasks", null, {
       title: "Weekly",
       allDayDate: "2027-03-01",

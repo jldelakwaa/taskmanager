@@ -39,7 +39,7 @@ const questions = [
   {
     question: "Can I switch between different task views?",
     answer:
-      "Yes. The workspace preview includes board, table, and monthly calendar views of the same tasks. Change a task in one view and the update appears in the others.",
+      "Yes. The workspace preview includes table, daily, and monthly calendar views of the same tasks. Change a task in one view and the update appears in the others.",
   },
   {
     question: "What does a daily report show?",
@@ -146,13 +146,13 @@ export default function Home() {
               </div>
               <h3>See work your way.</h3>
               <p>
-                Move between board, table, and calendar views. Keep the same
+                Move between table, daily, and calendar views. Keep the same
                 tasks in sight, in the format that makes sense for you.
               </p>
               <div className="marketing-view-pills">
                 <span>
                   <LayoutGrid size={12} />
-                  Board
+                  Daily
                 </span>
                 <span>
                   <ListTodo size={12} />

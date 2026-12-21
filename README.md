@@ -18,7 +18,7 @@ The full interactive workspace is available at http://localhost:3000/preview. Th
 
 The public page has a blue-tinted sticky navigation bar that keeps its color while shrinking after scrolling, plus a moon/sun theme toggle. The selected light or dark theme is remembered in browser local storage. Theme colors are scoped to the public page.
 
-The preview includes board, table, and monthly calendar views; task creation and editing; status changes by dropdown or drag; search and filters; and planned daily tasks per user. Sample tasks and team members are illustrative. Edits are saved only in browser local storage and are separate from authenticated company records. Recorded activity and task history are available in the authenticated workspace; the preview does not invent historical records.
+The preview includes daily, table, and monthly calendar views; task creation and editing; status changes by dropdown or drag; search and filters; and planned daily tasks per user. Sample tasks and team members are illustrative. Edits are saved only in browser local storage and are separate from authenticated company records. Recorded activity and task history are available in the authenticated workspace; the preview does not invent historical records.
 
 ## Shared workspace and administration
 
@@ -29,8 +29,8 @@ The workspace has real page routes and a shared sidebar:
 | `/companies` | Company memberships, selection, company creation and access requests |
 | `/invite` | Accept a company-specific invitation using a verified account |
 | `/platform` | Create companies and Company Admin accounts; manage company service access |
-| `/dashboard` | Task summary, board, daily agenda, and team progress |
-| `/tasks` | Task board and table, search, filters, creation, and editing |
+| `/dashboard` | Task summary, daily agenda, and team progress |
+| `/tasks` | Task table, daily and calendar views, search, filters, creation, and editing |
 | `/calendar` | Monthly calendar and date links to reports |
 | `/reports` | Recorded daily activity by actor/project, plus planned tasks by assignee |
 | `/team` | Searchable workspace directory with counts for tasks the viewer can access |
@@ -44,7 +44,7 @@ In local development with authentication unconfigured, these pages remain an exp
 
 Once authentication is configured, private pages require a valid session and active database membership. Admin routes require the database Admin role. `ADMIN_USER_IDS` is no longer an authorization mechanism. Accounts without membership see an access-pending screen; missing application tables show a setup screen. Editing browser-local sample roles does not grant access.
 
-Tasks, members, projects, and settings are shared within each company through PostgreSQL. Members update their assigned task progress; Company Admins manage that company's tasks. Administrators approve company-specific access requests, copy/revoke invitation links, and manage existing memberships. They cannot browse unrelated registered accounts. Saves wait for server confirmation, version conflicts preserve the draft, and Refresh data retrieves the latest authorized records. Theme preferences remain browser-local.
+Tasks, members, projects, and settings are shared within each company through PostgreSQL. Members update their assigned task progress; Company Admins manage that company's tasks. Administrators approve company-specific access requests, copy/revoke invitation links, and manage existing memberships. They cannot browse unrelated registered accounts. Saves wait for server confirmation, version conflicts keep the current form open, and Refresh data retrieves the latest authorized records. Theme preferences remain browser-local.
 
 Daily reports now separate **Activity** from **Planned tasks**, with date/user/project filters saved in the URL. Task history shows who changed which fields and when. Historical attribution survives reassignment and later edits; Member access remains scoped. See [docs/DAILY-REPORTS.md](docs/DAILY-REPORTS.md) for counting rules, timezone boundaries, and permissions.
 
@@ -196,19 +196,23 @@ Preview the database changes with `pnpm workspace:check`. Apply migration
 015_dispatch.sql with `pnpm workspace:migrate` before enabling the pages.
 Existing tasks start with empty dispatch details.
 
-1. In People & Vehicles, a Company Admin can add workers, mark drivers, register
-   vehicles and save clients with multiple sites. Linking a worker to a
+1. In Manpower & Vehicles, a Company Admin can add workers, mark drivers and register
+   vehicles. Save clients and sites on the Clients page, then choose them in the project editor. Linking a worker to a
    member is optional. The link does not create an account or change access.
-2. In Availability, choose a company-local date and time window. Block leave
-   or maintenance with the calendar icon. Blocks can span days. Select
-   + Task to use the window as the schedule.
+2. In Manpower & Vehicles, choose a company-local date and time window. Block leave
+   or maintenance with the calendar icon. Blocks can span days. Create a task from Tasks
+   using the available time window.
 3. Enable Dispatch details for a same-day job. Start and end reserve the crew,
-   driver and vehicle from clock-in through return. Jobs can meet at a boundary.
+   drivers and vehicles from clock-in through return. Use the searchable pickers to
+   select multiple entries. A crew member who drives is reserved once. Jobs can meet
+   at a boundary. Use Add client in the project or task form to save and select a
+   client immediately. The client remains saved if you cancel the task or project.
    The task assignee can view the details and update progress. Archiving frees
    the bookings and restoring checks availability again.
-4. Copy, print or download the day's deployment sheet from Availability.
+4. Copy, print or download the day's deployment sheet from Manpower & Vehicles.
    Review the contact information before sharing. Maps links open externally.
-5. Repeat a new scheduled task daily, weekly or monthly for 2–26 occurrences
+5. Open Additional settings beside the close icon on a new task. Set Repeatable
+   to daily, weekly or monthly for 2–26 occurrences
    including the first. Leave WBS blank. Conflicts roll back the entire save.
    Each saved task can then be edited independently.
 

@@ -96,20 +96,17 @@ try {
   await projects.getByRole("button",{name:"View tasks for Flow project",exact:true}).click();await adminPage.getByRole("region",{name:"Tasks table for Flow project",exact:true}).getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();assert.equal(new URL(adminPage.url()).pathname,"/admin/projects");
   await adminPage.goto(`${origin}/tasks?view=table&project=${project.id}&month=${month}`);const table=adminPage.getByRole("region",{name:"Tasks table",exact:true});await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();assert.equal(await table.locator("tbody tr").count(),1);
   const taskViews = adminPage.getByRole("group", {name:"Task view", exact:true});
-  for (const name of ["Table", "Board", "Table"]) {
+  for (const name of ["Table"]) {
     await taskViews.getByRole("button",{name,exact:true}).click();
     assert.equal(new URL(adminPage.url()).searchParams.get("project"), project.id);
-    if (name === "Board") {
-      await adminPage.locator(".task-card").getByText("Reusable work",{exact:true}).waitFor();
-      assert.equal(await adminPage.locator(".task-card").count(), 1);
-    } else {
+    {
       await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();
       assert.equal(await table.locator("tbody tr").count(), 1);
     }
   }
   await adminPage.reload();await table.getByRole("button",{name:"Edit Reusable work",exact:true}).waitFor();await adminPage.getByRole("button",{name:/^Filters/}).click();assert.equal(await adminPage.getByRole("combobox",{name:"Filter by project",exact:true}).inputValue(),project.id);assert.equal(await adminPage.getByRole("button",{name:"Archived tasks",exact:true}).count(),0);
   await adminPage.getByRole("button",{name:"Add task",exact:true}).click();let editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});assert.match(await editor.getByRole("button",{name:"Project",exact:true}).innerText(),/Flow project/);await editor.getByRole("button",{name:"Close task editor",exact:true}).click();
-  await table.getByRole("button",{name:"Edit Reusable work",exact:true}).click();await adminPage.getByRole("dialog",{name:"Task details",exact:true}).getByRole("button",{name:"Duplicate task",exact:true}).click();editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});assert.equal(await editor.getByLabel("Task name",{exact:true}).inputValue(),"Reusable work (copy)");assert.equal(await editor.getByLabel("Start date",{exact:true}).inputValue(),today);assert.equal(await editor.getByLabel("End date",{exact:true}).inputValue(),today);assert.equal(await editor.locator('input[name="status"]').count(),0);assert.equal(await editor.getByRole("checkbox",{name:"Complete subtask 1: Inspect work",exact:true}).isChecked(),false);assert.equal(await editor.getByLabel("Subtask 1",{exact:true}).getAttribute("data-subtask-id")==="original-check",false);
+  await table.getByRole("button",{name:"Edit Reusable work",exact:true}).click();await adminPage.getByRole("dialog",{name:"Task details",exact:true}).getByRole("button",{name:"Duplicate task",exact:true}).click();editor=adminPage.getByRole("dialog",{name:"Create a task",exact:true});assert.equal(await editor.getByLabel("Task name",{exact:true}).inputValue(),"Reusable work (copy)");assert.equal(await editor.locator('[name="date"]').inputValue(),today);assert.equal(await editor.locator('[name="endDate"]').inputValue(),today);assert.equal(await editor.locator('input[name="status"]').count(),0);assert.equal(await editor.getByRole("checkbox",{name:"Complete subtask 1: Inspect work",exact:true}).isChecked(),false);assert.equal(await editor.getByLabel("Subtask 1",{exact:true}).getAttribute("data-subtask-id")==="original-check",false);
   assert.match(await editor.getByRole("textbox",{name:"Description",exact:true}).innerText(),/Reusable note/);await editor.getByRole("button",{name:"Create task",exact:true}).click();await editor.waitFor({state:"hidden"});
   let copy=(await pool.query("SELECT * FROM tm_task WHERE title='Reusable work (copy)'")).rows[0];assert.equal(copy.status,"To do");assert.equal(copy.priority,"High");assert.equal(copy.project_id,project.id);assert.equal(copy.color,"#19a7ce");assert.equal(copy.subtasks[0].done,false);assert.notEqual(copy.subtasks[0].id,"original-check");const original=(await pool.query("SELECT * FROM tm_task WHERE id=$1",[source.id])).rows[0];assert.equal(original.status,"Done");assert.equal(original.subtasks[0].done,true);
   console.log("Project shortcut survives refresh, preselects new tasks and duplicate preserves rich notes/color/project while resetting completion and dates.");

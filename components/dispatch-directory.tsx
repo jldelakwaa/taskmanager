@@ -1,184 +1,34 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { Pencil, Trash2, Users, Truck, Building2 } from "lucide-react";
-import { emptySite, type Resource } from "@/lib/dispatch";
-import { workspaceRequest, workspaceToday } from "@/lib/workspace-client";
-import { useSchedule } from "./use-schedule";
+import { UserRound, Trash2 } from "lucide-react";
+import { emptySite, type Resource, type Site } from "@/lib/dispatch";
+import { workspaceRequest } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { FormField } from "./form-field";
 import { Button } from "./ui/button";
-import { CreateButton } from "./ui/create-button";
 import { Switch } from "./ui/switch";
-import { Badge } from "./ui/badge";
 import { Label } from "./ui/label";
-import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
-import { ResourceSearch, ResourceTabs } from "./dispatch-controls";
 import { Input } from "./ui/input";
-import { NativeSelect } from "./ui/native-select";
+import { SearchPicker } from "./ui/search-picker";
 import { Textarea } from "./ui/textarea";
-import { Tabs, TabsContent } from "./ui/tabs";
 
+import dynamic from "next/dynamic";
+import { RichTextLoading } from "./rich-text-loading";
+const RichTextEditor = dynamic(() => import("./rich-text-editor").then((m) => m.RichTextEditor), {
+  loading: () => <RichTextLoading label="skills" />,
+  ssr: false,
+});
 const labels = { person: "Worker", vehicle: "Vehicle", client: "Client" } as const;
-type Kind = Resource["kind"];
 
-export function DirectoryPanel() {
-  const { directory } = useWorkspaceData();
-  const { data, error, reload } = useSchedule(workspaceToday(directory.settings.timezone));
-  const [kind, setKind] = useState<Kind>("person");
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<Resource | null>(null);
-  const rows = data?.resources.filter(
-    (r) =>
-      r.kind === kind &&
-      [
-        r.name,
-        r.details.position,
-        r.details.skills,
-        r.details.driver ? "driver" : "",
-        r.details.plate,
-        r.details.type,
-        r.details.email,
-        ...(r.details.sites || []).flatMap((s) => Object.values(s)),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  return (
-    <Tabs
-      className="min-w-0 gap-4"
-      value={kind}
-      onValueChange={(value) => {
-        setKind(value as Kind);
-        setQuery("");
-      }}
-    >
-      <ResourceTabs
-        label="People & Vehicles"
-        items={[
-          ["person", "Manpower", Users],
-          ["vehicle", "Vehicles", Truck],
-          ["client", "Clients", Building2],
-        ]}
-      />
-      <TabsContent variant="card" className="min-w-0 space-y-4" value={kind}>
-        <div className="flex items-center gap-2">
-          <ResourceSearch
-            label={"Search " + labels[kind].toLowerCase() + "s"}
-            placeholder="Search…"
-            value={query}
-            onChange={setQuery}
-          />
-          <CreateButton
-            className="ml-auto"
-            disabled={!data}
-            item={labels[kind]}
-            onClick={() =>
-              setEditing({ id: "", version: 0, name: "", active: true, kind, details: { notes: "" } })
-            }
-          />
-        </div>
-        {error ? (
-          <p role="alert">
-            {error} <Button onClick={reload}>Retry</Button>
-          </p>
-        ) : !rows ? (
-          <p role="status">Loading…</p>
-        ) : (
-          <div className="overflow-hidden rounded-lg border border-border">
-            <Table className="table-fixed" aria-label={labels[kind] + "s"}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col" className="px-3">
-                    {labels[kind]}
-                  </TableHead>
-                  <TableHead scope="col" className="hidden px-3 md:table-cell">
-                    {{ person: "Position", vehicle: "Plate number", client: "Email" }[kind]}
-                  </TableHead>
-                  <TableHead scope="col" className="hidden px-3 md:table-cell">
-                    {{ person: "Skills", vehicle: "Vehicle type", client: "Sites & contacts" }[kind]}
-                  </TableHead>
-                  <TableHead scope="col" className="w-20 text-right px-3">
-                    Actions
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {!rows.length && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="p-6 text-center text-muted-foreground whitespace-normal"
-                    >
-                      {query ? "No matches." : "No " + labels[kind].toLowerCase() + "s yet."}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {rows.map((r) => {
-                  const d = r.details,
-                    action = "Edit " + r.name;
-                  const info = d.position || d.plate || d.email;
-                  const details =
-                    d.skills ||
-                    d.type ||
-                    d.sites?.map((s) => [s.site, s.contact, s.phone].filter(Boolean).join(" · ")).join("\n");
-                  return (
-                    <TableRow key={r.id}>
-                      <TableCell className="whitespace-normal wrap-anywhere px-3 py-3">
-                        <div className="flex flex-wrap items-center gap-2 font-medium">
-                          <span className="min-w-0">{r.name}</span>
-                          {d.driver && <Badge variant="progress">Driver</Badge>}
-                          {!r.active && <Badge variant="todo">Inactive</Badge>}
-                        </div>
-                        <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground md:hidden">
-                          {[info, details].filter(Boolean).join("\n")}
-                        </p>
-                      </TableCell>
-                      {[info, details].map((text, i) => (
-                        <TableCell
-                          key={i}
-                          className="hidden whitespace-pre-line wrap-anywhere px-3 py-3 md:table-cell"
-                        >
-                          {text || "—"}
-                        </TableCell>
-                      ))}
-                      <TableCell className="text-right px-3">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title={action}
-                          aria-label={action}
-                          onClick={() => setEditing(r)}
-                        >
-                          <Pencil />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </TabsContent>
-      {editing && (
-        <ResourceDialog
-          row={editing}
-          resources={data?.resources || []}
-          close={() => setEditing(null)}
-          saved={() => {
-            setEditing(null);
-            reload();
-          }}
-        />
-      )}
-    </Tabs>
-  );
+// Format common plates as they are typed. Keep custom fleet identifiers editable.
+function plateMask(value: string) {
+  const upper = value.toUpperCase();
+  return upper.replace(/^([A-Z]{3})[ -]*(\d{1,4})$/, "$1 $2");
 }
 
-function ResourceDialog({
+export function ResourceDialog({
   row,
   resources,
   close,
@@ -187,10 +37,12 @@ function ResourceDialog({
   resources: Resource[];
   row: Resource;
   close: () => void;
-  saved: () => void;
+  saved: (id: string, name: string, sites: Site[]) => void;
 }) {
   const { directory } = useWorkspaceData();
   const { kind, details: d } = row;
+  const [skills, setSkills] = useState(d.skills || "");
+  const [skillsDoc, setSkillsDoc] = useState(d.skillsDoc || null);
   const listId = useId();
   const key = kind === "person" ? "position" : "type";
   const suggestions = new Map<string, string>();
@@ -214,7 +66,12 @@ function ResourceDialog({
     [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     if (busy) return;
+    if (kind === "person" && skills.trim().length > 300) {
+      setError("Keep skills within 300 characters.");
+      return;
+    }
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     if (kind !== "client") {
       const text = clean(String(fields[key] || ""));
@@ -223,18 +80,26 @@ function ResourceDialog({
     setBusy(true);
     setError("");
     try {
-      await workspaceRequest(row.id ? "/resources/" + row.id : "/resources", row.id ? "PATCH" : "POST", {
-        kind,
-        version: row.version,
-        name: fields.name,
-        active: !row.id || !!fields.active,
-        details: {
-          ...fields,
-          driver: !!fields.driver,
-          sites: sites.filter((s) => s.site || s.contact || s.phone),
+      const savedSites = sites
+        .filter((s) => s.site.trim() || s.contact.trim() || s.phone.trim())
+        .map((s) => ({ site: s.site.trim(), contact: s.contact.trim(), phone: s.phone.trim() }));
+      const result = await workspaceRequest<{ id: string }>(
+        row.id ? "/resources/" + row.id : "/resources",
+        row.id ? "PATCH" : "POST",
+        {
+          kind,
+          version: row.version,
+          name: fields.name,
+          active: !row.id || !!fields.active,
+          details: {
+            ...fields,
+            ...(kind === "person" ? { skills, skillsDoc } : {}),
+            driver: !!fields.driver,
+            sites: savedSites,
+          },
         },
-      });
-      saved();
+      );
+      saved(result.id, String(fields.name).trim(), savedSites);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -254,40 +119,57 @@ function ResourceDialog({
           </FormField>
           {kind === "person" && (
             <>
-              <FormField label="Position">
-                <Input
-                  list={listId}
-                  autoComplete="off"
-                  name="position"
-                  maxLength={160}
-                  defaultValue={d.position}
-                />
-              </FormField>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+                <FormField label="Position">
+                  <Input
+                    list={listId}
+                    autoComplete="off"
+                    name="position"
+                    maxLength={160}
+                    defaultValue={d.position}
+                  />
+                </FormField>
+                <Label className="flex min-h-10 items-center gap-2 whitespace-nowrap">
+                  <Switch name="driver" defaultChecked={d.driver} disabled={busy} />
+                  Can drive
+                </Label>
+              </div>
               <FormField label="Skills">
-                <Textarea rows={3} name="skills" maxLength={300} defaultValue={d.skills} />
-              </FormField>
-              <Label className="flex min-h-9 items-center gap-3">
-                <Switch name="driver" defaultChecked={d.driver} disabled={busy} />
-                Can drive
-              </Label>
-              <FormField label="Linked member (optional)">
-                <NativeSelect name="member" defaultValue={d.member || ""}>
-                  <option value="">No account</option>
-                  {directory.members
-                    .filter((m) => m.active || m.id === d.member)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                </NativeSelect>
+                <RichTextEditor
+                  label="Skills"
+                  doc={skillsDoc}
+                  text={skills}
+                  disabled={busy}
+                  onChange={(doc, text) => {
+                    setSkillsDoc(doc);
+                    setSkills(text);
+                  }}
+                />
               </FormField>
             </>
           )}
           {kind === "vehicle" && (
             <>
-              <FormField label="Plate number">
-                <Input required name="plate" maxLength={40} defaultValue={d.plate} />
+              <FormField label="Plate number" description="ABC 123 or ABC 1234">
+                <Input
+                  required
+                  name="plate"
+                  placeholder="ABC 1234"
+                  autoCapitalize="characters"
+                  maxLength={40}
+                  defaultValue={d.plate}
+                  onChange={(e) => {
+                    const input = e.currentTarget,
+                      value = input.value,
+                      caret = input.selectionStart ?? value.length;
+                    const formatted = plateMask(value);
+                    if (formatted !== value) {
+                      input.value = formatted;
+                      const next = caret + formatted.length - value.length;
+                      input.setSelectionRange(next, next);
+                    }
+                  }}
+                />
               </FormField>
               <FormField label="Vehicle type">
                 <Input list={listId} autoComplete="off" name="type" maxLength={160} defaultValue={d.type} />
@@ -359,7 +241,26 @@ function ResourceDialog({
             </p>
           )}
         </fieldset>
-        <FormDialogFooter>
+        <FormDialogFooter spread={kind === "person"}>
+          {kind === "person" && (
+            <FormField label="Linked member" variant="footer">
+              <SearchPicker
+                compact
+                icon={<UserRound aria-hidden className="size-3.5 shrink-0" />}
+                name="member"
+                aria-label="Linked member"
+                title="Choose a linked member"
+                searchLabel="Search members"
+                closeLabel="Close member picker"
+                noneLabel="No account"
+                disabled={busy}
+                defaultValue={d.member || ""}
+                options={directory.members
+                  .filter((m) => m.active || m.id === d.member)
+                  .map((m) => ({ value: m.id, label: m.name }))}
+              />
+            </FormField>
+          )}
           <Button type="submit" disabled={busy}>
             {busy ? "Saving…" : "Save"}
           </Button>

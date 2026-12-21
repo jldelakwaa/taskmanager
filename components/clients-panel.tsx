@@ -1,0 +1,135 @@
+"use client";
+
+import { useState } from "react";
+import { Pencil } from "lucide-react";
+import { type Resource } from "@/lib/dispatch";
+import { workspaceToday } from "@/lib/workspace-client";
+import { useSchedule } from "./use-schedule";
+import { useWorkspaceData } from "./workspace-data";
+import { Button } from "./ui/button";
+import { CreateButton } from "./ui/create-button";
+import { Badge } from "./ui/badge";
+import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
+import { ResourceSearch } from "./dispatch-controls";
+
+import { ResourceDialog } from "./dispatch-directory";
+
+export default function ClientsPanel() {
+  const { directory } = useWorkspaceData();
+  const { data, error, reload } = useSchedule(workspaceToday(directory.settings.timezone));
+  const kind = "client";
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<Resource | null>(null);
+  const rows = data?.resources.filter(
+    (r) =>
+      r.kind === kind &&
+      [r.name, r.details.email, ...(r.details.sites || []).flatMap((s) => Object.values(s))]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <section className="min-w-0 space-y-4">
+      <div className="flex items-center gap-2">
+        <ResourceSearch label="Search clients" placeholder="Search…" value={query} onChange={setQuery} />
+        <CreateButton
+          className="ml-auto"
+          disabled={!data}
+          item="Client"
+          onClick={() =>
+            setEditing({ id: "", version: 0, name: "", active: true, kind, details: { notes: "" } })
+          }
+        />
+      </div>
+      {error ? (
+        <p role="alert">
+          {error} <Button onClick={reload}>Retry</Button>
+        </p>
+      ) : !rows ? (
+        <p role="status">Loading…</p>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border">
+          <Table className="table-fixed" aria-label="Clients">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className="px-3">
+                  Client
+                </TableHead>
+                <TableHead scope="col" className="hidden px-3 md:table-cell">
+                  Email
+                </TableHead>
+                <TableHead scope="col" className="hidden px-3 md:table-cell">
+                  Sites &amp; contacts
+                </TableHead>
+                <TableHead scope="col" className="w-20 text-right px-3">
+                  Actions
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!rows.length && (
+                <TableRow>
+                  <TableCell colSpan={4} className="p-6 text-center text-muted-foreground whitespace-normal">
+                    {query ? "No matches." : "No clients yet."}
+                  </TableCell>
+                </TableRow>
+              )}
+              {rows.map((r) => {
+                const d = r.details,
+                  action = "Edit " + r.name;
+                const info = d.email;
+                const details = d.sites
+                  ?.map((s) => [s.site, s.contact, s.phone].filter(Boolean).join(" · "))
+                  .join("\n");
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell className="whitespace-normal wrap-anywhere px-3 py-3">
+                      <div className="flex flex-wrap items-center gap-2 font-medium">
+                        <span className="min-w-0">{r.name}</span>
+                        {!r.active && <Badge variant="todo">Inactive</Badge>}
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground md:hidden">
+                        {[info, details].filter(Boolean).join("\n")}
+                      </p>
+                    </TableCell>
+                    {[info, details].map((text, i) => (
+                      <TableCell
+                        key={i}
+                        className="hidden whitespace-pre-line wrap-anywhere px-3 py-3 md:table-cell"
+                      >
+                        {text || "—"}
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-right px-3">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title={action}
+                        aria-label={action}
+                        onClick={() => setEditing(r)}
+                      >
+                        <Pencil />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {editing && (
+        <ResourceDialog
+          row={editing}
+          resources={data?.resources || []}
+          close={() => setEditing(null)}
+          saved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}

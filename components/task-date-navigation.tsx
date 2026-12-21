@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "./ui/button";
 import { PeriodPicker } from "./ui/period-picker";
 
-/** One date-navigation layout across Table, Board, Calendar and Daily. */
+/** One date-navigation layout across Table, Calendar and Daily. */
 export function TaskDateNavigation({ value, today, unit = "month", label, previousLabel, nextLabel, onChange, onToday, actions, leading, beforeToday }: {
   value: string; today: string; unit?: "month" | "date"; label: string;
   previousLabel: string; nextLabel: string; onChange: (value: string) => void; onToday?: () => void; actions?: ReactNode; leading?: ReactNode; beforeToday?: ReactNode;

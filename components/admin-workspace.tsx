@@ -1,6 +1,9 @@
 "use client";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 import { CompanySettings } from "./company-settings";
+import { ClientPicker } from "./client-picker";
+import { useSchedule } from "./use-schedule";
+import { workspaceToday } from "@/lib/workspace-client";
 import { ProjectsPanel } from "./projects-panel";
 import { TeamPanel } from "./team-panel";
 import { AdminOverview } from "./dashboard-overview";
@@ -365,6 +368,14 @@ function ProjectDialog({
   onSave: (project: Project) => Promise<void>;
 }) {
   const { directory, remote, saving, conflict, refresh } = useWorkspaceData();
+  const {data,error:clientsError,reload}=useSchedule(remote ? workspaceToday(directory.settings.timezone) : "");
+  const clients=data?.resources.filter(r=>r.active && r.kind==="client") || [];
+  const [clientName,setClientName]=useState(project?.clientName || "");
+  const [clientId,setClientId]=useState<string | undefined>();
+  const [site,setSite]=useState(project?.siteAddress || "");
+  const selected=clientId===undefined ? clients.find(c=>c.name===clientName) : clients.find(c=>c.id===clientId);
+  const sites=selected?.details.sites?.filter(s=>s.site) || [];
+
   const id = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -395,13 +406,24 @@ function ProjectDialog({
           <Textarea id={`${id}-description`} name="description" rows={4} maxLength={300} defaultValue={project?.description} className="min-h-24 resize-y" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Client"><Input name="clientName" maxLength={160} defaultValue={project?.clientName || ""} disabled={saving} /></FormField>
+          <div className="min-w-0 space-y-2">
+            {remote ? <>
+              <ClientPicker clients={clients} clientName={clientName} clientId={selected?.id || clientId} disabled={saving || !data} reload={reload} onSelect={client=>{
+                setClientId(client?.id || "");
+                setClientName(client?.name || "");
+                setSite(client?.details.sites?.find(s=>s.site)?.site || "");
+              }}/>
+              <input type="hidden" name="clientName" value={clientName}/>
+            </> : <FormField label="Client"><Input name="clientName" maxLength={160} value={clientName} onChange={e=>setClientName(e.target.value)} disabled={saving}/></FormField>}
+            {clientsError && <p role="alert">{clientsError} <Button type="button" variant="link" onClick={reload}>Retry</Button></p>}
+          </div>
           <FormField label="Project manager"><SearchPicker name="managerId" aria-label="Project manager" title="Choose project manager" searchLabel="Search members" closeLabel="Close manager picker" defaultValue={project?.managerId || ""} noneLabel="Unassigned" disabled={saving} options={directory.members.filter(member=>member.active || member.id===project?.managerId).map(member=>({value:member.id,label:member.name}))} /></FormField>
           <FormField label="Project start"><Input name="startDate" type="date" defaultValue={project?.startDate || ""} disabled={saving} /></FormField>
           <FormField label="Target finish"><Input name="targetDate" type="date" defaultValue={project?.targetDate || ""} disabled={saving} data-revalidate-with="startDate" /></FormField>
         </div>
         {project && <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>}
-        <FormField label="Site address"><Textarea name="siteAddress" rows={2} maxLength={500} defaultValue={project?.siteAddress || ""} disabled={saving} className="min-h-20 resize-y" /></FormField>
+        {sites.length>1 && <FormField label="Saved site"><NativeSelect disabled={saving} value={sites.some(s=>s.site===site)?site:""} onChange={e=>setSite(e.target.value)}><option value="">Custom address</option>{sites.map((s,i)=><option key={i} value={s.site}>{s.site}</option>)}</NativeSelect></FormField>}
+        <FormField label="Site address"><Textarea name="siteAddress" rows={2} maxLength={500} value={site} onChange={e=>setSite(e.target.value)} disabled={saving} className="min-h-20 resize-y" /></FormField>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
         <FormDialogFooter>

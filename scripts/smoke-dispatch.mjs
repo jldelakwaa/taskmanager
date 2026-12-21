@@ -1,3 +1,4 @@
+import { pickTaskDates } from "./pick-task-dates.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -94,31 +95,80 @@ try {
   }
   try {
     await page.goto(origin + "/admin/directory");
+    await page.waitForURL(origin + "/admin/availability");
     for (const theme of ["dark", "light"]) {
       await page.evaluate((value) => localStorage.setItem("coliconstruct-theme", value), theme);
-      for (const path of ["/admin/availability", "/admin/directory"]) {
+      for (const path of ["/admin/clients", "/admin/availability"]) {
         await page.goto(origin + path);
-        await page.locator('[data-slot="tabs-list"][data-variant="brand"]').waitFor();
+        await page.getByRole("searchbox").last().waitFor();
         for (const w of [1280, 320, 390]) {
           await page.setViewportSize({ width: w, height: 800 });
+          await page.evaluate(() =>
+            document.fonts.ready.then(
+              () =>
+                new Promise((resolve) =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+                ),
+            ),
+          );
           await width();
           assert.ok(
             await page.locator(".workspace-topbar h1").evaluate((el) => el.scrollWidth <= el.clientWidth),
           );
-          assert.ok(await page.getByRole("tablist").evaluate((el) => el.scrollWidth <= el.clientWidth));
+          if (path.endsWith("/availability"))
+            await page.waitForFunction(() => {
+              const el = document.querySelector('[role="tablist"]');
+              return el && el.scrollWidth <= el.clientWidth;
+            });
         }
       }
     }
     await page.setViewportSize({ width: 360, height: 800 });
     await btn("Add worker").click();
     await field("Name").fill("Alex");
+    const memberPicker = page.getByRole("button", { name: "Linked member", exact: true });
+    assert.equal(await memberPicker.evaluate((el) => !!el.closest('[data-slot="dialog-footer-host"]')), true);
+    await memberPicker.click();
+    await field("Search members").fill("Seed");
+    await btn("Seed Admin").click();
     assert.equal(await page.getByRole("switch", { name: "Active" }).count(), 0);
     await field("Position").fill("Field Tech");
-    await field("Skills").fill("Welding\nRepairs");
-    assert.equal(await field("Skills").evaluate((node) => node.tagName), "TEXTAREA");
+    const skills = page.getByRole("textbox",{name:"Skills",exact:true});
+    await skills.click();
+    await page.keyboard.press("Control+b");
+    await page.keyboard.type("Welding");
+    await page.keyboard.press("Control+b");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Repairs");
     await page.getByRole("switch", { name: "Can drive" }).click();
     await btn("Save").click();
     await btn("Edit Alex").waitFor();
+    await page.setViewportSize({ width: 1280, height: 850 });
+    const toggle = page.getByRole("switch", { name: "Available only" });
+    const tabBox = await page.getByRole("tablist").boundingBox(),
+      toggleBox = await toggle.boundingBox();
+    assert.ok(
+      toggleBox.x > tabBox.x + tabBox.width &&
+        toggleBox.y >= tabBox.y &&
+        toggleBox.y <= tabBox.y + tabBox.height,
+    );
+    const search = await page.getByRole("searchbox", { name: "Search resources" }).boundingBox();
+    const showInactive = await page.getByRole("switch", { name: "Show inactive" }).boundingBox();
+    assert.ok(showInactive.x < toggleBox.x && showInactive.y === toggleBox.y);
+    assert.ok(search.y > showInactive.y && search.y < (await btn("Add worker").boundingBox()).y);
+    assert.ok(await page.locator("strong").filter({hasText:"Welding"}).count());
+    await page.getByRole("searchbox", { name: "Search resources" }).fill("Repairs");
+    await btn("Edit Alex").waitFor();
+    await page.getByRole("searchbox", { name: "Search resources" }).fill("");
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.equal(
+      (await pool.query("SELECT details->>'member' AS member FROM tm_resource WHERE name='Alex'")).rows[0]
+        .member,
+      admin.id,
+    );
+    assert.equal(await page.locator('[data-create="Task"]').count(), 0);
+    await page.getByRole("table", { name: "Manpower and vehicle availability" }).waitFor();
     await width();
     await btn("Add worker").click();
     await field("Name").fill("Jamie");
@@ -139,7 +189,8 @@ try {
     await btn("Add vehicle").click();
     await field("Name").fill("Van");
     await field("Vehicle type").fill("Service Van");
-    await field("Plate number").fill("AAA 123");
+    await field("Plate number").pressSequentially("aaa123");
+    assert.equal(await field("Plate number").inputValue(), "AAA 123");
     await btn("Save").click();
     await btn("Edit Van").waitFor();
     await btn("Add vehicle").click();
@@ -149,20 +200,59 @@ try {
     );
     await field("Vehicle type").fill("SERVICE VAN");
     await field("Name").fill("Van B");
-    await field("Plate number").fill("CCC 456");
+    await field("Plate number").fill("ccc-4567");
+    assert.equal(await field("Plate number").inputValue(), "CCC 4567");
     await btn("Save").click();
     await btn("Edit Van B").click();
     assert.equal(await field("Vehicle type").inputValue(), "Service Van");
     await btn("Save").click();
+    await btn("Edit Van B").click();
+    await page.getByRole("switch", { name: "Active", exact: true }).click();
+    await btn("Save").click();
+    await btn("Edit Van B").waitFor({ state: "hidden" });
+    await page.getByRole("switch", { name: "Show inactive" }).click();
     await btn("Edit Van B").waitFor();
-    await page.getByRole("tab", { name: "Clients" }).click();
+    assert.ok(await btn("Block time for Van B").isDisabled());
+    await btn("Edit Van B").click();
+    await page.getByRole("switch", { name: "Active", exact: true }).click();
+    await btn("Save").click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: "Drivers" }).click();
+    await btn("Add worker").click();
+    await field("Name").fill("Terry");
+    await btn("Save").click();
+    await btn("Edit Terry").waitFor();
+    await page.goto(origin + "/admin/clients");
     await btn("Add client").click();
     await field("Name").fill("Client A");
     await field("Site address").fill("Makati");
     await field("Contact person").fill("Lee");
+    await btn("Add site").click();
+    await page.getByLabel("Site address", { exact: true }).last().fill("Pasig");
     await btn("Save").click();
     await btn("Edit Client A").waitFor();
-    console.log("Directory passed");
+    await page.goto(origin + "/admin/projects");
+    await page.locator("[data-project-create]").click();
+    await field("Project name").fill("Site test");
+    await btn("Client").click();
+    await page.getByText("Client A", { exact: true }).last().click();
+    assert.equal(await field("Site address").inputValue(), "Makati");
+    await field("Saved site").selectOption("Pasig");
+    assert.equal(await field("Site address").inputValue(), "Pasig");
+    await field("Project start").fill("2027-01-01");
+    await field("Target finish").fill("2027-01-15");
+    await btn("Save project").click();
+    await page.getByText("Site test", { exact: true }).waitFor();
+    await page.getByText("2027-01-01 – 2027-01-15", { exact: false }).first().waitFor();
+    await width();
+    await page.getByText("Site test", { exact: true }).click();
+    await page.getByRole("button", { name: "Gantt", exact: true }).waitFor();
+    assert.equal(await page.locator("dl").filter({ hasText: "Project dates" }).count(), 0);
+    assert.equal(
+      (await pool.query("SELECT site_address FROM tm_project WHERE name='Site test'")).rows[0].site_address,
+      "Pasig",
+    );
+    console.log("Clients, project picker and badges passed");
     await page.goto(origin + "/admin/availability");
     await btn("Block time for Alex").waitFor();
     await width();
@@ -179,33 +269,125 @@ try {
     page.once("dialog", (d) => d.accept());
     await btn("Release Leave for Alex").click();
     await btn("Release Leave for Alex").waitFor({ state: "hidden" });
-    await page.locator("section [data-create=Task]:visible").last().click();
+    await page.goto(origin + "/tasks?view=table");
+    await btn("Add task").click();
+    const dateButton = btn("Date range");
+    const original = await page.locator('input[name="date"]').inputValue();
+    const editor = page.getByRole("dialog",{name:"Create a task",exact:true});
+    await pickTaskDates(editor,"","2000-01-02");
+    assert.equal(await editor.locator('[name="date"]').inputValue(),"");
+    assert.equal(await editor.locator('[name="endDate"]').inputValue(),"2000-01-02");
+    await pickTaskDates(editor,"");
+    await pickTaskDates(editor, original);
+    await dateButton.click();
+    const day = value => page.locator('[data-day="'+value+'"] button');
+    await day(original.slice(0,8)+"02").click();
+    await day(original.slice(0,8)+"04").click();
+    assert.equal(await page.locator('input[name="endDate"]').inputValue(), original.slice(0,8)+"04");
+    await dateButton.click();
+    await day(original).click();
+    await btn("Use this day").click();
+    assert.equal(await page.locator('input[name="endDate"]').inputValue(), original);
+    await field("Start time").fill("08:00");
+    await page.locator('input[name="endTime"]').fill("17:00");
     await field("Task name").fill("Job A");
-    await field("Repeat").selectOption("daily");
+    await btn("Project").click();
+    await page
+      .getByRole("dialog", { name: "Choose a project" })
+      .getByRole("button", { name: "Site test", exact: true })
+      .click();
+    const settings = btn("Additional settings");
+    assert.ok(
+      await settings.evaluate(
+        (el) =>
+          el.closest('[data-slot="dialog-header"]') &&
+          el.nextElementSibling?.getAttribute("aria-label") === "Close task editor",
+      ),
+    );
+    await settings.click();
+    await field("Repeatable").selectOption("daily");
+    await btn("Apply").click();
     const footer = page.locator("[data-slot=dialog-footer-host]").last();
     const height = await footer.evaluate((node) => node.offsetHeight);
-    await field("Dispatch details").check();
+    await field("Dispatch").check();
     await page.getByText(/workers and .*vehicles available/).waitFor();
     assert.equal(await footer.evaluate((node) => node.offsetHeight), height);
-    await field("Client").selectOption({ index: 1 });
-    assert.equal(await field("Site address").inputValue(), "Makati");
-    await field("Add worker").selectOption({ index: 1 });
-    await field("Role for Alex").fill("Lead");
-    await field("Driver").selectOption({ index: 1 });
-    await field("Vehicle").selectOption({ index: 1 });
+    assert.equal(await btn("Client").innerText(), "Client A");
+    const info = page.getByRole("list", { name: "Client details" });
+    assert.match(await info.innerText(), /Pasig/);
+    await btn("Saved site").click();
+    await btn("Makati").click();
+    assert.match(await info.innerText(), /Lee/);
+    await btn("Client").click();
+    await field("Search clients").fill("Client A");
+    await btn("Client A").click();
+    assert.match(await info.innerText(), /Makati/);
+    assert.equal(await field("Client name").count(), 0);
+    await btn("Add client").click();
+    const addClient = page.getByRole("dialog", { name: "Add client", exact: true });
+    for (const [label, value] of [
+      ["Name", "Client B"],
+      ["Site address", "Manila"],
+      ["Contact person", "Kim"],
+      ["Phone", "555 1234"],
+    ]) {
+      await addClient.getByLabel(label, { exact: true }).fill(value);
+    }
+    await addClient.getByRole("button", { name: "Save", exact: true }).click();
+    await addClient.waitFor({ state: "hidden" });
+    assert.equal(await field("Task name").inputValue(), "Job A");
+    for (const value of ["Manila", "Kim", "555 1234"]) assert.ok((await info.innerText()).includes(value));
+    for (const label of ["Site address", "Contact person", "Phone"]) assert.equal(await field(label).count(), 0);
+    assert.equal(await btn("Client").innerText(), "Client B");
+    assert.equal((await pool.query("select count(*) from tm_task")).rows[0].count, "0");
+    async function choose(group, names) {
+      await btn("Choose " + group).click();
+      const picker = page.getByRole("dialog", { name: "Choose " + group, exact: true });
+      for (const name of names) {
+        await picker.getByRole("checkbox", { name, exact: true }).check();
+      }
+      await picker.getByRole("button", { name: "Apply" }).click();
+    }
+    await choose("workers", ["Alex", "Jamie"]);
+    assert.equal(await page.getByRole("textbox", { name: /^Role for/ }).count(), 0);
+    await choose("drivers", ["Alex", "Jamie"]);
+    await choose("vehicles", ["Van · AAA 123", "Van B · CCC 4567"]);
+    const cards = page.locator('[data-slot="dispatch-assignments"]');
+    const rows = (name) => cards.getByRole("region", { name, exact: true }).getByRole("listitem");
+    for (const group of ["Workers","Drivers"]) assert.deepEqual(await rows(group).allInnerTexts(), ["Alex","Jamie"]);
+    assert.deepEqual(await rows("Vehicles").allInnerTexts(), ["Van · AAA 123", "Van B · CCC 4567"]);
+    const positions = () => cards.locator("section").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    const mobile = await positions();
+    assert.ok(mobile[0].bottom <= mobile[1].top && mobile[1].bottom <= mobile[2].top);
+    await page.setViewportSize({width:1280,height:850});
+    const desktop = await positions();
+    assert.ok(desktop.every(card => card.top === desktop[0].top));
+    assert.ok(desktop[0].right <= desktop[1].left && desktop[1].right <= desktop[2].left);
+    await page.setViewportSize({width:360,height:800});
     await field("Departure").fill("08:15");
     await field("Expected arrival").fill("09:30");
     await field("Expected finish").fill("16:00");
     await width();
     await btn("Create task").click();
+    await page.getByRole("dialog", { name: "Create a task", exact: true }).waitFor({ state: "hidden" });
+    await page.goto(origin + "/admin/availability");
+    await page.getByRole("table", { name: "Daily deployment", exact: true }).waitFor();
     await btn("Edit Job A").waitFor();
     console.log("Booking passed");
-    assert.equal((await pool.query("select count(*) from tm_booking")).rows[0].count, "4");
+    assert.equal((await pool.query("select count(*) from tm_booking")).rows[0].count, "8");
     await width();
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
     await btn("Copy deployment sheet").click();
     await page.getByText("Deployment sheet copied.").waitFor();
-    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Alex - Lead/);
+    const copy = await page.evaluate(() => navigator.clipboard.readText());
+    for (const value of [
+      "Manpower: Alex, Jamie",
+      "Drivers: Alex, Jamie",
+      "Van B · CCC 4567",
+      "Client B",
+      "Kim",
+    ])
+      assert.ok(copy.includes(value));
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.reload();
     await btn("Edit Job A").waitFor();
@@ -216,7 +398,7 @@ try {
     });
     const [popup] = await Promise.all([page.waitForEvent("popup"), btn("Print deployment sheet").click()]);
     await popup.waitForFunction(() => window.printRequested);
-    assert.match(await popup.locator("body").innerText(), /Alex - Lead/);
+    assert.match(await popup.locator("body").innerText(), /Alex, Jamie/);
     await popup.close();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
@@ -224,14 +406,25 @@ try {
     ]);
     assert.equal(await download.failure(), null);
     await btn("Edit Job A").click();
-    await field("Role for Alex").waitFor();
-    assert.equal(await field("Role for Alex").inputValue(), "Lead");
+    await rows("Workers").first().waitFor();
+    assert.equal(await rows("Workers").count(), 2);
+    assert.equal(await rows("Vehicles").count(), 2);
+    assert.equal(await rows("Drivers").count(), 2);
     await btn("Duplicate task").click();
-    await field("Role for Alex").waitFor();
-    assert.equal(await field("Role for Alex").inputValue(), "Lead");
+    await rows("Workers").first().waitFor();
+    assert.equal(await rows("Workers").count(), 2);
     await field("Start time").fill("08:00");
     await page.locator('input[name="endTime"]').fill("12:00");
-    await page.getByText(/Available replacements include Jamie/).waitFor();
+    await page
+      .getByText(/Available replacements include Terry/)
+      .first()
+      .waitFor();
+    await btn("Choose drivers").click();
+    const driverDialog = page.getByRole("dialog", { name: "Choose drivers" });
+    await driverDialog.getByRole("checkbox", { name: "Alex" }).uncheck();
+    assert.ok(await driverDialog.getByRole("checkbox", { name: "Alex" }).isDisabled());
+    await btn("Close drivers picker").click();
+    assert.equal(await rows("Drivers").count(), 2);
     console.log("PDF, edit, duplicate and conflict suggestions passed");
   } catch (e) {
     console.log((await page.locator("body").innerText()).slice(-900));

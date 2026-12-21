@@ -102,7 +102,7 @@ try {
   }
   await adminPage.goto(`${origin}/tasks`);
   await adminPage.getByRole("region",{name:"Task calendar",exact:true}).waitFor();
-  assert.deepEqual(await views(adminPage).getByRole("button").allTextContents(),["Table","Daily","Calendar","Board"]);
+  assert.deepEqual(await views(adminPage).getByRole("button").allTextContents(),["Table","Daily","Calendar"]);
   assert.equal(await views(adminPage).getByRole("button",{name:"Calendar",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await adminPage.getByRole("button",{name:/^Filters/}).count(),0);
   assert.equal(await adminPage.getByRole("button",{name:"Add task",exact:true}).count(),0);
@@ -121,7 +121,7 @@ try {
   await adminPage.getByRole("button",{name:/^Filters/}).click();
   await adminPage.getByRole("combobox",{name:"Filter by status",exact:true}).selectOption("Done");
   await adminPage.getByText("No matching tasks",{exact:true}).waitFor();
-  for (const name of ["Table", "Board", "Table"]) {
+  for (const name of ["Table"]) {
     const choice = views(adminPage).getByRole("button", {name, exact:true});
     await choice.click();
     assert.equal(await choice.getAttribute("aria-pressed"), "true");
@@ -139,7 +139,7 @@ try {
     await adminPage.evaluate(value=>{localStorage.setItem("coliconstruct-theme",value);window.dispatchEvent(new StorageEvent("storage",{key:"coliconstruct-theme",newValue:value}));},theme);
     for(const width of [1280,390,320]) {
       await adminPage.setViewportSize({width,height:844});
-      for(const path of ["/tasks","/admin","/admin/projects","/admin/users","/reports","/admin/settings","/account","/companies?switch=1"]) {
+      for(const path of ["/tasks","/admin","/admin/projects","/admin/clients","/admin/availability","/admin/users","/reports","/admin/settings","/account","/companies?switch=1"]) {
         console.log("Header check",theme,width,path); await adminPage.goto(origin+path);await checkHeader(adminPage,admin.name);
         assert.equal(await adminPage.locator('.sidebar-nav').getByRole('button',{name:'Settings',exact:true}).count(),0);
         if(path==="/tasks") {
@@ -178,7 +178,7 @@ try {
       }
     }
   }
-  console.log("All page headers, visible names, settings menu, account/sidebar links, task default/order, Table and Board filter persistence and full calendar fit passed in both themes at desktop/390/320.");
+  console.log("All page headers, visible names, settings menu, account/sidebar links, task default/order, Table filter persistence and full calendar fit passed in both themes at desktop/390/320.");
   await adminPage.setViewportSize({width:1280,height:900});await adminPage.goto(`${origin}/tasks`);
   await views(adminPage).getByRole('button',{name:'Table',exact:true}).click();
   await views(adminPage).getByRole('button',{name:'Calendar',exact:true}).click();
