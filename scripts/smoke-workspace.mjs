@@ -107,6 +107,22 @@ try {
     if(message) assert.match(await field.evaluate(el=>el.validationMessage),message);
     assert.ok(Math.abs(await container.evaluate(el=>el.getBoundingClientRect().height)-height)<1,"Validation must not add layout space");
   }
+  async function checkTaskFooter(dialog, expectedHeight) {
+    const footer = dialog.locator('[data-slot="dialog-footer-host"]');
+    const fields = footer.locator("label");
+    await fields.first().waitFor();
+    assert.deepEqual(await fields.allTextContents(), ["Assignee", "Project"]);
+    assert.equal(await footer.evaluate(el => el.offsetHeight), expectedHeight);
+    for (const label of await fields.all()) {
+      assert.ok(await label.evaluate(el => {
+        const picker = el.control;
+        if (!picker || picker.tagName !== "BUTTON") return false;
+        const title = el.getBoundingClientRect(), button = picker.getBoundingClientRect();
+        return title.height > 0 && title.bottom <= button.top && picker.offsetHeight === 32 &&
+          el.scrollWidth <= el.clientWidth && picker.getAttribute("aria-label") === el.textContent;
+      }));
+    }
+  }
   async function ready(page, historicalBoard = true) {
     await page.getByRole("button", { name: new URL(page.url()).pathname === "/reports" ? "Refresh report" : "Refresh data", exact: true }).waitFor();
     await page.getByText("Refreshing…", { exact: true }).waitFor({ state: "hidden" });
@@ -197,6 +213,7 @@ try {
   await adminPage.evaluate(() => { window.testSidebar = document.querySelector(".workspace-sidebar"); });
   for (const [label, path, heading] of [
     ["Tasks", "/tasks", "Tasks"], ["Projects", "/admin/projects", "Projects"],
+    ["Directory", "/admin/directory", "Directory"], ["Availability", "/admin/availability", "Availability"],
     ["Team", "/admin/users", "Team"], ["Settings", "/admin/settings", "Settings"],
     ["Overview", "/admin", "Overview"],
   ]) {
@@ -236,7 +253,7 @@ try {
       if (width >= 1280) assert.ok(formWidth.width >= 660 && formWidth.width <= 680);
       assert.ok(await createLayout.evaluate(el => el.scrollWidth <= el.clientWidth));
       assert.equal(await createLayout.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
-      assert.equal(await createLayout.locator('[data-slot="dialog-footer-host"] label').count(), 0);
+      await checkTaskFooter(createLayout, width < 380 ? 109 : 69);
       assert.match(await createLayout.getByRole("combobox", { name: "Priority", exact: true }).innerText(), /Low/);
       await createLayout.getByRole("combobox", { name: "Priority", exact: true }).click();
       const priorities = adminPage.getByRole("listbox");
@@ -292,6 +309,7 @@ try {
   await adminPage.reload(); await ready(adminPage);
   await adminPage.getByRole("button", { name: "Standalone schedule check", exact: true }).first().click();
   const standaloneDetails = adminPage.getByRole("dialog", { name: "Task details", exact: true });
+  await checkTaskFooter(standaloneDetails, 69);
   assert.equal(await standaloneDetails.locator('[name="project"]').inputValue(), "");
   assert.equal(await standaloneDetails.locator('[name="endDate"]').inputValue(), "2026-11-04");
   await standaloneDetails.getByRole("button", { name: "Close task editor", exact: true }).click();

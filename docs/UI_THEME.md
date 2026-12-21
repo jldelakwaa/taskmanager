@@ -352,13 +352,12 @@ Use the suites' temporary databases; do not write production data for a UI check
   create tasks assigned to themselves; existing progress permissions remain.
 
 - Priority uses the shared Radix Select, with red/blue/green circles in both
-  trigger and menu. The footer assignee picker has an accessible label without
-  visible label text. Calendar cells open a day dialog with Table/Timeline tabs,
+  trigger and menu. The footer pickers use visible, associated labels. Calendar cells open a day dialog with Table/Timeline tabs,
   date navigation, holiday details, task links, and date-prefilled creation.
   Timeline lanes separate overlaps and clip overnight work to the selected day.
 
 - Task assignees use the shared searchable selection modal; the footer keeps
-  an accessible label without a visible field title. New task priority is Low.
+  the Assignee label above its picker. New task priority is Low.
 - Task details omit archive and inline history. A history icon beside Close opens
   the existing read-only history modal on demand. Shared Button pending states
   show a spinner and action-specific status while task saves/reschedules run.
@@ -380,6 +379,9 @@ Use the suites' temporary databases; do not write production data for a UI check
 
 - Task modal metadata lives in the footer: compact rounded Assignee then
   Project picker buttons with person/folder icons, without dropdown chevrons.
+  Use the compact FormField footer variant for visible Assignee and Project labels
+  above the pickers in both creation and details. Keep the 32px buttons and 69px
+  single-row footer, with 109px for the two-row admin creation layout below 380px.
   Admin task detail submission reads Save. Very narrow create forms allow the
   metadata row above the submit button so names remain readable.
 - Calendar To do has an inline Add task shortcut. Month duration view renders
@@ -689,3 +691,15 @@ Keep compact calendar cells and project row actions icon-only with matching
 accessible names and tooltips. Form submissions retain verb labels such as
 Create task. Keep secondary controls, checklist editing and destructive actions
 in their existing semantic variants.
+
+## Field dispatch
+
+Directory and Availability use the shared tabs, form controls, icon actions,
+creation shortcuts and dialogs. Worker, Vehicle and Client shortcuts use the
+same blue CreateButton as Task. Keep manual time blocks separate from task
+bookings. Always include readable times and status alongside the timeline.
+
+Dispatch details expand inside the task dialog body. Assignee and Project stay
+in the fixed footer with their labels. The assignee owns progress, while crew
+and driver selections refer to directory records. Members see the dispatch
+summary on assigned tasks. Company Admins manage resources and scheduling.

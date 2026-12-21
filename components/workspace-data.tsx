@@ -301,7 +301,11 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       const row=await workspaceRequest<TaskRow>(base ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks",base ? "PATCH" : "POST",taskMutation(task,latest,current.directory.settings.timezone || "Asia/Manila",current.role));
       const active=snapshotRef.current;
       if(alive.current && active?.directory.settings.companyId===current.directory.settings.companyId && active?.userId===current.userId && active?.role===current.role)progress.recordVersion(task.id,latest?.version,row.version);return row;
-    },row=>{if(row)setSnapshot(current=>current ? applySavedTask(current,row,desired.id) : current);} ));
+    },row=>{if(row)setSnapshot(current=>{
+      if (!current) return current;
+      const first=applySavedTask(current,row,desired.id);
+      return (row.occurrences || []).reduce((state,copy)=>applySavedTask(state,copy,copy.id),first);
+    });} ));
     if(saved)discardTaskDraft(progressScope,desired.id);return saved;
   }
   async function saveDirectory(next: Directory) {

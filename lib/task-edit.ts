@@ -3,7 +3,7 @@ import {checklistStatus} from "./task-checklist-status.mjs";
 /** Reapply only fields edited by this form, preserving locally committed progress. */
 export function rebaseTaskEdit(base:Task,desired:Task,latest:Task):Task {
  const next={...latest};
- const fields=["title","description","descriptionDoc","color","status","priority","assignee","projectId","project","date","time","endDate","endTime","dueDate","phase","wbs"] as const;
+ const fields=["title","description","descriptionDoc","color","status","priority","assignee","projectId","project","date","time","endDate","endTime","dueDate","phase","wbs","dispatch"] as const;
  for(const field of fields)if(JSON.stringify(base[field])!==JSON.stringify(desired[field]))Object.assign(next,{[field]:desired[field]});
  const structure=(task:Task)=>JSON.stringify(task.subtasks?.map(({id,title})=>({id,title})) || []);
  if(structure(base)!==structure(desired))next.subtasks=desired.subtasks?.map(item=>{

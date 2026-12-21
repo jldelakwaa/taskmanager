@@ -5,7 +5,7 @@ import { Button } from "./button";
 type CreateButtonProps = Omit<ComponentProps<typeof Button>,
   "children" | "variant" | "type" | "size" | "asChild" | "title" | "aria-label"
 > & {
-  item: "Task" | "Project" | "Company" | "Member" | "Sample member" | "Invitation";
+  item: "Task" | "Project" | "Company" | "Member" | "Sample member" | "Invitation" | "Worker" | "Vehicle" | "Client";
   label?: string;
   size?: "icon" | "icon-xs";
 };

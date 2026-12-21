@@ -3,6 +3,8 @@ export type Status = (typeof STATUSES)[number];
 export type Priority = "High" | "Medium" | "Low";
 export type Subtask = { id: string; title: string; done: boolean };
 export type Task = {
+  dispatch?: import("./dispatch").Dispatch | null;
+  repeat?: import("./dispatch").Repeat;
   phase?: string; wbs?: string;
   color?: "blue" | "green" | "orange" | "red" | "purple" | "teal" | "gray" | `#${string}`;
   descriptionDoc?: import("./task-rich-text.mjs").RichDocument | null;

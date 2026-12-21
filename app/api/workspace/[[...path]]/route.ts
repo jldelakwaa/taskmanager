@@ -45,7 +45,7 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const workspaceId = await selectedCompany(session.user.id,expectedCompany);
     const parts = (await context.params).path ?? [];
     const [resource = "workspace", id] = parts;
-    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot", "notifications"].includes(resource)) {
+    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot", "notifications", "resources"].includes(resource)) {
       return json({ message: "Resource not found." }, 404);
     }
     if (request.method === "GET") {
@@ -58,7 +58,7 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
         return json(await readWorkspaceSnapshot(pool, workspaceId, session.user.id,query));
       }
       if (["report", "history"].includes(resource)) return json(await readActivity(pool, workspaceId, session.user.id, resource, query));
-      if (Object.keys(query).some(key => !(resource === "accounts" ? ["limit", "cursor", "status", "search"] : resource === "tasks" ? ["limit", "cursor", "archived", "project"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
+      if (Object.keys(query).some(key => !(resource === "resources" ? ["date"] : resource === "accounts" ? ["limit", "cursor", "status", "search"] : resource === "tasks" ? ["limit", "cursor", "archived", "project"] : ["limit", "cursor"]).includes(key))) return json({ message: "Unexpected query parameters." }, 400);
       return json(await listRecords(pool, workspaceId, session.user.id, resource, query));
     }
     // Cookie-authenticated mutations must originate from the app, including API callers.
@@ -66,10 +66,10 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const allowedOrigin = new URL(process.env.BETTER_AUTH_URL!).origin;
     if (origin !== allowedOrigin) return json({ message: "Request origin is not allowed." }, 403);
     const validPath = resource === "notifications" && request.method === "PATCH" ? true : request.method === "POST"
-      ? !id && ["tasks", "projects", "member-lookup"].includes(resource)
+      ? !id && ["tasks", "projects", "member-lookup","resources"].includes(resource)
       : request.method === "PUT"
         ? Boolean(id) && resource === "members"
-        : resource === "workspace" ? !id : Boolean(id) && ["tasks", "projects", "members"].includes(resource);
+        : resource === "workspace" ? !id : Boolean(id) && ["tasks", "projects", "members","resources"].includes(resource);
     if (!validPath) return json({ message: "Method not allowed for this resource." }, 405);
     if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ message: "Use application/json." }, 415);
     const body = await readBody(request);

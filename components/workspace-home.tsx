@@ -1,4 +1,6 @@
 "use client";
+import {ContactRound,CalendarClock} from "lucide-react";
+import {DispatchSummary,DispatchFields,RepeatFields} from "./dispatch-fields";
 
 import {hasTaskDraftChanges,discardTaskDraft,parseTaskDrafts,readTaskDrafts,storeTaskDraft,subscribeTaskDrafts,type TaskDraft} from "@/lib/task-drafts";
 import { checklistStatus } from "@/lib/task-checklist-status.mjs";
@@ -85,7 +87,7 @@ const navItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "settings", label: "Preferences", icon: Settings2 },
   { id: "admin", label: "Administration", icon: ShieldCheck },
 ];
-const companyIcons: Record<string, LucideIcon> = {overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
+const companyIcons: Record<string, LucideIcon> = {directory:ContactRound,availability:CalendarClock,overview:LayoutDashboard,projects:FolderClosed,tasks:ListTodo,team:Users,reports:FileChartColumn,settings:Settings2};
 const RichTextEditor = dynamic(() => import("./rich-text-editor").then(module => module.RichTextEditor), {
   loading: () => <RichTextLoading />,
 });
@@ -411,6 +413,10 @@ function TaskDialog({
   const initialEndDate = task?.endDate || task?.dueDate || "";
   const [startDate, setStartDate] = useState(draft?.date ?? task?.date ?? initialDate);
   const [endDate, setEndDate] = useState(draft ? draft.endDate || draft.dueDate || "" : task ? initialEndDate : initialFinish || initialDate);
+  const [dispatch,setDispatch]=useState(source?.dispatch);
+  const [repeat,setRepeat]=useState(draft?.repeat);
+  const [clock,setClock]=useState(draft?.time ?? task?.time ?? initialTime ?? "");
+  const [finishClock,setFinishClock]=useState(draft?.endTime ?? task?.endTime ?? initialEndTime ?? "");
   const timeHint = `All day if blank · ${directory.settings.timezone || "Asia/Manila"}`;
 
   const members = directory.members.filter(
@@ -458,7 +464,7 @@ function TaskDialog({
     if(progressOnly&&task)return {...task,subtasks,status:derivedStatus};
     const projectValue=String(form.get("project") || ""),date=String(form.get("date") || ""),finish=String(form.get("endDate") || "");
     return {
-      ...task,id:draftId,title:String(form.get("title") || "").trim(),description:description.trim(),descriptionDoc,color,
+      ...task,dispatch,repeat,id:draftId,title:String(form.get("title") || "").trim(),description:description.trim(),descriptionDoc,color,
       subtasks:subtasks.map(item=>({...item,title:item.title.trim()})),status:task ? derivedStatus : "To do",priority:(form.get("priority") || source?.priority || "Low") as Task["priority"],
       assignee:canAssign ? String(form.get("assignee") || "") : userId || "",
       project:projectValue ? remote ? directory.projects.find(project=>project.id===projectValue)?.name || "Project" : projectValue : "No project",projectId:remote ? projectValue : undefined,
@@ -477,9 +483,14 @@ function TaskDialog({
     {STATUSES.map(item => <option key={item} disabled={item === "Done" && subtasks.some(item=>!item.done)}>{item}</option>)}
   </NativeSelect></FormField></>;
   const priorityField = <FormField label="Priority"><PrioritySelect name="priority" onValueChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving} defaultValue={source?.priority ?? "Low"} /></FormField>;
-  const assigneeField = canAssign && <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker disabled={saving} compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" onValueChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={draft?.assignee ?? task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></div>;
+  const assigneeField = canAssign && <FormField variant="footer" label="Assignee"><SearchPicker disabled={saving} compact icon={<UserRound aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Assignee" name="assignee" onValueChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} title="Choose an assignee" searchLabel="Search members" closeLabel="Close assignee picker" noneLabel="Unassigned" emptyMessage="No members found." defaultValue={draft?.assignee ?? task?.assignee ?? (template && members.some(member => member.id === template.assignee) ? template.assignee : undefined) ?? initialAssignee ?? members[0]?.id ?? ""} options={members.map(person => ({ value: person.id, label: person.name }))} /></FormField>;
   const selectedProject = source ? source.projectId || "" : initialProject || "";
-  const projectField = <div className="min-w-0 flex-1 basis-0 max-w-40"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={value=>{dirty.current=true;setChosenProject(value);}} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></div>;
+  const projectField = <FormField variant="footer" label="Project"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={value=>{dirty.current=true;setChosenProject(value);
+    const next=directory.projects.find(p=>p.id===value);
+    if(dispatch && !dispatch.clientId && next)setDispatch({...dispatch,
+      client:!dispatch.client || dispatch.client===planningProject?.clientName ? next.clientName || "" : dispatch.client,
+      site:!dispatch.site || dispatch.site===planningProject?.siteAddress ? next.siteAddress || "" : dispatch.site});
+    }} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>;
   const taskFields = <>
         <FormField label="Task name"><Input
             name="title"
@@ -509,11 +520,11 @@ function TaskDialog({
             /></FormField>
           </div>
           <div className="space-y-4">
-          <FormField label="Start time"><TimePicker name="time" onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving}
+          <FormField label="Start time"><TimePicker name="time" onChange={event=>{dirty.current=true;setClock(event.target.value);}} disabled={progressOnly || saving}
               data-required-with="endTime" data-required-message="Choose a start time."
               defaultValue={draft?.time ?? task?.time ?? initialTime ?? ""} aria-description={timeHint}
             /></FormField>
-          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" onChange={()=>{dirty.current=true;setDraftRevision(value=>value+1);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" onChange={event=>{dirty.current=true;setFinishClock(event.target.value);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
               data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
               defaultValue={draft?.endTime ?? task?.endTime ?? initialEndTime ?? ""}
             /></FormField>
@@ -530,6 +541,11 @@ function TaskDialog({
         {progressOnly ? <Accordion type="single" collapsible className="rounded-lg border border-border px-4">
           <AccordionItem value="details"><AccordionTrigger>View task details and schedule</AccordionTrigger><AccordionContent className="space-y-5">{taskFields}</AccordionContent></AccordionItem>
         </Accordion> : taskFields}
+        {remote && canAssign && <fieldset disabled={saving} className="min-w-0 space-y-4">
+          {!task && <RepeatFields value={repeat} onChange={value=>{dirty.current=true;setRepeat(value)}}/>}
+          <DispatchFields date={startDate} endDate={endDate} start={clock} end={finishClock} taskId={task?.id} project={planningProject} value={dispatch} onChange={value=>{dirty.current=true;setDispatch(value)}}/>
+        </fieldset>}
+        {progressOnly && task?.dispatch && <DispatchSummary value={task.dispatch}/>}
         {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={chosenProject ? wbs || (task && (!remote || projectLoaded(chosenProject)) ? projectWbsNumbers(tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject))[task.id] : undefined) : undefined} items={subtasks} onChange={items=>{dirty.current=true;setSubtasks(items);}} progressOnly={progressOnly} disabled={saving} />}
         {draftStorageFailed && <p role="alert" className="text-sm text-destructive">Device recovery is unavailable. Keep this page open until your task saves.</p>}
         {progressError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>Could not save checkbox changes. {progressError.message}</span><Button type="button" variant="outline" disabled={saving} onClick={()=>void retryProgress(progressError.id)}>Retry</Button><Button type="button" variant="ghost" disabled={saving} onClick={()=>discardProgress(progressError.id)}>Discard</Button></div>}

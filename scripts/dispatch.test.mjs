@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { migrateWorkspace } from "./migrate-workspace.mjs";
+import { bootstrapWorkspace, mutateRecord, listRecords } from "../lib/workspace-store.mjs";
+test("dispatch checks access, resources, intervals and atomic recurrence", async () => {
+  const db = await PGlite.create();
+  const query = async (sql, args) => {
+    const result =
+      args === undefined && sql.includes(";") ? (await db.exec(sql)).at(-1) : await db.query(sql, args);
+    return { rows: result.rows || [], rowCount: result.affectedRows || result.rows?.length || 0 };
+  };
+  const pool = { query, connect: async () => ({ query, release() {} }) };
+  const save = (resource, id, body, user = "admin", company = "one") =>
+    mutateRecord(pool, company, user, resource, id, body);
+  const rejected = (status) => (error) => error.status === status;
+  try {
+    await db.exec(
+      `CREATE TABLE "user"(id text PRIMARY KEY,name text NOT NULL,email text NOT NULL,"emailVerified" boolean NOT NULL DEFAULT true,"createdAt" timestamptz NOT NULL DEFAULT now());CREATE TABLE "account"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id),"providerId" text,"accessToken" text);CREATE TABLE "session"(id text PRIMARY KEY,"userId" text REFERENCES "user"(id));INSERT INTO "user"(id,name,email) VALUES('admin','Admin','admin@example.test'),('member','Member','member@example.test'),('other','Other','other@example.test');`,
+    );
+    await migrateWorkspace(pool, true);
+    await bootstrapWorkspace(pool, "admin", "one");
+    await bootstrapWorkspace(pool, "other", "two");
+    await query("INSERT INTO tm_membership(workspace_id,user_id,role) VALUES('one','member','Member')");
+
+    const resource = async (kind, name, details) =>
+      (await save("resources", null, { kind, name, details, active: true })).id;
+    const person = await resource("person", "Worker", {});
+    const driver = await resource("person", "Driver", { driver: true });
+    const vehicle = await resource("vehicle", "Van", { plate: "APV-123" });
+    const client = await resource("client", "Client", { sites: [{ site: "Plant" }] });
+    const day = (date) => listRecords(pool, "one", "admin", "resources", { date });
+    const dispatch = {
+      crew: [{ id: person, role: "Lead" }],
+      driverId: driver,
+      vehicleId: vehicle,
+      clientId: client,
+      departure: "08:15",
+      arrival: "09:30",
+      completion: "16:00",
+    };
+    const job = {
+      title: "Service",
+      scheduledStart: "2027-01-31T00:00:00Z",
+      scheduledEnd: "2027-01-31T09:00:00Z",
+      dispatch,
+    };
+    await assert.rejects(
+      listRecords(pool, "one", "member", "resources", { date: "2027-01-31" }),
+      rejected(403),
+    );
+    await assert.rejects(save("tasks", null, job, "member"), rejected(403));
+    await assert.rejects(save("tasks", null, job, "other", "two"), rejected(400));
+    await assert.rejects(
+      save("tasks", null, { ...job, dispatch: { ...dispatch, driverId: person } }),
+      rejected(400),
+    );
+    await assert.rejects(
+      save("tasks", null, { ...job, dispatch: { ...dispatch, arrival: "07:00" } }),
+      rejected(400),
+    );
+    const block = await save("resources", null, {
+      action: "block",
+      resource: vehicle,
+      start: "2027-02-28T01:00:00Z",
+      end: "2027-02-28T02:00:00Z",
+      reason: "Maintenance",
+    });
+    const recurring = { ...job, repeat: { frequency: "monthly", count: 3 } };
+    await assert.rejects(save("tasks", null, recurring), rejected(422));
+    assert.equal((await day("2027-01-31")).jobs.length, 0);
+    await save("resources", block.id, { action: "release" });
+    const task = await save("tasks", null, recurring);
+    assert.equal(task.occurrences.length, 2);
+    for (const date of ["2027-01-31", "2027-02-28", "2027-03-31"]) {
+      const data = await day(date);
+      assert.equal(data.bookings.length, 3);
+      assert.equal(data.jobs[0].dispatch.crew[0].name, "Worker");
+    }
+    for (const d of [
+      { crew: dispatch.crew },
+      { crew: [], driverId: driver },
+      { crew: [], vehicleId: vehicle },
+    ])
+      await assert.rejects(save("tasks", null, { ...job, dispatch: d }), rejected(422));
+    await assert.rejects(
+      save("resources", null, {
+        action: "block",
+        resource: person,
+        start: job.scheduledStart,
+        end: job.scheduledEnd,
+        reason: "Leave",
+      }),
+      rejected(422),
+    );
+    await save("resources", null, {
+      action: "block",
+      resource: person,
+      start: job.scheduledEnd,
+      end: "2027-01-31T10:00:00Z",
+      reason: "Leave",
+    });
+    await assert.rejects(
+      save("tasks", task.id, { version: task.version, scheduledEnd: "2027-01-31T09:30:00Z" }),
+      rejected(422),
+    );
+    assert.equal((await day("2027-01-31")).bookings.length, 4);
+    await save("tasks", task.id, { version: task.version, dispatch: null });
+    assert.equal((await day("2027-01-31")).bookings.length, 1);
+    const feb = task.occurrences[0];
+    const archived = await save("tasks", feb.id, { version: feb.version, archived: true });
+    assert.equal((await day("2027-02-28")).bookings.length, 0);
+    const unavailable = await save("resources", null, {
+      action: "block",
+      resource: driver,
+      start: "2027-02-27T16:00:00Z",
+      end: "2027-03-01T16:00:00Z",
+      reason: "Leave",
+    });
+    assert.equal((await day("2027-03-01")).bookings.length, 1);
+    await assert.rejects(
+      save("tasks", feb.id, { version: archived.version, archived: false }),
+      rejected(422),
+    );
+    await save("resources", unavailable.id, { action: "release" });
+    await save("tasks", feb.id, { version: archived.version, archived: false });
+    assert.equal((await day("2027-02-28")).bookings.length, 3);
+    const weekly = await save("tasks", null, {
+      title: "Weekly",
+      allDayDate: "2027-03-01",
+      repeat: { frequency: "weekly", count: 2 },
+    });
+    assert.equal(weekly.occurrences[0].all_day_date, "2027-03-08");
+  } finally {
+    await db.close();
+  }
+});

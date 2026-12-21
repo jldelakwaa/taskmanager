@@ -189,3 +189,28 @@ links after 30 minutes.
 Alternatively leave `GMAIL_APP_PASSWORD` empty and use `RESEND_API_KEY` with a
 verified Resend sender in `AUTH_EMAIL_FROM`. A configured Gmail mailbox takes
 precedence. Delivery failures never retry through another provider.
+
+## Field scheduling
+
+Preview the database changes with `pnpm workspace:check`. Apply migration
+015_dispatch.sql with `pnpm workspace:migrate` before enabling the pages.
+Existing tasks start with empty dispatch details.
+
+1. In Directory, a Company Admin can add workers, mark drivers, register
+   vehicles and save clients with multiple sites. Linking a worker to a
+   member is optional. The link does not create an account or change access.
+2. In Availability, choose a company-local date and time window. Block leave
+   or maintenance with the calendar icon. Blocks can span days. Select
+   + Task to use the window as the schedule.
+3. Enable Dispatch details for a same-day job. Start and end reserve the crew,
+   driver and vehicle from clock-in through return. Jobs can meet at a boundary.
+   The task assignee can view the details and update progress. Archiving frees
+   the bookings and restoring checks availability again.
+4. Copy, print or download the day's deployment sheet from Availability.
+   Review the contact information before sharing. Maps links open externally.
+5. Repeat a new scheduled task daily, weekly or monthly for 2–26 occurrences
+   including the first. Leave WBS blank. Conflicts roll back the entire save.
+   Each saved task can then be edited independently.
+
+Run `pnpm test:workspace` for isolated database tests. After a production build,
+run `pnpm test:dispatch-ui` for the Edge browser flow using temporary data.
