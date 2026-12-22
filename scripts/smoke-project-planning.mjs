@@ -166,9 +166,37 @@ try {
   const taskTable=details.getByRole("region",{name:"Tasks table for Construction Alpha"});
   assert.ok((await taskTable.boundingBox()).y<(await gantt.boundingBox()).y);
   assert.equal(await adminPage.getByRole("region",{name:"Projects table"}).count(),0);
+  const assertFit = async () => {
+    await gantt.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const sizes=await gantt.evaluate(el=>[el.scrollWidth,el.clientWidth]);
+    assert.equal(sizes[0], sizes[1], "Fit must not scroll horizontally");
+  };
+  for (const name of ["Client","Site address","Project dates"]) {
+    await details.locator("dt").filter({hasText:name}).waitFor();
+  }
+  await assertFit();
+  await details.getByRole("button",{name:"Days",exact:true}).click();
+  assert.ok(await gantt.evaluate(el=>el.scrollWidth>el.clientWidth));
+  await gantt.evaluate(el=>{el.scrollLeft=240;});
+  await details.getByRole("button",{name:"Fit",exact:true}).click();
+  await assertFit();
+  const searchProject=details.getByRole("textbox",{name:"Search tasks in Construction Alpha"});
+  await searchProject.fill("Excavate");
+  await gantt.getByRole("button",{name:/^Open Excavate site:/}).waitFor();
+  await assertFit();
+  await searchProject.fill("");
+  await adminPage.evaluate(()=>window.scrollTo(0,0));
   await adminPage.screenshot({path:".artifacts/standalone.png",fullPage:true});
+  for(const width of [1752,768,390,320]){
+    await adminPage.setViewportSize({width,height:840});
+    await assertFit();
+  }
+  console.log("Gantt Fit and zoom reset passed on desktop, tablet and phone");
   await adminPage.setViewportSize({width:360,height:800});
   assert.ok(await adminPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await assertFit();
+  await adminPage.evaluate(()=>window.scrollTo(0,0));
+  await details.locator("header").screenshot({path:".artifacts/mobile-header.png"});
   await gantt.scrollIntoViewIfNeeded();
   await adminPage.waitForTimeout(250);
   await adminPage.screenshot({path:".artifacts/standalone-mobile.png"});

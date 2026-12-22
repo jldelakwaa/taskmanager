@@ -3,7 +3,18 @@
 import { Fragment, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { RichTextView } from "./rich-text-view";
-import { ArrowLeft, Eye, ChevronDown, ChevronRight, FolderClosed, Pencil, Search } from "lucide-react";
+import {
+  Building2,
+  MapPin,
+  CalendarDays,
+  ArrowLeft,
+  Eye,
+  ChevronDown,
+  ChevronRight,
+  FolderClosed,
+  Pencil,
+  Search,
+} from "lucide-react";
 import { workspaceToday } from "@/lib/workspace-client";
 import type { Project } from "@/lib/workspace-directory";
 import { useWorkspaceData } from "./workspace-data";
@@ -17,6 +28,24 @@ import { Badge } from "./ui/badge";
 import { Progress } from "./ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
+
+const projectDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+function projectDates(project: Project) {
+  const start = project.startDate && new Date(project.startDate + "T00:00:00Z");
+  const end = project.targetDate && new Date(project.targetDate + "T00:00:00Z");
+  if (start && end) {
+    if (project.startDate === project.targetDate) return projectDate.format(start);
+    return projectDate.format(start) + " – " + projectDate.format(end);
+  }
+  if (start) return "From " + projectDate.format(start);
+  if (end) return "Until " + projectDate.format(end);
+  return "";
+}
 
 export function ProjectsPanel({
   onEdit,
@@ -68,23 +97,23 @@ export function ProjectsPanel({
           <p role="alert">This project is unavailable.</p>
         ) : (
           <>
-            <header className="space-y-2 rounded-xl border border-border bg-card p-4 text-card-foreground">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                  <h2 className="text-xl font-semibold wrap-anywhere">{project.name}</h2>
-                  {project.clientName && (
-                    <Badge variant="progress" className="whitespace-normal wrap-anywhere">
-                      {project.clientName}
-                    </Badge>
-                  )}
-                  {(project.startDate || project.targetDate) && (
-                    <Badge variant="secondary">
-                      {project.startDate || "…"} – {project.targetDate || "…"}
-                    </Badge>
+            <header className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+              <div className="flex items-start gap-3 p-4 sm:gap-4 sm:px-5">
+                <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
+                  <FolderClosed className="size-5" aria-hidden />
+                </div>
+                <div className="min-w-0 flex-1 self-center space-y-1">
+                  <h2 className="text-lg font-semibold leading-snug wrap-anywhere sm:text-xl">
+                    {project.name}
+                  </h2>
+                  {project.description && (
+                    <div className="text-muted-foreground">
+                      <RichTextView doc={project.descriptionDoc} text={project.description} />
+                    </div>
                   )}
                 </div>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="icon"
                   data-project-edit={project.id}
                   aria-label={"Edit " + project.name}
@@ -95,13 +124,28 @@ export function ProjectsPanel({
                   <Pencil aria-hidden />
                 </Button>
               </div>
-              {project.siteAddress && (
-                <p className="text-sm text-muted-foreground whitespace-pre-line wrap-anywhere">
-                  {project.siteAddress}
-                </p>
-              )}
-              {project.description && (
-                <RichTextView doc={project.descriptionDoc} text={project.description} />
+              {(project.clientName || project.siteAddress || project.startDate || project.targetDate) && (
+                <dl className="grid gap-3 border-t border-border bg-muted/40 px-4 py-3 text-sm sm:auto-cols-fr sm:grid-flow-col sm:gap-5 sm:px-5">
+                  {[
+                    { label: "Client", value: project.clientName, Icon: Building2 },
+                    { label: "Site address", value: project.siteAddress, Icon: MapPin },
+                    { label: "Project dates", value: projectDates(project), Icon: CalendarDays },
+                  ].map(
+                    ({ label, value, Icon }) =>
+                      value && (
+                        <div
+                          key={label}
+                          className="min-w-0 space-y-1 sm:not-first:border-l sm:not-first:border-border sm:not-first:pl-5"
+                        >
+                          <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                            <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+                            {label}
+                          </dt>
+                          <dd className="pl-6 font-medium whitespace-pre-line wrap-anywhere">{value}</dd>
+                        </div>
+                      ),
+                  )}
+                </dl>
               )}
             </header>
             <div className="min-w-0 rounded-xl border border-border bg-card text-sm">
