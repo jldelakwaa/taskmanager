@@ -45,7 +45,7 @@ export function ClientDetails({
     >
       {(site || canChoose) && (
         <li>
-          <span className="text-muted-foreground">Site </span>
+          <span className="text-muted-foreground">Site address: </span>
           {canChoose ? (
             <SearchPicker
               name="dispatchSite"
@@ -70,13 +70,13 @@ export function ClientDetails({
       )}
       {contact && (
         <li>
-          <span className="text-muted-foreground">Contact </span>
+          <span className="text-muted-foreground">Contact person: </span>
           {contact}
         </li>
       )}
       {phone && (
         <li>
-          <span className="text-muted-foreground">Phone </span>
+          <span className="text-muted-foreground">Phone: </span>
           {phone}
         </li>
       )}

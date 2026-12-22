@@ -309,16 +309,6 @@ export function ProjectsPanel({
                             <Eye aria-hidden />
                           </Link>
                         </Button>
-                        <CreateButton
-                          item="Task"
-                          size="icon"
-                          label={`Add task to ${project.name}`}
-                          disabled={saving}
-                          onClick={() => {
-                            setExpanded(project.id);
-                            actions.create({ project: remote ? project.id : project.name, date: today });
-                          }}
-                        />
                         <Button
                           variant="ghost"
                           size="icon"
@@ -330,6 +320,16 @@ export function ProjectsPanel({
                         >
                           <Pencil aria-hidden="true" />
                         </Button>
+                        <CreateButton
+                          item="Task"
+                          size="icon"
+                          label={`Add task to ${project.name}`}
+                          disabled={saving}
+                          onClick={() => {
+                            setExpanded(project.id);
+                            actions.create({ project: remote ? project.id : project.name, date: today });
+                          }}
+                        />
                       </div>
                     </TableCell>
                   </TableRow>

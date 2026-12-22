@@ -695,6 +695,8 @@ and driver selections refer to directory records. Members see the dispatch
 summary on assigned tasks. Company Admins manage records and scheduling in Manpower & Vehicles. Clients has its own page.
 Project rows show the client and project dates beside the name with wrapping and spacing.
 Project and dispatch pickers show a loading status while fetching clients. The project form retains existing site addresses until the user changes the client or site.
+Place Project manager on the left of the fixed footer and Save project on the right.
+Use labeled bullets for Site address, Contact person and Phone in project and dispatch summaries.
 
 Manpower & Vehicles uses shared tables for availability and daily deployment. On narrow
 screens, stack details beneath each name and keep the action buttons reachable. Align

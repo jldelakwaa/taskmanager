@@ -26,6 +26,7 @@ import {
   Check,
   Settings2,
   UserCheck,
+  UserRound,
   X,
 } from "lucide-react";
 import { useWorkspaceData } from "./workspace-data";
@@ -426,15 +427,30 @@ function ProjectDialog({
           {clientsError && <p role="alert">{clientsError} <Button type="button" variant="link" onClick={reload}>Retry</Button></p>}
         </div> : <FormField label="Client"><Input name="clientName" maxLength={160} value={clientName} onChange={e=>setClientName(e.target.value)} disabled={saving}/></FormField>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Project manager"><SearchPicker name="managerId" aria-label="Project manager" title="Choose project manager" searchLabel="Search members" closeLabel="Close manager picker" defaultValue={project?.managerId || ""} noneLabel="Unassigned" disabled={saving} options={directory.members.filter(member=>member.active || member.id===project?.managerId).map(member=>({value:member.id,label:member.name}))} /></FormField>
           <FormField label="Project start"><Input name="startDate" type="date" defaultValue={project?.startDate || ""} disabled={saving} /></FormField>
           <FormField label="Target finish"><Input name="targetDate" type="date" defaultValue={project?.targetDate || ""} disabled={saving} data-revalidate-with="startDate" /></FormField>
         </div>
         {project && <FormField label="Project status"><NativeSelect name="projectStatus" defaultValue={project.status || "Planning"} disabled={saving}>{["Planning","In progress","On hold","Completed"].map(status=><option key={status}>{status}</option>)}</NativeSelect></FormField>}
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {conflict && <Button variant="outline" type="button" disabled={saving} onClick={() => { onClose(); void refresh(); }}>Discard draft and reload</Button>}
-        <FormDialogFooter>
-
+        <FormDialogFooter spread controlsClassName="gap-2 max-[380px]:grid max-[380px]:grid-cols-1 max-[380px]:[&>button]:justify-self-end">
+          <FormField label="Project manager" variant="footer">
+            <SearchPicker
+              compact
+              icon={<UserRound aria-hidden className="size-3.5 shrink-0" />}
+              name="managerId"
+              aria-label="Project manager"
+              title="Choose project manager"
+              searchLabel="Search members"
+              closeLabel="Close manager picker"
+              defaultValue={project?.managerId || ""}
+              noneLabel="Unassigned"
+              disabled={saving}
+              options={directory.members
+                .filter(member => member.active || member.id === project?.managerId)
+                .map(member => ({ value: member.id, label: member.name }))}
+            />
+          </FormField>
           <Button type="submit" disabled={saving} pending={saving} pendingLabel="Saving…"><Check aria-hidden="true" />Save project</Button>
         </FormDialogFooter>
       </form>
