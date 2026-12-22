@@ -31,7 +31,18 @@ export function ClientPicker({
   const id = useId();
   // Keep the original name visible for older records without a directory link.
   const value = clientId || (clientName ? "previous" : "");
-  const options = clients.map((c) => ({ value: c.id, label: c.name }));
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const client of clients) {
+    const key = client.name.trim().toLowerCase();
+    if (names.has(key)) duplicates.add(key);
+    names.add(key);
+  }
+  const options = clients.map((c) => {
+    const site = c.details.sites?.[0];
+    const detail = site?.site || c.details.email || site?.phone || site?.contact || c.id.slice(0, 8);
+    return { value: c.id, label: duplicates.has(c.name.trim().toLowerCase()) ? c.name + " · " + detail : c.name };
+  });
   if (value && !options.some((o) => o.value === value))
     options.unshift({ value, label: clientName || "Unavailable" });
   const picker = loading ? (

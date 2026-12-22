@@ -13,6 +13,11 @@ export function FormValidation() {
     const invalid = (event: Event) => {
       const field = event.target;
       if (!isFormField(field)) return;
+      // Native required validation fires before the submit listener.
+      if (field.validity.valueMissing && field.dataset.requiredMessage) {
+        field.setCustomValidity(field.dataset.requiredMessage);
+        field.dataset.fieldError = "custom";
+      }
       field.dataset.fieldError ||= "native";
       field.setAttribute("aria-invalid", "true");
     };

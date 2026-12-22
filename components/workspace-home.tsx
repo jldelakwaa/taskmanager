@@ -395,7 +395,9 @@ function TaskDialog({
   const [endDate, setEndDate] = useState(task ? initialEndDate : initialFinish || initialDate);
   const [dispatchForm,setDispatch]=useState(source?.dispatch);
   const schedule=useSchedule(remote && canAssign && dispatchForm ? startDate || workspaceToday(directory.settings.timezone) : "");
-  const dispatch=source?.dispatch===dispatchForm ? dispatchForm : resolveProjectDispatch(dispatchForm,schedule.data?.resources);
+  const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
+  const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
+  const dispatch=source?.dispatch===dispatchForm ? dispatchForm : resolveProjectDispatch(dispatchForm,schedule.data?.resources,planningProject?.clientId);
   const [repeat,setRepeat]=useState<Task["repeat"]>();
   const [clock,setClock]=useState(task?.time ?? initialTime ?? "");
   const [finishClock,setFinishClock]=useState(task?.endTime ?? initialEndTime ?? "");
@@ -406,8 +408,6 @@ function TaskDialog({
   const members = directory.members.filter(
     (member) => member.active || member.id === task?.assignee,
   );
-  const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
-  const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
   const sameProject = task && chosenProject === (remote ? task.projectId : task.project);
   const projectRows = chosenProject && (!remote || projectLoaded(chosenProject))
     ? tasks.filter(item=>remote ? item.projectId===chosenProject : item.project===chosenProject) : null;
@@ -439,6 +439,7 @@ function TaskDialog({
     const endTime = String(form.get("endTime") || "");
     if ((time || endTime) && (!date || !finish || finish < date)) { reportFieldError(namedField(event.currentTarget, time ? "time" : "endTime"), "Choose a date range for the task times."); return; }
     if (date && time && endTime && `${finish || date}T${endTime}` <= `${date}T${time}`) { reportFieldError(namedField(event.currentTarget, "endTime"), "End must be after start."); return; }
+    if (dispatch && date !== finish) { reportFieldError(namedField(event.currentTarget,"endTime"),"Dispatch must start and end on the same day."); return; }
     await submitTask(readTaskForm(event.currentTarget));
   }
   async function submitTask(next:Task){dirty.current=true;setSubmitting(true);try{await onSave(next);}finally{setSubmitting(false);}}
@@ -491,10 +492,10 @@ function TaskDialog({
           <FormField label="Date range" required={datesRequired}><DateRangePicker required={datesRequired} allowDeadline={!datesRequired} start={startDate} end={endDate} disabled={progressOnly || saving}
             onChange={(from,to)=>{dirty.current=true;setStartDate(from);setEndDate(to);}} /></FormField>
           <FormField label="Start time"><TimePicker name="time" required={timesRequired} onChange={event=>{dirty.current=true;setClock(event.target.value);}} disabled={progressOnly || saving}
-              data-required-with="endTime" data-required-message="Choose a start time."
+              data-revalidate-with="dispatchEnabled" data-required-with="endTime" data-required-message="Choose a start time."
               defaultValue={task?.time ?? initialTime ?? ""} aria-description={timeHint}
             /></FormField>
-          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" required={timesRequired} onChange={event=>{dirty.current=true;setFinishClock(event.target.value);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time"
+          <FormField label={<span className="flex items-center gap-2">End time<span title={timeHint}><Info aria-hidden="true" className="size-4 text-muted-foreground" /></span></span>}><TimePicker name="endTime" required={timesRequired} onChange={event=>{dirty.current=true;setFinishClock(event.target.value);}} disabled={progressOnly || saving} data-revalidate-with="date,endDate,time,dispatchEnabled"
               data-required-with="time" data-required-message="Choose an end time." aria-description={timeHint}
               defaultValue={task?.endTime ?? initialEndTime ?? ""}
             /></FormField>

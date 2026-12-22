@@ -16,7 +16,7 @@ export type Member = {
 };
 export type Project = {
   descriptionDoc?: import("./task-rich-text.mjs").RichDocument | null;
-  managerId?: string; status?: "Planning" | "In progress" | "On hold" | "Completed"; startDate?: string; targetDate?: string; clientName?: string; siteAddress?: string; construction?: boolean;
+  managerId?: string; status?: "Planning" | "In progress" | "On hold" | "Completed"; startDate?: string; targetDate?: string; clientId?: string; clientName?: string; siteAddress?: string; construction?: boolean;
   version?: number;
   id: string;
   name: string;

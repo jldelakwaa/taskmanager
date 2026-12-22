@@ -285,6 +285,7 @@ export function DispatchFields({
     <div className="space-y-4 rounded-lg border border-border p-4">
       <label className="flex min-h-9 items-center gap-2 font-medium">
         <Checkbox
+          name="dispatchEnabled"
           checked={!!d}
           onChange={(e) =>
             onChange(
@@ -309,7 +310,13 @@ export function DispatchFields({
       </label>
       {d && (
         <>
-          {error ? (
+          {!date || !endDate || date !== endDate || !start || !end || start >= end ? (
+            <p role="status" className="text-sm text-destructive">
+              {!date || !endDate || date !== endDate ? "Dispatch must start and end on the same day."
+                : !start || !end ? "Enter clock-in and return times to check availability."
+                : "Return must be after clock-in."}
+            </p>
+          ) : error ? (
             <p role="alert">
               {error}{" "}
               <Button type="button" onClick={reload}>
@@ -318,7 +325,7 @@ export function DispatchFields({
             </p>
           ) : !data ? (
             <p role="status">Checking availability…</p>
-          ) : !busy ? null : conflicts.length ? (
+          ) : !busy ? <p role="alert">Check the dispatch times.</p> : conflicts.length ? (
             <div role="alert" className="space-y-1 text-sm text-destructive wrap-anywhere">
               {conflicts.map((id) => (
                 <p key={id}>{alternatives(id)}</p>
@@ -366,7 +373,7 @@ export function DispatchFields({
               label="Workers"
               items={workers}
               selected={crewMembers(d)}
-              disabled={!data}
+              disabled={!busy}
               busy={busy}
               onChange={(rows) =>
                 update({
@@ -381,7 +388,7 @@ export function DispatchFields({
               label="Drivers"
               items={workers.filter((w) => w.details.driver)}
               selected={drivers}
-              disabled={!data}
+              disabled={!busy}
               busy={busy}
               onChange={(drivers) => update({ drivers })}
             />
@@ -389,7 +396,7 @@ export function DispatchFields({
               label="Vehicles"
               items={vehicles}
               selected={vans}
-              disabled={!data}
+              disabled={!busy}
               busy={busy}
               onChange={(vehicles) => update({ vehicles })}
             />

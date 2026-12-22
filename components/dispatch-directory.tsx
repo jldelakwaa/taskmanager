@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { UserRound, Trash2 } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { emptySite, type Resource, type Site } from "@/lib/dispatch";
 import { workspaceRequest } from "@/lib/workspace-client";
 import { useWorkspaceData } from "./workspace-data";
@@ -26,6 +26,18 @@ const labels = { person: "Worker", vehicle: "Vehicle", client: "Client" } as con
 function plateMask(value: string) {
   const upper = value.toUpperCase();
   return upper.replace(/^([A-Z]{3})[ -]*(\d{1,4})$/, "$1 $2");
+}
+
+// Group Philippine mobile numbers only. Keep landlines, extensions and other formats intact.
+function formatClientPhone(value: string) {
+  const compact = value.replace(/[ ()-]/g, "");
+  const match = compact.match(/^(0|\+63)(9\d{0,9})$/);
+  if (!match) return value;
+  const [, prefix, number] = match;
+  return (
+    (prefix === "0" ? "0" : "+63 ") +
+    [number.slice(0, 3), number.slice(3, 6), number.slice(6)].filter(Boolean).join(" ")
+  );
 }
 
 export function ResourceDialog({
@@ -61,7 +73,10 @@ export function ResourceDialog({
         ))}
     </datalist>
   );
-  const [sites, setSites] = useState(d.sites || [emptySite]);
+  const [sites, setSites] = useState(d.sites?.length ? d.sites : [emptySite]);
+  function updateSite(index: number, patch: Partial<Site>) {
+    setSites((rows) => rows.map((site, i) => (i === index ? { ...site, ...patch } : site)));
+  }
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -182,47 +197,55 @@ export function ResourceDialog({
                 <Input type="email" name="email" maxLength={254} defaultValue={d.email} />
               </FormField>
               {sites.map((site, i) => (
-                <div key={i} className="space-y-3 rounded-md border border-border p-3">
-                  {(["site", "contact", "phone"] as const).map((k) => (
-                    <FormField
-                      key={k}
-                      label={{ site: "Site address", contact: "Contact person", phone: "Phone" }[k]}
-                    >
+                <div key={i} className="space-y-3">
+                  {sites.length > 1 && (
+                    <h3 className="border-t border-border pt-3 text-sm font-medium">Site {i + 1}</h3>
+                  )}
+                  <FormField label="Site address">
+                    <Textarea
+                      rows={3}
+                      maxLength={500}
+                      autoComplete="street-address"
+                      value={site.site}
+                      onChange={(e) => updateSite(i, { site: e.target.value })}
+                      className="min-h-20 resize-y"
+                    />
+                  </FormField>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField label="Contact person">
                       <Input
-                        type={k === "phone" ? "tel" : "text"}
-                        maxLength={{ site: 500, contact: 160, phone: 60 }[k]}
-                        value={site[k]}
-                        onChange={(e) =>
-                          setSites(sites.map((s, j) => (j === i ? { ...site, [k]: e.target.value } : s)))
-                        }
+                        maxLength={160}
+                        value={site.contact}
+                        onChange={(e) => updateSite(i, { contact: e.target.value })}
                       />
                     </FormField>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    title={"Remove site " + (i + 1)}
-                    aria-label={"Remove site " + (i + 1)}
-                    onClick={() => {
-                      if (
-                        !Object.values(site).some(Boolean) ||
-                        window.confirm("Remove this site when you save?")
-                      )
-                        setSites(sites.filter((_, j) => i !== j));
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
+                    <FormField label="Phone number">
+                      <Input
+                        type="tel"
+                        autoComplete="tel"
+                        maxLength={60}
+                        placeholder="09XX XXX XXXX"
+                        value={site.phone}
+                        onChange={(e) => {
+                          const input = e.currentTarget;
+                          const raw = input.value,
+                            caret = input.selectionStart ?? raw.length;
+                          const formatted = formatClientPhone(raw);
+                          if (formatted !== raw) {
+                            const digits = raw.slice(0, caret).replace(/\D/g, "").length;
+                            let n = 0,
+                              pos = 0;
+                            while (pos < formatted.length && n < digits) if (/\d/.test(formatted[pos++])) n++;
+                            input.value = formatted;
+                            input.setSelectionRange(pos, pos);
+                          }
+                          updateSite(i, { phone: formatted });
+                        }}
+                      />
+                    </FormField>
+                  </div>
                 </div>
               ))}
-              <Button
-                type="button"
-                disabled={sites.length >= 30}
-                onClick={() => setSites([...sites, emptySite])}
-              >
-                Add site
-              </Button>
             </>
           )}
           <FormField label="Notes">

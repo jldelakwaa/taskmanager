@@ -34,6 +34,7 @@ test("Workspace SMTP sends verification and reset messages using only the app pa
   assert.equal(authEmailConfigured(env), true);
   assert.equal(authEmailConfigured({ ...env, GMAIL_APP_PASSWORD: "", KINTONE_PASSWORD: "abcdefghijklmnop" }), false);
   assert.equal(authEmailConfigured({ ...env, GMAIL_APP_PASSWORD: "short" }), false);
+  assert.equal(authEmailConfigured({ GMAIL_APP_EMAIL: env.AUTH_EMAIL_FROM, GMAIL_APP_PASSWORD: env.GMAIL_APP_PASSWORD }), true);
   const messages = [];
   const createTransport = options => {
     assert.equal(options.host, "smtp.gmail.com");

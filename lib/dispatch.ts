@@ -90,13 +90,18 @@ export function mapUrl(site: string) {
   return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(site);
 }
 // Projects store the client name and address. Only prefill an unambiguous match.
-export function resolveProjectDispatch(d: Dispatch | null | undefined, resources?: Resource[]) {
+export function matchingClients(resources: Resource[], name: string) {
+  const key = name.trim().toLowerCase();
+  return resources.filter(c => c.kind === "client" && key && c.name.trim().toLowerCase() === key);
+}
+
+export function resolveProjectDispatch(d: Dispatch | null | undefined, resources?: Resource[], projectClientId?: string) {
   if (!d?.client || d.clientId || !resources) return d;
   const normalize = (s: string) => s.trim().toLowerCase();
-  const clients = resources.filter(
-    (c) => c.kind === "client" && c.active && normalize(c.name) === normalize(d.client),
-  );
-  if (clients.length !== 1) return d;
+  const clients = projectClientId
+    ? resources.filter(c => c.kind === "client" && c.id === projectClientId)
+    : matchingClients(resources, d.client);
+  if (clients.length !== 1 || !clients[0].active) return d;
   const client = clients[0];
   const sites = client.details.sites || [];
   const site = d.site ? sites.find((s) => normalize(s.site) === normalize(d.site)) : sites[0];

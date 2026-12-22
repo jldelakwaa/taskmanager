@@ -738,3 +738,8 @@ visible order immediately, show a spinner in the grip and revert on save failure
 On the dedicated project page, group the name and rich description above labeled
 client, site and date details. Fit uses the full available Gantt table width without
 horizontal scrolling. Keep the other zoom levels horizontally scrollable.
+
+Client creation uses a single multiline site address, contact person and phone number.
+Group Philippine mobile numbers as the user types. Keep landlines editable and preserve
+all sites when editing older clients. Use the same form for project and dispatch shortcuts.
+- Project and Dispatch client pickers distinguish duplicate names by site or contact. Dispatch assignment buttons stay disabled until a valid same-day window has availability data.

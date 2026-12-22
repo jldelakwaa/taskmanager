@@ -4,7 +4,7 @@ import { CompanySettings } from "./company-settings";
 import dynamic from "next/dynamic";
 import { RichTextLoading } from "./rich-text-loading";
 import { ClientDetails } from "./dispatch-fields";
-import { emptySite, type Site } from "@/lib/dispatch";
+import { emptySite, matchingClients, type Site } from "@/lib/dispatch";
 import { ClientPicker } from "./client-picker";
 import { useSchedule } from "./use-schedule";
 import { workspaceToday } from "@/lib/workspace-client";
@@ -378,13 +378,14 @@ function ProjectDialog({
 }) {
   const { directory, remote, saving, conflict, refresh } = useWorkspaceData();
   const {data,error:clientsError,reload}=useSchedule(remote ? workspaceToday(directory.settings.timezone) : "");
-  const clients=data?.resources.filter(r=>r.active && r.kind==="client") || [];
+  const clients=data?.resources.filter(r=>r.kind==="client" && (r.active || r.id===project?.clientId)) || [];
   const [clientName,setClientName]=useState(project?.clientName || "");
-  const [clientId,setClientId]=useState<string | undefined>();
+  const [clientId,setClientId]=useState(project?.clientId || "");
   const [site,setSite]=useState<Site | null>(null);
   const [description,setDescription]=useState(project?.description || "");
   const [descriptionDoc,setDescriptionDoc]=useState(project?.descriptionDoc || null);
-  const selected=clientId===undefined ? clients.find(c=>c.name===clientName) : clients.find(c=>c.id===clientId);
+  const matches=clientId ? [] : matchingClients(data?.resources || [],clientName);
+  const selected=clientId ? clients.find(c=>c.id===clientId) : matches.length===1 && matches[0].active ? matches[0] : undefined;
   const sites=selected?.details.sites || [];
   const savedAddress=project?.siteAddress || "";
   const currentSite=site || sites.find(s=>s.site===savedAddress) || {...emptySite,site:savedAddress};
@@ -405,7 +406,7 @@ function ProjectDialog({
       description:description.trim(),descriptionDoc,
       archived: project?.archived ?? false,
       managerId:String(form.get("managerId") || ""),status:project ? form.get("projectStatus") as NonNullable<Project["status"]> : "Planning",startDate,targetDate,
-      clientName:clean(clientName),siteAddress:currentSite.site,construction:project?.construction ?? true,
+      clientId:selected?.id || clientId,clientName:selected?.name || clean(clientName),siteAddress:currentSite.site,construction:project?.construction ?? true,
     });
   }
   return (
@@ -423,6 +424,7 @@ function ProjectDialog({
             setClientName(client?.name || "");
             setSite(client?.details.sites?.[0] || emptySite);
           }}/>
+          {matches.length>1 && <p role="alert" className="text-sm text-destructive">Several clients share this name. Choose a client to link this project.</p>}
           <ClientDetails value={currentSite} sites={options} onSite={saving ? undefined : setSite}/>
           {clientsError && <p role="alert">{clientsError} <Button type="button" variant="link" onClick={reload}>Retry</Button></p>}
         </div> : <FormField label="Client"><Input name="clientName" maxLength={160} value={clientName} onChange={e=>setClientName(e.target.value)} disabled={saving}/></FormField>}

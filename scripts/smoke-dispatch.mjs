@@ -231,19 +231,49 @@ try {
     await btn("Edit Terry").waitFor();
     await page.goto(origin + "/admin/clients");
     await btn("Add client").click();
+    await field("Name").fill("Address pending");
+    await btn("Save").click();
+    await btn("Edit Address pending").click();
+    await field("Site address").fill("Warehouse\nUnit 3");
+    await field("Phone number").fill("(02) 8123 4567 ext. 8");
+    assert.equal(await field("Phone number").inputValue(), "(02) 8123 4567 ext. 8");
+    await btn("Save").click();
+    await btn("Edit Address pending").waitFor();
+    await btn("Add client").click();
     await field("Name").fill("Client A");
-    await field("Site address").fill("Makati");
+    assert.equal(await btn("Add site").count(), 0);
+    assert.equal(await field("Site address").evaluate(el=>el.tagName),"TEXTAREA");
+    await field("Site address").fill("Building A\nMakati");
     await field("Contact person").fill("Lee");
-    await btn("Add site").click();
-    await page.getByLabel("Site address", { exact: true }).last().fill("Pasig");
+    await field("Phone number").pressSequentially("09171234567");
+    assert.equal(await field("Phone number").inputValue(),"0917 123 4567");
+    await width();
+    await page.screenshot({path:".artifacts/client-phone.png"});
+    await field("Phone number").fill("+639171234567");
+    assert.equal(await field("Phone number").inputValue(),"+63 917 123 4567");
     await btn("Save").click();
     await btn("Edit Client A").waitFor();
+    await field("Search clients").fill("09171234567");
+    await btn("Edit Client A").click();
+    assert.equal(await field("Site address").inputValue(),"Building A\nMakati");
+    await field("Site address").fill("Makati");
+    await btn("Save").click();
+    await btn("Edit Client A").waitFor();
+    // Simulate a legacy record in the isolated test database.
+    await pool.query("UPDATE tm_resource SET details=jsonb_set(details,'{sites}',(details->'sites') || $1::jsonb) WHERE name='Client A'",[JSON.stringify([{site:"Pasig",contact:"",phone:""}])]);
+    await page.reload();
+    await btn("Edit Client A").click();
+    assert.equal(await page.getByLabel("Site address",{exact:true}).count(),2);
+    await btn("Save").click();
+    await btn("Edit Client A").waitFor();
+    await pool.query("INSERT INTO tm_resource(workspace_id,id,kind,name,details) SELECT workspace_id,gen_random_uuid(),kind,name,$1 FROM tm_resource WHERE name='Client A'", [JSON.stringify({sites:[{site:"Cebu",contact:"",phone:""}],notes:""})]);
     await page.goto(origin + "/admin/projects");
     await page.locator("[data-project-create]").click();
     await field("Project name").fill("Site test");
     assert.ok(await marked(field("Project name")));
     await btn("Client").click();
-    await page.getByText("Client A", { exact: true }).last().click();
+    await btn("Client A · Cebu").waitFor();
+    await btn("Client A · Makati").click();
     const projectInfo = page.getByRole("list",{name:"Client details"});
     assert.match(await projectInfo.innerText(), /Lee/);
     assert.equal(await btn("Saved site").innerText(), "Makati");
@@ -263,6 +293,8 @@ try {
       (await pool.query("SELECT site_address FROM tm_project WHERE name='Site test'")).rows[0].site_address,
       "Pasig",
     );
+    assert.equal((await pool.query("SELECT c.name FROM tm_project p JOIN tm_resource c ON p.client_id=c.id WHERE p.name='Site test'")).rows[0].name,"Client A");
+    await pool.query("UPDATE tm_resource SET name='Renamed client' WHERE details->'sites'->0->>'site'='Makati'");
     console.log("Clients, project picker and badges passed");
     await page.goto(origin + "/admin/availability");
     await btn("Block time for Alex").waitFor();
@@ -310,6 +342,12 @@ try {
     assert.notEqual(await day(original.slice(0,8)+"03").evaluate(fill), applyColor);
     await day(original.slice(0,8)+"04").click();
     assert.equal(await page.locator('input[name="endDate"]').inputValue(), original.slice(0,8)+"04");
+    await field("Dispatch").check();
+    await field("Start time").fill("08:00");
+    await page.locator('input[name="endTime"]').fill("17:00");
+    await page.getByText("Dispatch must start and end on the same day.").waitFor();
+    for (const group of ["workers","drivers","vehicles"]) assert.ok(await btn("Choose " + group).isDisabled());
+    await field("Dispatch").uncheck();
     await dateButton.click();
     await day(original).click();
     await btn("Use this day").click();
@@ -338,15 +376,15 @@ try {
     await field("Dispatch").check();
     await page.getByText(/workers and .*vehicles available/).waitFor();
     assert.equal(await footer.evaluate((node) => node.offsetHeight), height);
-    assert.equal(await btn("Client").innerText(), "Client A");
+    assert.equal(await btn("Client").innerText(), "Renamed client");
     const info = page.getByRole("list", { name: "Client details" });
     assert.match(await info.innerText(), /Pasig/);
     await btn("Saved site").click();
     await btn("Makati").click();
     assert.match(await info.innerText(), /Lee/);
     await btn("Client").click();
-    await field("Search clients").fill("Client A");
-    await btn("Client A").click();
+    await field("Search clients").fill("Renamed client");
+    await btn("Renamed client").click();
     assert.match(await info.innerText(), /Makati/);
     assert.equal(await field("Client name").count(), 0);
     await btn("Add client").click();
@@ -355,7 +393,7 @@ try {
       ["Name", "Client B"],
       ["Site address", "Manila"],
       ["Contact person", "Kim"],
-      ["Phone", "555 1234"],
+      ["Phone number", "555 1234"],
     ]) {
       await addClient.getByLabel(label, { exact: true }).fill(value);
     }

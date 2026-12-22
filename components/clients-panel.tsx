@@ -14,19 +14,29 @@ import { ResourceSearch } from "./dispatch-controls";
 
 import { ResourceDialog } from "./dispatch-directory";
 
+// Treat local and international Philippine mobile prefixes alike in a full number.
+function phoneDigits(value: string) {
+  return value.replace(/\D/g, "").replace(/^(?:63|0)(9\d{9})$/, "$1");
+}
+
 export default function ClientsPanel() {
   const { directory } = useWorkspaceData();
   const { data, error, reload } = useSchedule(workspaceToday(directory.settings.timezone));
   const kind = "client";
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Resource | null>(null);
+  const digits = /^[+()\d .-]+$/.test(query) ? phoneDigits(query) : "";
   const rows = data?.resources.filter(
     (r) =>
       r.kind === kind &&
-      [r.name, r.details.email, ...(r.details.sites || []).flatMap((s) => Object.values(s))]
+      ([r.name, r.details.email, ...(r.details.sites || []).flatMap((s) => Object.values(s))]
         .join(" ")
         .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+        .includes(query.trim().toLowerCase()) ||
+        (digits &&
+          r.details.sites?.some(
+            (s) => phoneDigits(s.phone).includes(digits) || s.phone.replace(/\D/g, "").includes(digits),
+          ))),
   );
   return (
     <section className="min-w-0 space-y-4">
@@ -59,7 +69,7 @@ export default function ClientsPanel() {
                   Email
                 </TableHead>
                 <TableHead scope="col" className="hidden px-3 md:table-cell">
-                  Sites &amp; contacts
+                  Site &amp; contact
                 </TableHead>
                 <TableHead scope="col" className="w-20 text-right px-3">
                   Actions
