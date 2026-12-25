@@ -7,6 +7,7 @@ import { ContentLoading, LoadingIndicator } from "./loading-state";
 import Link from "next/link";
 import { AuthHeader } from "./auth-header";
 import {
+  Fingerprint,
   ArrowRight,
   Building2,
   Check,
@@ -102,6 +103,26 @@ function AuthFormContent({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+
+  async function signInWithPasskey() {
+    const destination = prepareCompany();
+    if (!destination || pending) return;
+    if (!window.isSecureContext || !window.PublicKeyCredential) {
+      setError("Passkeys require a supported browser over HTTPS or localhost.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      const result = await authClient.signIn.passkey();
+      if (result.error || !result.data) throw new Error();
+      if (company) rememberCompanyRequest(company);
+      window.location.assign(destination);
+    } catch {
+      setError("Passkey sign-in was cancelled or unavailable. Try again or choose another sign-in method.");
+      setPending(false);
+    }
+  }
 
   async function signInWithGoogle() {
     if (pending || !googleEnabled) return;
@@ -299,6 +320,9 @@ function AuthFormContent({
                 </small>
               </Label>
             )}
+            {!signingUp && <Button variant="outline" type="button" disabled={pending} className="mb-3 w-full" onClick={signInWithPasskey}>
+              <Fingerprint aria-hidden /> Sign in with a passkey
+            </Button>}
             {googleEnabled && <>
             <Button variant="outline"
               type="button"

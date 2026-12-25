@@ -2,6 +2,7 @@ import { TEAM } from "./preview-tasks";
 
 export type AccessRole = "Admin" | "Member";
 export type Member = {
+  ownerEligibility?: "eligible" | "unverified" | "platform";
   birthdayMonth?: number;
   birthdayDay?: number;
   version?: number;

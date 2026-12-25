@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Check, Copy } from "lucide-react";
 import { companyRequest } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
 import { FormDialogFooter } from "./form-dialog";
@@ -13,6 +14,7 @@ export type CreatedCompany = {
   name: string;
   slug: string;
   adminAccountCreated: boolean;
+  temporaryPassword?: string;
 };
 export function CreateCompanyDialog({
   onClose,
@@ -23,6 +25,8 @@ export function CreateCompanyDialog({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [result, setResult] = useState<CreatedCompany>();
+  const [copied, setCopied] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -35,7 +39,8 @@ export function CreateCompanyDialog({
         "POST",
         { name: form.get("name"), email: form.get("email") },
       );
-      onCreated(company);
+      if (company.temporaryPassword) setResult(company);
+      else onCreated(company);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to create company.",
@@ -43,6 +48,34 @@ export function CreateCompanyDialog({
     } finally {
       setBusy(false);
     }
+  }
+  if (result?.temporaryPassword) {
+    const password = result.temporaryPassword;
+    const finish = () => onCreated(result);
+    return (
+      <AppDialog title="Company Admin sign-in" onClose={() => {
+        if (copied || window.confirm("Close without copying? This password cannot be displayed again.")) finish();
+      }} fallbackFocus={() => document.querySelector<HTMLElement>('[data-create="Company"]')}>
+        <p className="wrap-anywhere">{result.name} was created. Share this password privately with the Company Admin. They must change it at first sign-in.</p>
+        <FormField label="Temporary password" description="Only shown here. Save it before closing.">
+          <Input readOnly autoComplete="off" value={password} className="font-mono" onFocus={event => event.target.select()} />
+        </FormField>
+        {error && <p role="alert" className="text-destructive">{error}</p>}
+        <FormDialogFooter>
+          <Button type="button" variant="outline" size="icon" title="Copy temporary password" aria-label="Copy temporary password" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(password);
+              setCopied(true);
+              setError("");
+            } catch {
+              setError("Select the password and copy it manually.");
+            }
+          }}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}</Button>
+          {copied && <span role="status">Copied</span>}
+          <Button type="button" onClick={finish}>I saved the password</Button>
+        </FormDialogFooter>
+      </AppDialog>
+    );
   }
   return (
     <AppDialog title="Create company" busy={busy} onClose={onClose}
@@ -66,7 +99,7 @@ export function CreateCompanyDialog({
             />
           </FormField>
           <p>
-            New accounts use the default password. Existing passwords stay unchanged.
+            A new account gets a unique temporary password. Existing passwords stay unchanged.
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">

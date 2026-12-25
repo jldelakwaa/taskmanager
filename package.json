@@ -24,6 +24,7 @@
     "test:workspace": "node --test scripts/dispatch.test.mjs scripts/workspace-store.test.mjs scripts/workspace-client.test.mjs scripts/workspace-reports.test.mjs scripts/companies.test.mjs scripts/workspace-improvements.test.mjs scripts/project-planning.test.mjs scripts/task-progress-queue.test.mjs",
     "test:dispatch-ui": "node scripts/smoke-dispatch.mjs",
     "test:workspace-ui": "node scripts/smoke-workspace.mjs",
+    "test:account-ui": "node scripts/smoke-account.mjs",
     "test:companies-ui": "node scripts/smoke-companies.mjs",
     "test:navigation-ui": "node scripts/smoke-navigation.mjs",
     "test:timeline-ui": "node scripts/smoke-timeline.mjs",
@@ -40,6 +41,7 @@
     "db:stop": "docker compose stop db"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.7",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",

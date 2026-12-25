@@ -22,6 +22,7 @@ import {
   platformCompanies,
   platformCompanyDetails,
   requestCompanyAccess,
+  closeAccessRequest,
   resolveCompany,
   resolveCompanyContext,
   revokeInvitation,
@@ -192,7 +193,14 @@ test("multiple companies, onboarding, invitations, ownership and platform isolat
         const onboarding=await readCompanyJoin(pool,"unverified",alpha.slug);
         assert.equal(onboarding.verified,false);assert.equal(onboarding.requested,true);assert.equal(onboarding.role,null);
         await assert.rejects(readCompanyJoin(pool,"unverified","invalid"),rejected(404));
-        await db.query("DELETE FROM tm_join_request WHERE user_id='unverified'");
+        await assert.rejects(closeAccessRequest(pool,"bob",{userId:"unverified"},alpha.id),rejected(403));
+        await assert.rejects(closeAccessRequest(pool,"staff",{companyId:alpha.id}),rejected(409));
+        await closeAccessRequest(pool,"unverified",{companyId:alpha.id});
+        assert.equal((await readCompanyJoin(pool,"unverified",alpha.slug)).requested,false);
+        await requestCompanyAccess(pool,"unverified",{slug:alpha.slug});
+        await closeAccessRequest(pool,"alice",{userId:"unverified"},alpha.id);
+        assert.equal((await readCompanyJoin(pool,"unverified",alpha.slug)).requested,false);
+        assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_audit WHERE target_id='unverified' AND action IN ('access.withdrawn','access.rejected')")).rows[0].n,2);
         await requestCompanyAccess(pool, "staff", { slug: alpha.slug });
         assert.deepEqual(
           (await listRecords(pool, alpha.id, "alice", "accounts")).items.map(
@@ -638,37 +646,42 @@ test("one case-insensitive email identity can join two companies without duplica
 
 
 test("platform provisioning creates hashed admin credentials atomically and never resets an existing identity",async()=>{
-  const db=await PGlite.create(),pool=adapter(db),password="test-only-default-password-123";
+  const db=await PGlite.create(),pool=adapter(db);
   try {
     await db.exec(users);await migrateWorkspace(pool,true);
     await db.query("INSERT INTO tm_platform_admin(user_id) VALUES ('platform')");
     await db.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',["platform"]);
-    await assert.rejects(createCompany(pool,"alice",{name:"Denied",email:"new@example.test"},{defaultPassword:password}),rejected(403));
-    const company=await createCompany(pool,"platform",{name:"New Customer",email:" NEW.ADMIN@EXAMPLE.TEST "},{defaultPassword:password});
+    await assert.rejects(createCompany(pool,"alice",{name:"Denied",email:"new@example.test"}),rejected(403));
+    const company=await createCompany(pool,"platform",{name:"New Customer",email:" NEW.ADMIN@EXAMPLE.TEST "});
     assert.equal(company.slug,"new-customer");assert.equal(company.adminAccountCreated,true);
     const owner=(await db.query('SELECT u.id,u."emailVerified",a.password FROM "user" u JOIN "account" a ON a."userId"=u.id WHERE u.email=$1',["new.admin@example.test"])).rows[0];
     assert.equal(owner.emailVerified,false);
     assert.equal((await db.query("SELECT initial_password_hash FROM tm_password_setup WHERE user_id=$1",[owner.id])).rows[0].initial_password_hash,owner.password);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,1);
-    assert.equal(await verifyPassword({hash:owner.password,password}),true);
+    assert.equal(await verifyPassword({hash:owner.password,password:company.temporaryPassword}),true);
     assert.equal((await listCompanies(pool,owner.id)).items[0].role,"Admin");
     assert.deepEqual((await listCompanies(pool,"platform")).items,[]);
     assert.equal((await db.query("SELECT actor_id FROM tm_platform_audit WHERE workspace_id=$1",[company.id])).rows[0].actor_id,"platform");
-    const second=await createCompany(pool,"platform",{name:"New Customer",email:"new.admin@example.test"},{defaultPassword:"a-different-default-password"});
-    assert.equal(second.adminAccountCreated,false);assert.notEqual(second.slug,company.slug);
+    const second=await createCompany(pool,"platform",{name:"New Customer",email:"new.admin@example.test"});
+    assert.equal(second.adminAccountCreated,false);assert.equal("temporaryPassword" in second,false);assert.notEqual(second.slug,company.slug);
     assert.equal((await db.query('SELECT password FROM "account" WHERE "userId"=$1',[owner.id])).rows[0].password,owner.password);
     assert.equal((await listCompanies(pool,owner.id)).items.length,2);
     await db.query("DELETE FROM tm_password_setup WHERE user_id=$1",[owner.id]);
     await createCompany(pool,"platform",{name:"Already Rotated",email:"new.admin@example.test"});
     assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,0);
     await assert.rejects(createCompany(pool,"platform",{name:"Unsafe Assignment",email:"unverified@example.test"}),rejected(403));
-    await assert.rejects(createCompany(pool,"platform",{name:"No Configuration",email:"no-config@example.test"},{defaultPassword:"short"}),rejected(503));
-    assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["no-config@example.test"])).rows.length,0);
+    const another=await createCompany(pool,"platform",{name:"Another Customer",email:"another@example.test"});
+    assert.ok(another.temporaryPassword && another.temporaryPassword !== company.temporaryPassword);
+    await requestCompanyAccess(pool,"staff",{slug:company.slug});
+    await mutateRecord(pool,company.id,owner.id,"members","staff",{role:"Member"});
+    await transferCompanyOwner(pool,company.id,owner.id,{userId:"staff",version:1});
+    await assert.rejects(transferCompanyOwner(pool,company.id,"staff",{userId:owner.id,version:2}),
+      error => error.status===403 && error.message.includes("selected member"));
     await db.exec(`CREATE FUNCTION fail_provision_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test audit failure'; END $$; CREATE TRIGGER fail_provision_audit BEFORE INSERT ON tm_platform_audit FOR EACH ROW EXECUTE FUNCTION fail_provision_audit();`);
-    await assert.rejects(createCompany(pool,"platform",{name:"Rollback Customer",email:"rollback@example.test"},{defaultPassword:password}),/test audit failure/);
+    await assert.rejects(createCompany(pool,"platform",{name:"Rollback Customer",email:"rollback@example.test"}),/test audit failure/);
     assert.equal((await db.query('SELECT id FROM "user" WHERE email=$1',["rollback@example.test"])).rows.length,0);
     assert.equal((await db.query("SELECT id FROM tm_workspace WHERE slug='rollback-customer'")).rows.length,0);
-    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,0);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM tm_password_setup")).rows[0].n,1);
   } finally {await db.close();}
 });
 

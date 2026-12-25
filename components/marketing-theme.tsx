@@ -5,27 +5,37 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 type Theme = "light" | "dark";
 const THEME_KEY = "coliconstruct-theme";
 const THEME_EVENT = "coliconstruct-theme-change";
-let fallbackTheme: Theme = "light";
+type Preference = Theme | "system";
+let fallbackTheme: Preference = "light";
 
 function subscribe(callback: () => void) {
   function storageChanged(event: StorageEvent) {
     if (event.key === THEME_KEY || event.key === null) { applyDocumentTheme(readTheme()); callback(); }
   }
+  const system = window.matchMedia("(prefers-color-scheme: dark)");
+  system.addEventListener("change", callback);
   window.addEventListener(THEME_EVENT, callback);
   window.addEventListener("storage", storageChanged);
   return () => {
+    system.removeEventListener("change", callback);
     window.removeEventListener(THEME_EVENT, callback);
     window.removeEventListener("storage", storageChanged);
   };
 }
 
-function readTheme(): Theme {
+function preference(): Preference {
   try {
-    return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    const stored = window.localStorage.getItem(THEME_KEY);
+    return stored === "system" || stored === "dark" ? stored : "light";
   } catch {
     return fallbackTheme;
   }
 }
+
+function resolve(value: Preference): Theme {
+  return value === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : value;
+}
+function readTheme() { return resolve(preference()); }
 
 function serverTheme(): Theme {
   return "light";
@@ -38,9 +48,10 @@ function applyDocumentTheme(theme: Theme) {
 
 export function useMarketingTheme() {
   const theme = useSyncExternalStore(subscribe, readTheme, serverTheme);
-  function setTheme(next: Theme) {
+  const selected = useSyncExternalStore(subscribe, preference, serverTheme);
+  function setTheme(next: Preference) {
     fallbackTheme = next;
-    applyDocumentTheme(next);
+    applyDocumentTheme(resolve(next));
     try {
       window.localStorage.setItem(THEME_KEY, next);
     } catch {
@@ -48,7 +59,7 @@ export function useMarketingTheme() {
     }
     window.dispatchEvent(new Event(THEME_EVENT));
   }
-  return { theme, setTheme };
+  return { theme, selected, setTheme };
 }
 
 export function MarketingTheme({ children }: { children: ReactNode }) {

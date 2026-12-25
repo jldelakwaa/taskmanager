@@ -27,6 +27,9 @@ export function CompanySettings({
   section?: "invitations" | "ownership";embedded?:boolean;
 }) {
   const { directory, userId, refresh } = useWorkspaceData();
+  const candidates = directory.members.filter(member => member.active && member.id !== userId);
+  const eligible = candidates.filter(member => member.ownerEligibility === "eligible");
+  const unverified = candidates.filter(member => member.ownerEligibility === "unverified");
   const [invitationDialog,setInvitationDialog]=useState<"create"|"result"|null>(null);
   const [inviteEmail,setInviteEmail]=useState("");
   const [invitedEmail,setInvitedEmail]=useState("");
@@ -159,16 +162,18 @@ export function CompanySettings({
       </>}
       {section === "ownership" && directory.settings.ownerUserId === userId && <div className="space-y-4">
         <h2 className="text-lg font-semibold">Company ownership</h2>
-        <p className="leading-relaxed text-muted-foreground">Transfer administration to an active member.</p>
+        <p className="leading-relaxed text-muted-foreground">Choose an active member with a verified email address.</p>
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <FormField label="New company owner"><NativeSelect aria-label="New company owner" value={owner} disabled={busy} onChange={event => { setOwner(event.target.value); setConfirm(false); }}>
-          <option value="">Choose an active member</option>
-          {directory.members.filter(member => member.active && member.id !== userId).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+        <FormField label="New company owner"><NativeSelect aria-label="New company owner" value={owner} disabled={busy || !eligible.length} onChange={event => { setOwner(event.target.value); setConfirm(false); }}>
+          <option value="">{eligible.length ? "Choose an active member" : "No eligible members"}</option>
+          {eligible.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
         </NativeSelect></FormField>
-        {confirm ? <>
+        {!!unverified.length && <p className="text-sm text-muted-foreground wrap-anywhere">Email verification required for {unverified.map(member => member.name).join(", ")}.</p>}
+        {candidates.some(member => member.ownerEligibility === "platform") && <p className="text-sm text-muted-foreground">Platform Admin accounts cannot own a company.</p>}
+        {confirm && eligible.some(member => member.id === owner) ? <>
           <p className="leading-relaxed">Replace yourself as Company Admin? The selected member will become the owner and sole administrator. You will become a Member.</p>
           <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={busy} aria-busy={busy} onClick={() => void action("/transfer-owner", { userId: owner, version: directory.settings.version })}>Confirm ownership transfer</Button><Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel transfer</Button></div>
-        </> : <Button variant="outline" disabled={busy || !owner} onClick={() => setConfirm(true)}>Transfer ownership</Button>}
+        </> : <Button variant="outline" disabled={busy || !eligible.some(member => member.id === owner)} onClick={() => setConfirm(true)}>Transfer ownership</Button>}
       </div>}
       {invitationDialog && <FormDialog title={invitationDialog==="create" ? "Create invitation" : "Invitation created"} closeLabel="Close invitation" busy={busy} fallbackFocus={()=>document.querySelector<HTMLElement>("[data-invitation-create]")} onClose={closeInvitation} className="sm:max-w-lg">
         {invitationDialog==="create" ? <form onSubmit={invite} className="space-y-4">

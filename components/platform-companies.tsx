@@ -311,7 +311,7 @@ export function PlatformCompanies({
           onCreated={(company) => {
             setCreating(false);
             setNotice(
-              `${company.name} created. ${company.adminAccountCreated ? "The Company Admin account uses the configured default password." : "The existing account keeps its password."}`,
+              `${company.name} created. ${company.adminAccountCreated ? "The Company Admin must change their temporary password at first sign-in." : "The existing account keeps its password."}`,
             );
             setLoading(true);
             void load();

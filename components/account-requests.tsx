@@ -6,7 +6,8 @@ import { Input } from "./ui/input";
 import { NativeSelect } from "./ui/native-select";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { LoaderCircle, RefreshCw, Search, UserCheck } from "lucide-react";
+import { companyRequest } from "@/lib/company-client";
+import { X, LoaderCircle, RefreshCw, Search, UserCheck } from "lucide-react";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/workspace-client";
 import type { AccessRole } from "@/lib/workspace-directory";
 import { useWorkspaceData } from "./workspace-data";
@@ -66,6 +67,19 @@ export function AccountRequests({embedded=false}:{embedded?:boolean}) {
     return () => { requestGeneration.current++; };
   }, [remote, requestPage]);
 
+  async function reject(account: Account) {
+    if (mutationBusy.current || loading || !window.confirm("Reject the access request from " + account.name + "?")) return;
+    mutationBusy.current = true;
+    setActivating(account.id); setError(""); setMessage("");
+    try {
+      await companyRequest("/reject","POST",{userId:account.id});
+      setMessage("Access request rejected.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to reject this request.");
+    } finally { mutationBusy.current = false; setActivating(null); }
+  }
+
   async function activate(account: Account) {
     if (mutationBusy.current || loading) return;
     mutationBusy.current = true;
@@ -115,7 +129,8 @@ export function AccountRequests({embedded=false}:{embedded?:boolean}) {
         <span>{account.providers.map(provider => provider === "credential" ? "Email and password" : provider === "google" ? "Google" : "Other sign-in").join(" · ") || "No sign-in method"}</span>
         {account.status === "pending" && !account.email_verified && <span>Email verification is required before approval.</span>}
       </div>
-      {account.status !== "active" && <div className="flex justify-end border-t border-border pt-3 sm:col-span-2">
+      {account.status !== "active" && <div className="flex justify-end gap-2 border-t border-border pt-3 sm:col-span-2">
+        {account.status === "pending" && <Button variant="outline" size="icon" type="button" title="Reject request" aria-label="Reject request" disabled={!!activating || loading} onClick={() => void reject(account)}><X aria-hidden /></Button>}
         <Button variant="default" size="icon" type="button" aria-label={activating === account.id ? "Activating…" : "Activate account"} title={activating === account.id ? "Activating…" : "Activate account"} aria-busy={activating === account.id} disabled={!!activating || loading || (account.status === "pending" && !account.email_verified)} onClick={() => void activate(account)}>
           {activating === account.id ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <UserCheck aria-hidden="true" />}
         </Button>

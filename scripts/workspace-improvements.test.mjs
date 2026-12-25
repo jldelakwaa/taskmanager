@@ -72,10 +72,19 @@ test("monthly loading, summaries and private notifications",async t => {
     });
     await t.test("opt-in due reminders are idempotent and disappear when access is removed",async() => {
       const today=(await query("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date::text AS day")).rows[0].day;
-      await save("member",null,{title:"Due reminder",allDayDate:today,endDate:today});
+      const dueTask=await save("member",null,{title:"Due reminder",allDayDate:today,endDate:today});
       assert.equal((await readNotifications(pool,"one","member")).items.length,0);
       await updateNotifications(pool,"one","member",undefined,{enabled:true,dueReminders:true});
       const first=await readNotifications(pool,"one","member"),second=await readNotifications(pool,"one","member");assert.equal(first.items.filter(row => row.kind==="due").length,1);assert.equal(second.items.length,first.items.length);
+      const done=await save("member",dueTask.id,{version:dueTask.version,status:"Done"});
+      const completedInbox=await readNotifications(pool,"one","member");
+      assert.equal(completedInbox.unread,0);
+      assert.equal(completedInbox.items.length,0);
+      assert.equal((await readWorkspaceSnapshot(pool,"one","member")).notificationUnread,0);
+      const moved=await save("admin",dueTask.id,{version:done.version,status:"To do",endDate:"2099-12-31"});
+      assert.equal((await readNotifications(pool,"one","member")).items.some(n=>n.kind==="due"),false);
+      await save("admin",dueTask.id,{version:moved.version,endDate:today});
+      assert.equal((await readNotifications(pool,"one","member")).items.filter(n=>n.kind==="due").length,1);
       await query("UPDATE tm_membership SET active=false WHERE workspace_id='one' AND user_id='member'");await assert.rejects(readNotifications(pool,"one","member"),reject(403));
     });
   } finally {await db.close();}

@@ -119,7 +119,7 @@ The seed creates a real Better Auth email/password account using its password ha
 
 For a separate Platform Admin account, set `ADMINPLATFORM_SEED_EMAIL`, `ADMINPLATFORM_SEED_NAME`, and `ADMINPLATFORM_SEED_PASSWORD` in `.env`, then run `pnpm auth:seed-platform-admin`. This grants platform administration without company membership. Use `--existing-user` to reuse an existing account without resetting its password. Company seeding does not grant platform access; neither command removes existing administrators.
 
-Platform Admin creates companies with company name and email. Set `COMPANY_ADMIN_DEFAULT_PASSWORD` (12–128 characters) in the server environment for new Company Admin accounts; existing accounts keep their password. Company codes are generated automatically. New administrators must replace their temporary password at `/set-password` before any company page or API can be used. This does not require email delivery. Existing accounts retain Account settings for ordinary password changes. Apply migration 006 before deploying this flow. Ordinary accounts cannot create companies. See [the provisioning flow](docs/MULTI-COMPANY.md#platform-company-provisioning).
+Platform Admin creates companies with company name and email. Each new Company Admin receives a unique temporary password shown once to the Platform Admin. Share it privately. Existing accounts keep their password. Company codes are generated automatically. New administrators must replace their temporary password at `/set-password` before any company page or API can be used. This does not require email delivery. Existing accounts retain Account settings for ordinary password changes. Apply migration 006 before deploying this flow. Ordinary accounts cannot create companies. See [the provisioning flow](docs/MULTI-COMPANY.md#platform-company-provisioning).
 
 For an existing account without the password-seeding workflow, set `WORKSPACE_ADMIN_USER_ID` to its auth user ID and run `pnpm workspace:init`. This also preserves existing membership state. In Vercel, set the same `WORKSPACE_ID`, the database/auth configuration, and redeploy the reviewed code; do not add seed passwords to Vercel. Sign in and open `/admin`. Remove local seed password variables after setup and store generated credentials securely. Do not run seed/init commands automatically during builds or application startup.
 
@@ -218,3 +218,11 @@ Existing tasks start with empty dispatch details.
 
 Run `pnpm test:workspace` for isolated database tests. After a production build,
 run `pnpm test:dispatch-ui` for the Edge browser flow using temporary data.
+
+## Account access
+
+Run `pnpm auth:migrate` before enabling passkeys on an existing database. Set `BETTER_AUTH_URL` to the exact application origin. Use HTTPS in production or localhost in development. Passkeys are associated with the hostname where they were registered.
+
+After signing in, open Account settings and choose Add passkey. Complete the device prompt. Use Sign in with a passkey on the same site to return. Existing email and Google sign-in methods remain available. To test the flow with an isolated database and a virtual authenticator, build the app and run `pnpm test:account-ui`.
+
+Applicants can withdraw a pending request in Choose company. Company Admins can reject pending requests in Team under Account access. These actions are recorded in the workspace audit history. Neither changes an active membership.

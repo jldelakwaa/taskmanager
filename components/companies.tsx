@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ArrowUpRight, Building2 } from "lucide-react";
+import { ArrowUpRight, Building2, X } from "lucide-react";
 import { companyRequest, openCompany } from "@/lib/company-client";
 import { AppDialog } from "./app-dialog";
 import { FormDialogFooter } from "./form-dialog";
@@ -21,7 +21,7 @@ type Company = {
 };
 export type CompanyListData = {
   items: Company[];
-  requests: { name: string; slug: string }[];
+  requests: { id: string; name: string; slug: string }[];
   emailVerified: boolean;
   platformAdmin: boolean;
 };
@@ -49,7 +49,7 @@ export function Companies({
         return;
       }
       setForm(null);
-      setNotice("Access requested. Your company administrator will review it.");
+      setNotice(path === "/withdraw" ? "Request withdrawn." : "Access requested. Your company administrator will review it.");
       setData(await companyRequest<CompanyListData>());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to continue.");
@@ -169,6 +169,9 @@ export function Companies({
                   <li key={item.slug}>
                     <span>{item.name}</span>
                     <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">Pending</span>
+                    <Button type="button" variant="outline" size="icon" disabled={busy} aria-label={"Withdraw request for " + item.name} title={"Withdraw request for " + item.name} onClick={() => {
+                      if (window.confirm("Withdraw your request to join " + item.name + "?")) void action("/withdraw", { companyId: item.id });
+                    }}><X aria-hidden /></Button>
                   </li>
                 ))}
               </ul>

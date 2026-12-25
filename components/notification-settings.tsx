@@ -18,7 +18,7 @@ export function NotificationFields({ enabled, due, disabled, onEnabled, onDue }:
     <div className="space-y-3">
       <Label className="flex items-center gap-2">
         <Checkbox checked={enabled} disabled={disabled} onChange={event => onEnabled(event.target.checked)} />
-        New task alerts
+        Task notifications
       </Label>
       <Label className="flex items-center gap-2">
         <Checkbox checked={due} disabled={!enabled || disabled} onChange={event => onDue(event.target.checked)} />

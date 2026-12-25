@@ -1,4 +1,5 @@
 "use client";
+import { X } from "lucide-react";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Button } from "./ui/button";
@@ -111,7 +112,18 @@ export function JoinCompany({
               <>
                 {requested ? (
                   <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm leading-relaxed text-secondary-foreground">
-                    Access requested. Your Company Admin will review it.
+                    Access requested. Your Company Admin will review it.{" "}
+                    <Button type="button" variant="outline" size="icon" title="Withdraw request" aria-label="Withdraw request" disabled={busy} onClick={async () => {
+                      if (!window.confirm("Withdraw your request to join " + company.name + "?")) return;
+                      setBusy(true); setError("");
+                      try {
+                        await companyRequest("/withdraw", "POST", {companyId: company.id});
+                        setRequested(false);
+                        router.refresh();
+                      } catch (cause) {
+                        setError(cause instanceof Error ? cause.message : "Unable to withdraw.");
+                      } finally { setBusy(false); }
+                    }}><X aria-hidden /></Button>
                   </p>
                 ) : (
                   <Button

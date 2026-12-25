@@ -7,6 +7,7 @@ import { COMPANY_COOKIE, selectedCompany } from "@/lib/company-selection";
 import {
   acceptInvitation,
   createCompany,
+  closeAccessRequest,
   inviteToCompany,
   listCompanies,
   listInvitations,
@@ -130,6 +131,8 @@ async function handle(
         await select(selected);
         return json({ id: selected });
       }
+      if (parts.length === 1 && action === "withdraw")
+        return json(await closeAccessRequest(pool, session.user.id, data));
       if (parts.length === 1 && action === "join")
         return json(await requestCompanyAccess(pool, session.user.id, data));
       if (parts.length === 1 && action === "accept") {
@@ -146,6 +149,8 @@ async function handle(
         session.user.id,
         request.headers.get("x-company-id"),
       );
+      if (parts.length === 1 && action === "reject")
+        return json(await closeAccessRequest(pool, session.user.id, data, companyId));
       if (parts.length === 1 && action === "invitations")
         return json(
           await inviteToCompany(pool, companyId, session.user.id, data),

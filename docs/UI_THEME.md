@@ -743,3 +743,7 @@ Client creation uses a single multiline site address, contact person and phone n
 Group Philippine mobile numbers as the user types. Keep landlines editable and preserve
 all sites when editing older clients. Use the same form for project and dispatch shortcuts.
 - Project and Dispatch client pickers distinguish duplicate names by site or contact. Dispatch assignment buttons stay disabled until a valid same-day window has availability data.
+
+The company creation dialog shows a new administrator’s temporary password once, with a copy action and explicit dismissal. Company ownership lists eligible members and explains exclusions. Account settings show verification status for unverified accounts.
+
+Account settings use the shared profile fields, confirmation prompts, and icon actions for session sign-out and passkey removal. System appearance follows the device preference. Pending requests can be withdrawn by the applicant or rejected by an administrator without creating an inactive membership.
