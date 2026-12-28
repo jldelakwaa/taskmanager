@@ -8,7 +8,7 @@ export function ResourceTabs({ label, items }: { label: string; items: [string, 
       <TabsList
         variant="brand"
         aria-label={label}
-        className="w-full group-data-[orientation=horizontal]/tabs:h-10 sm:w-auto"
+        className="w-full sm:w-auto"
       >
         {items.map(([key, title, Icon]) => (
           <TabsTrigger key={key} value={key} className="px-1 max-[380px]:text-xs sm:px-4">
@@ -33,7 +33,7 @@ export function ResourceSearch({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="relative min-w-0 flex-1 sm:max-w-64">
+    <div className="relative min-w-0 flex-1 basis-full sm:basis-0 sm:max-w-xs">
       <Search
         aria-hidden
         className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"

@@ -116,7 +116,7 @@ export function AccountRequests({embedded=false}:{embedded?:boolean}) {
     <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Account access filters">
       <div role="search" className="relative min-w-0 w-full sm:w-80">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-        <Input type="search" aria-label="Search accounts" placeholder="Search name or email…" className="pl-9" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event=>setDraftSearch(event.target.value)} />
+        <Input type="search" aria-label="Search accounts" placeholder="Search accounts…" className="pl-9" value={draftSearch} maxLength={254} disabled={!!activating} onChange={event=>setDraftSearch(event.target.value)} />
       </div>
       <div className="w-44"><NativeSelect aria-label="Account access status" value={status} disabled={!!activating} onChange={event=>{setLoading(true);setStatus(event.target.value);}}><option value="pending">Awaiting access</option><option value="inactive">Inactive</option><option value="active">Active</option><option value="all">All accounts</option></NativeSelect></div>
       <Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Refresh requests" title="Refresh requests" disabled={loading || !!activating} onClick={()=>{void load();void refresh();}}><RefreshCw aria-hidden="true" className={loading ? "motion-safe:animate-spin" : ""} /></Button>

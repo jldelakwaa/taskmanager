@@ -9,7 +9,8 @@ import { useWorkspaceData } from "./workspace-data";
 import { Button } from "./ui/button";
 import { CreateButton } from "./ui/create-button";
 import { Badge } from "./ui/badge";
-import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
+import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody, TableCaption } from "./ui/table";
+import { ContentLoading } from "./loading-state";
 import { ResourceSearch } from "./dispatch-controls";
 
 import { ResourceDialog } from "./dispatch-directory";
@@ -40,8 +41,9 @@ export default function ClientsPanel() {
   );
   return (
     <section className="min-w-0 space-y-4">
-      <div className="flex items-center gap-2">
-        <ResourceSearch label="Search clients" placeholder="Search…" value={query} onChange={setQuery} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ResourceSearch label="Search clients" placeholder="Search clients…" value={query} onChange={setQuery} />
+        {rows && <span role="status" className="text-xs text-muted-foreground">{rows.length} {rows.length === 1 ? "client" : "clients"}</span>}
         <CreateButton
           className="ml-auto"
           disabled={!data}
@@ -56,10 +58,15 @@ export default function ClientsPanel() {
           {error} <Button onClick={reload}>Retry</Button>
         </p>
       ) : !rows ? (
-        <p role="status">Loading…</p>
+        <ContentLoading label="Loading clients…" />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border">
+        <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
           <Table className="table-fixed" aria-label="Clients">
+            {!rows.length && (
+              <TableCaption className="mt-0 p-6 text-center">
+                {query ? "No matches." : "No clients yet."}
+              </TableCaption>
+            )}
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="px-3">
@@ -77,13 +84,6 @@ export default function ClientsPanel() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!rows.length && (
-                <TableRow>
-                  <TableCell colSpan={4} className="p-6 text-center text-muted-foreground whitespace-normal">
-                    {query ? "No matches." : "No clients yet."}
-                  </TableCell>
-                </TableRow>
-              )}
               {rows.map((r) => {
                 const d = r.details,
                   action = "Edit " + r.name;

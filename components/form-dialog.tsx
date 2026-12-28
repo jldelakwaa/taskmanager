@@ -44,7 +44,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); onEscapeKeyDown?.(event); }}
         onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
       >
-        <DialogHeader className={cn("relative shrink-0 border-b border-primary/30 bg-primary px-6 py-4 pr-16 text-left text-primary-foreground", headerActions && "pr-28")}>
+        <DialogHeader className={cn("relative shrink-0 border-b border-primary/30 bg-primary pl-4 py-4 pr-16 sm:pl-6 text-left text-primary-foreground", headerActions && "pr-28")}>
           <DialogTitle>{title}</DialogTitle>
         <div className="absolute right-3 top-3 flex items-center gap-1">
           {headerActions}
@@ -53,7 +53,7 @@ export function FormDialog({ title, closeLabel, busy = false, onClose, children,
         </Button>
         </div>
         </DialogHeader>
-        <FooterHost value={{ host: footerHost, busy }}><div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">{children}</div></FooterHost>
+        <FooterHost value={{ host: footerHost, busy }}><div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div></FooterHost>
         <div ref={setFooterHost} data-slot="dialog-footer-host" className="shrink-0 empty:hidden" />
       </DialogContent>
     </Dialog>
@@ -73,5 +73,5 @@ export function FormDialogFooter({ children, spread = false, controlsClassName }
     footer.current.querySelectorAll("button, input, select, textarea").forEach(control => control.setAttribute("form", form.id));
   });
   if (!Children.count(children)) return null;
-  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-6 py-4"><fieldset disabled={busy} className={cn("flex min-w-0 flex-wrap items-end justify-end gap-2", spread && "w-full justify-between gap-4", controlsClassName)}>{children}</fieldset></DialogFooter>, host)}</>;
+  return <><span ref={marker} hidden />{host && createPortal(<DialogFooter ref={footer} className="flex-row flex-wrap justify-end border-t border-border bg-card px-4 py-4 sm:px-6"><fieldset disabled={busy} className={cn("flex min-w-0 flex-wrap items-end justify-end gap-2", spread && "w-full justify-between gap-4", controlsClassName)}>{children}</fieldset></DialogFooter>, host)}</>;
 }

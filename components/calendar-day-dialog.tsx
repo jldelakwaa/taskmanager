@@ -112,7 +112,7 @@ export function CalendarDayDialog({ date, onDate, tasks, holidays, onClose, onEd
       <HolidaySummary date={date} holidays={holidays} />
       <BirthdaySummary members={birthdaysOnDate(directory.members, date)} date={date} />
       <Tabs value={view} onValueChange={next => { clearSelection(); setView(next); }}>
-        <TabsList aria-label="Day task view"><TabsTrigger value="table"><Table2 aria-hidden="true" />Table</TabsTrigger><TabsTrigger value="timeline"><Clock3 aria-hidden="true" />Timeline</TabsTrigger></TabsList>
+        <TabsList variant="brand" aria-label="Day task view"><TabsTrigger value="table"><Table2 aria-hidden="true" />Table</TabsTrigger><TabsTrigger value="timeline"><Clock3 aria-hidden="true" />Timeline</TabsTrigger></TabsList>
         <TabsContent value="table" className="min-w-0">
           <Table className="min-w-[620px]" containerProps={{ role: "region", "aria-label": "Day tasks table", tabIndex: 0 }}>
             <TableHeader><TableRow>

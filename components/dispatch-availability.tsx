@@ -1,4 +1,6 @@
 "use client";
+
+import { ContentLoading } from "./loading-state";
 import { useState, type FormEvent } from "react";
 import {
   Users,
@@ -29,7 +31,7 @@ import { RichTextView } from "./rich-text-view";
 import { Tabs, TabsContent } from "./ui/tabs";
 import { Switch } from "./ui/switch";
 import { Label } from "./ui/label";
-import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "./ui/table";
+import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody, TableCaption } from "./ui/table";
 import { Badge } from "./ui/badge";
 import { ResourceTabs, ResourceSearch } from "./dispatch-controls";
 import { TimePicker } from "./ui/time-picker";
@@ -176,7 +178,7 @@ export function AvailabilityPanel() {
     }
   }
   return (
-    <section className="min-w-0 space-y-5">
+    <section className="min-w-0 space-y-4">
       <Tabs className="min-w-0 gap-4" value={filter} onValueChange={setFilter}>
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <ResourceTabs
@@ -248,12 +250,12 @@ export function AvailabilityPanel() {
                 </FormField>
               </div>
             </div>
-            <div className="flex flex-col items-end gap-2 xl:w-64">
+            <div className="flex flex-col items-end gap-2 xl:w-80">
               <div className="w-full">
                 {" "}
                 <ResourceSearch
                   label="Search resources"
-                  placeholder="Search…"
+                  placeholder="Search workers or vehicles…"
                   value={query}
                   onChange={setQuery}
                 />
@@ -286,11 +288,16 @@ export function AvailabilityPanel() {
               {error} <Button onClick={reload}>Retry</Button>
             </p>
           ) : !data ? (
-            date && <p role="status">Checking availability…</p>
+            date && <ContentLoading label="Checking availability…" />
           ) : (
             <>
-              <div className="overflow-hidden rounded-lg border border-border">
+              <div className="overflow-hidden rounded-xl border border-border">
                 <Table aria-label="Manpower and vehicle availability" className="table-fixed">
+                  {!rows?.length && (
+                    <TableCaption className="mt-0 p-6 text-center">
+                      {data.resources.some((r) => r.kind !== "client") ? "No matches." : "No workers or vehicles yet."}
+                    </TableCaption>
+                  )}
                   <TableHeader>
                     <TableRow>
                       <TableHead scope="col" className="px-3">
@@ -318,18 +325,6 @@ export function AvailabilityPanel() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {!rows?.length && (
-                      <TableRow>
-                        <TableCell
-                          colSpan={6}
-                          className="p-6 text-center whitespace-normal text-muted-foreground"
-                        >
-                          {data.resources.some((r) => r.kind !== "client")
-                            ? "No matches."
-                            : "No workers or vehicles yet."}
-                        </TableCell>
-                      </TableRow>
-                    )}
                     {rows?.map((r) => {
                       const items = data.bookings.filter((b) => b.resource_id === r.id);
                       const block = "Block time for " + r.name;

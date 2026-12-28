@@ -46,7 +46,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
     <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Member filters and actions">
       <div className="relative min-w-0 w-full sm:w-64">
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-        <Input aria-label="Search members" placeholder="Search name or email…" className="bg-card pl-9" value={query} onChange={event=>setQuery(event.target.value)} />
+        <Input aria-label="Search members" placeholder="Search members…" className="bg-card pl-9" value={query} onChange={event=>setQuery(event.target.value)} />
       </div>
       <div className="w-full min-[380px]:w-[calc(50%-0.25rem)] sm:w-40"><NativeSelect aria-label="Filter by role" className="bg-card" value={role} onChange={event=>setRole(event.target.value)}><option value="all">All roles</option><option value="Admin">Company Admin</option><option value="Member">Member</option></NativeSelect></div>
       <div className="w-full min-[380px]:w-[calc(50%-0.25rem)] sm:w-40"><NativeSelect aria-label="Filter member status" className="bg-card" value={status} onChange={event=>setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></NativeSelect></div>
@@ -88,7 +88,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
 
   return <>
     {remote ? <Tabs value={tab} onValueChange={next=>{setVisited(previous=>new Set([...previous,next]));const query=new URLSearchParams(window.location.search);if(next==="members")query.delete("tab");else query.set("tab",next);replaceUrlQuery(window.location.pathname,query);}} className="min-w-0 gap-4">
-      <div className="min-w-0 overflow-x-auto p-1"><TabsList variant="brand" aria-label="Team management" className="w-full group-data-[orientation=horizontal]/tabs:h-10 max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs sm:w-auto">
+      <div className="min-w-0 overflow-x-auto p-1"><TabsList variant="brand" aria-label="Team management" className="w-full max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs sm:w-auto">
         <TabsTrigger value="members" className="px-2 sm:px-4"><Users aria-hidden="true" className="hidden sm:block" />Members</TabsTrigger><TabsTrigger value="invitations" className="px-2 sm:px-4"><Mail aria-hidden="true" className="hidden sm:block" />Invitations</TabsTrigger><TabsTrigger value="access" aria-label="Account access" title={pending ? pending+" awaiting access" : "Account access"} className="gap-1 px-1 sm:px-4"><UserCheck aria-hidden="true" className="hidden sm:block" /><span className="sm:hidden">Access</span><span className="hidden sm:inline">Account access</span>{pending > 0 && <span aria-hidden className="rounded-full bg-background px-1.5 text-xs text-primary">{pending}</span>}</TabsTrigger>
       </TabsList></div>
       {/* Mount a panel on its first visit, then retain drafts and filters when hidden. */}

@@ -6,6 +6,8 @@ migrate existing interfaces when editing them.
 
 ## Source of truth
 
+Keep normal text at a contrast ratio of at least 4.5 to 1 across shared surfaces. Run `node --test scripts/theme-contrast.test.mjs` when changing theme colors. Primary buttons and linked badges use the opaque primary hover color. Use brand tabs for page views, ContentLoading for lists and LoadingIndicator for inline waits. Use “Search” followed by the item type in list placeholders. On phones the signed-in name sits below the page title inside the fixed-height header.
+
 - `app/ui-theme.css`: semantic light/dark colors and radii.
 - `components.json`: shadcn registry configuration (New York, Lucide, TypeScript).
 - `components/ui/`: shared shadcn components owned by this project.

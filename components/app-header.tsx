@@ -21,13 +21,13 @@ export function AppHeader({
   children?: ReactNode;
   className?: string;
 }) {
-  const compact = title.length >= 10 && name && !badge && !children;
+  const compact = name && !badge;
   const user = name && (
     <span
       className={cn(
         "truncate text-xs text-inherit opacity-85 sm:max-w-48",
         compact
-          ? "max-[480px]:text-[11px] max-[480px]:leading-4 min-[481px]:max-w-24 min-[481px]:ml-auto"
+          ? "max-[480px]:text-[11px] max-[480px]:leading-4 min-[481px]:max-w-24 min-[481px]:order-1 min-[481px]:ml-auto"
           : "max-w-24",
       )}
       title={name}
@@ -54,7 +54,7 @@ export function AppHeader({
       )}
       {badge}
       {children}
-      <div className={cn("flex shrink-0 items-center gap-1 sm:gap-3", !compact && "ml-auto")}>
+      <div className={cn("flex shrink-0 items-center gap-1 sm:gap-3", compact ? "min-[481px]:order-2" : "ml-auto")}>
         {!compact && user}
         {actions}
       </div>

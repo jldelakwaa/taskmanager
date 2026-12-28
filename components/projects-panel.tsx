@@ -169,7 +169,7 @@ export function ProjectsPanel({
           />
           <Input
             id={`${id}-search`}
-            placeholder="Find a project…"
+            placeholder="Search projects…"
             className="bg-card pl-9"
             value={query}
             onChange={(event) => setQuery(event.target.value)}

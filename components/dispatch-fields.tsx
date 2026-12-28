@@ -1,4 +1,6 @@
 "use client";
+
+import { LoadingIndicator } from "./loading-state";
 import { useState } from "react";
 import { FormDialog, FormDialogFooter } from "./form-dialog";
 import { AssignmentCard, DispatchPicker } from "./dispatch-picker";
@@ -331,7 +333,7 @@ export function DispatchFields({
               </Button>
             </p>
           ) : !data ? (
-            <p role="status">Checking availability…</p>
+            <LoadingIndicator label="Checking availability…" />
           ) : !busy ? <p role="alert">Check the dispatch times.</p> : conflicts.length ? (
             <div role="alert" className="space-y-1 text-sm text-destructive wrap-anywhere">
               {conflicts.map((id) => (
