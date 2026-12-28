@@ -31,6 +31,7 @@ export type Directory = {
     companyId?: string;
     slug?: string;
     logoUrl?: string;
+    pendingRequests?: number;
     ownerUserId?: string;
     version?: number;
     timezone?: string;

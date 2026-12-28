@@ -151,10 +151,10 @@ function updateSummary(summary: WorkspaceSummary, before: Task | undefined, afte
   return result;
 }
 
-type WorkspaceRow = { id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
+type WorkspaceRow = { pending_requests?: number | null; id?: string; slug?: string; logo_url?: string | null; owner_user_id?: string; name: string; description: string; timezone: string; week_starts_on: "Sunday" | "Monday"; version: number; viewer: { userId: string; role: AccessRole } };
 type MemberRow = { owner_eligibility?: import("./workspace-directory").Member["ownerEligibility"]; birthday_month?: number; birthday_day?: number; user_id: string; name: string; email?: string; role: AccessRole; active: boolean; version?: number };
 type ProjectRow = { description_doc?: Task["descriptionDoc"]; manager_id?: string | null; status?: import("./workspace-directory").Project["status"]; start_date?: string | null; target_date?: string | null; client_id?: string | null; client_name?: string; site_address?: string; construction?: boolean; id: string; name: string; description: string; archived_at: string | null; version: number };
-export type TaskRow = { dispatch?: Task["dispatch"]; occurrences?: TaskRow[]; phase?: string; wbs?: string; color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
+export type TaskRow = { series_id?: string | null; dispatch?: Task["dispatch"]; occurrences?: TaskRow[]; phase?: string; wbs?: string; color?: Task["color"]; description_doc?: Task["descriptionDoc"]; id: string; title: string; description: string; subtasks?: Task["subtasks"]; status: Status; priority: Priority; assignee_id: string | null; project_id: string | null; due_date: string | null; all_day_date: string | null; scheduled_start: string | null; scheduled_end: string | null; archived_at: string | null; version: number };
 export type WorkspaceSnapshot = { directory: Directory; tasks: Task[]; role: AccessRole; userId: string; loadedProjects?: string[]; staleProjects?: string[]; period?: TaskPeriod; summary?: WorkspaceSummary; summaries?: Record<string, WorkspaceSummary>; notificationUnread?: number };
 export type WorkspacePayload = { workspace: WorkspaceRow; members: MemberRow[]; projects: ProjectRow[]; tasks: TaskRow[]; period?: TaskPeriod; summary?: WorkspaceSummary; notificationUnread?: number };
 
@@ -164,7 +164,7 @@ export async function loadWorkspace(month?: string): Promise<WorkspaceSnapshot> 
 
 export function mapWorkspaceSnapshot({ workspace, members, projects, tasks: rows, period, summary, notificationUnread }: WorkspacePayload): WorkspaceSnapshot {
   const directory: Directory = {
-    settings: { companyId:workspace.id,slug:workspace.slug,logoUrl:workspace.logo_url||"",ownerUserId:workspace.owner_user_id,name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
+    settings: { pendingRequests:workspace.pending_requests ?? 0,companyId:workspace.id,slug:workspace.slug,logoUrl:workspace.logo_url||"",ownerUserId:workspace.owner_user_id,name: workspace.name, description: workspace.description, timezone: workspace.timezone, weekStartsOn: workspace.week_starts_on, version: workspace.version },
     members: members.map((row, index) => ({ id: row.user_id, ownerEligibility: row.owner_eligibility, name: row.name, birthdayMonth: row.birthday_month, birthdayDay: row.birthday_day, email: row.email ?? "", role: row.role, accessRole: row.role, active: row.active, version: row.version,
       initials: row.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(), color: ["blue", "purple", "orange"][index % 3] })),
     projects: projects.map(row => ({descriptionDoc:row.description_doc || null,managerId:row.manager_id || "",status:row.status || "Planning",startDate:row.start_date?.slice(0,10) || "",targetDate:row.target_date?.slice(0,10) || "",clientId:row.client_id || "",clientName:row.client_name || "",siteAddress:row.site_address || "",construction:row.construction || false,id: row.id, name: row.name, description: row.description, archived: Boolean(row.archived_at), version: row.version })),
@@ -195,7 +195,7 @@ export function mergeProjectTasks(snapshot: WorkspaceSnapshot, projectId: string
 export function mapTaskRow(row: TaskRow, directory: Directory): Task {
   const start = row.scheduled_start ? zonedParts(row.scheduled_start, directory.settings.timezone || "Asia/Manila") : null;
   const end = row.scheduled_end ? zonedParts(row.scheduled_end, directory.settings.timezone || "Asia/Manila") : null;
-  return { dispatch:row.dispatch ?? null, phase:row.phase || "",wbs:row.wbs || "",id: row.id, title: row.title, description: row.description, descriptionDoc: row.description_doc ?? null, color: row.color ?? "blue", subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
+  return { seriesId:row.series_id || undefined,dispatch:row.dispatch ?? null, phase:row.phase || "",wbs:row.wbs || "",id: row.id, title: row.title, description: row.description, descriptionDoc: row.description_doc ?? null, color: row.color ?? "blue", subtasks: row.subtasks ?? [], status: row.status, priority: row.priority,
     assignee: row.assignee_id ?? "", projectId: row.project_id ?? undefined, project: row.project_id ? directory.projects.find(project => project.id === row.project_id)?.name ?? "Project" : "No project",
     date: row.all_day_date ?? (start ? `${start.year}-${start.month}-${start.day}` : ""), time: start ? `${start.hour}:${start.minute}` : "", endTime: end ? `${end.hour}:${end.minute}` : "", endDate: end ? `${end.year}-${end.month}-${end.day}` : row.due_date ?? "",
     dueDate: row.due_date ?? "", version: row.version, scheduledStart: row.scheduled_start, scheduledEnd: row.scheduled_end };
@@ -227,6 +227,7 @@ export function taskMutation(task: Task, old: Task | undefined, timezone: string
     ? { endDate: task.endDate || null } : { dueDate: task.dueDate || null };
   return {
     ...(role==="Admin" && JSON.stringify(task.dispatch ?? null)!==JSON.stringify(old?.dispatch ?? null) ? {dispatch:task.dispatch ?? null} : {}),
+    ...(role==="Admin" && old && task.seriesVersions ? {seriesVersions:task.seriesVersions} : {}),
     ...(role==="Admin" && !old && task.repeat ? {repeat:task.repeat} : {}),
     version: task.version, title: task.title, description: task.description, descriptionDoc: task.descriptionDoc, color: task.color || "blue", status: role === "Member" && !old ? "To do" : task.status, priority: task.priority,
     projectId: task.projectId || null, assigneeId: task.assignee || null, ...finish, ...schedule, ...checklist };

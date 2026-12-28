@@ -2,42 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Fingerprint, LogOut, Trash2 } from "lucide-react";
+import { Fingerprint, KeyRound, Laptop, LogOut, Smartphone, Trash2 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { endOtherSession } from "@/app/account/actions";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { FormField } from "./form-field";
-
-export function ProfileName({ initial }: { initial: string }) {
-  const router = useRouter();
-  const [name, setName] = useState(initial);
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
-  return (
-    <form className="space-y-2 py-3" onSubmit={async event => {
-      event.preventDefault();
-      if (pending || !name.trim()) return;
-      setPending(true);
-      try {
-        const result = await authClient.updateUser({ name: name.trim() });
-        if (result.error) throw new Error();
-        setName(name.trim());
-        setMessage("Display name saved.");
-        router.refresh();
-      } catch {
-        setMessage("Could not save your name. Try again.");
-      } finally { setPending(false); }
-    }}>
-      <FormField label="Display name">
-        <Input required autoComplete="name" maxLength={80} disabled={pending} value={name}
-          onChange={event => { setName(event.target.value); setMessage(""); }} />
-      </FormField>
-      <Button type="submit" pending={pending} disabled={pending || !name.trim() || name.trim() === initial}>Save name</Button>
-      {message && <p className="text-sm" role="status">{message}</p>}
-    </form>
-  );
-}
+import { PasswordSettings } from "./password-settings";
+import { FormDialog, FormDialogFooter } from "./form-dialog";
+import { Badge } from "./ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 export type DeviceSession = { id: string; agent: string | null; created: string };
 
@@ -49,12 +21,13 @@ function device(agent: string | null) {
   return os ? browser + " on " + os : browser;
 }
 
-export function SecuritySettings({ sessions, current, google }: {
-  sessions: DeviceSession[]; current: string; google: boolean;
+export function SecuritySettings({ sessions, current, google, hasPassword }: {
+  sessions: DeviceSession[]; current: string; google: boolean; hasPassword: boolean;
 }) {
   const router = useRouter();
   const keys = authClient.useListPasskeys();
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<"password" | "passkey" | null>(null);
   const [message, setMessage] = useState("");
   async function run(action: () => Promise<void>, success: string, failure: string) {
     if (busy) return;
@@ -65,14 +38,23 @@ export function SecuritySettings({ sessions, current, google }: {
       setMessage(success);
     } catch {
       setMessage(failure);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setDialog(null); }
   }
   return (
     <section className="space-y-4 rounded-xl border border-border bg-card p-5 text-sm text-card-foreground">
-      <h2 className="text-base font-semibold">Security</h2>
-      {google && <p>Google sign-in connected</p>}
-      <h3 className="font-medium">Passkeys</h3>
-      <p className="text-muted-foreground">Sign in with your fingerprint, face or device PIN.</p>
+      <h2 className="text-lg font-semibold">Sign-in methods</h2>
+      {google && <p className="flex items-center gap-2">Google <Badge variant="done">Connected</Badge></p>}
+      {hasPassword && <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+        <h3 className="flex items-center gap-2 font-medium"><KeyRound className="size-4 text-primary" aria-hidden />Password</h3>
+        <Button type="button" variant="outline" disabled={busy} onClick={()=>setDialog("password")}>Change password</Button>
+      </div>}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+        <h3 className="flex items-center gap-2 font-medium"><Fingerprint className="size-4 text-primary" aria-hidden />Passkeys</h3>
+        <Button type="button" disabled={busy || keys.isPending || !!keys.error} onClick={()=>setDialog("passkey")}>Add passkey</Button>
+      </div>
+      {dialog === "password" && <FormDialog title="Change password" closeLabel="Close password dialog" busy={busy} onClose={()=>setDialog(null)}>
+        <PasswordSettings onBusy={setBusy} onUpdated={()=>{setDialog(null);setMessage("Password updated.");router.refresh();}} />
+      </FormDialog>}
       {keys.isPending && <p role="status">Loading passkeys…</p>}
       {keys.error && <p role="alert">Unable to load passkeys. Refresh this page to retry.</p>}
       {keys.data?.map(key => {
@@ -87,27 +69,35 @@ export function SecuritySettings({ sessions, current, google }: {
           }}><Trash2 aria-hidden /></Button>
         </div>;
       })}
-      <Button type="button" disabled={busy || keys.isPending || !!keys.error} onClick={() => {
+      {dialog === "passkey" && <FormDialog title="Add passkey" closeLabel="Close passkey dialog" busy={busy} onClose={()=>setDialog(null)}>
+        <p className="text-sm text-muted-foreground">Use your fingerprint, face or device PIN to sign in. Follow the prompt on your device to finish setup.</p>
+        <FormDialogFooter><Button type="button" pending={busy} disabled={busy} onClick={() => {
         if (!window.isSecureContext || !window.PublicKeyCredential) {
-          setMessage("Passkeys require a supported browser over HTTPS or localhost.");
+          setDialog(null); setMessage("Passkeys require a supported browser over HTTPS or localhost.");
           return;
         }
         void run(async () => {
           const result = await authClient.passkey.addPasskey({ name: device(navigator.userAgent) + " · " + new Date().toLocaleDateString() });
           if (result.error || !result.data) throw new Error();
         }, "Passkey added.", "Setup was cancelled or unavailable. Sign in again and retry on a device with screen lock.");
-      }}><Fingerprint aria-hidden /> Add passkey</Button>
+      }}><Fingerprint aria-hidden /> Continue</Button></FormDialogFooter></FormDialog>}
       {message && <p role="status">{message}</p>}
-      <h3 className="border-t pt-4 font-medium">Active sessions</h3>
+      <h3 className="border-t pt-4 text-lg font-semibold">Active sessions</h3>
+      <Table aria-label="Active sessions" containerProps={{className:"rounded-lg border"}} className="table-fixed">
+        <TableHeader><TableRow><TableHead>Device</TableHead><TableHead className="hidden sm:table-cell">Signed in</TableHead><TableHead className="w-20 text-center">Actions</TableHead></TableRow></TableHeader>
+        <TableBody>
       {sessions.map(session => {
         const label = device(session.agent);
         const end = "Sign out " + label;
-        return <div key={session.id} className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p>{label}{session.id === current && " (this session)"}</p>
-            <p className="text-xs text-muted-foreground">Signed in {new Date(session.created).toLocaleString("en-PH", { timeZone: "Asia/Manila", timeZoneName: "short" })}</p>
-          </div>
-          {session.id !== current && <Button type="button" size="icon" variant="outline" aria-label={end} title={end} disabled={busy} onClick={() => {
+        const Icon = /Android|iPhone|iPad/.test(session.agent || "") ? Smartphone : Laptop;
+        const date = new Date(session.created).toLocaleString("en-PH", {timeZone:"Asia/Manila",timeZoneName:"short"});
+        return <TableRow key={session.id}>
+          <TableCell className="whitespace-normal"><div className="flex flex-wrap items-center gap-2"><Icon className="size-4 text-primary" aria-hidden />{label}
+            {session.id === current && <Badge variant="done">This session</Badge>}</div>
+            <span className="text-xs text-muted-foreground sm:hidden">{date}</span>
+          </TableCell>
+          <TableCell className="hidden whitespace-normal sm:table-cell">{date}</TableCell>
+          <TableCell className="text-center">{session.id !== current && <Button type="button" size="icon" variant="outline" aria-label={end} title={end} disabled={busy} onClick={() => {
             if (!window.confirm("Sign out this other session?")) return;
             void run(async () => {
               const ended = await endOtherSession(session.id);
@@ -115,8 +105,11 @@ export function SecuritySettings({ sessions, current, google }: {
               if (!ended) throw new Error();
             }, "Session signed out.", "Session unavailable. Reload to check active sessions.");
           }}><LogOut aria-hidden /></Button>}
-        </div>;
+          </TableCell>
+        </TableRow>;
       })}
+        </TableBody>
+      </Table>
     </section>
   );
 }

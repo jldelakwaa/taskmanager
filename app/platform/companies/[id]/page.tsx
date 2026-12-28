@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -71,6 +72,12 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <dd>
             {company.owner_name || "Unassigned"}
             {company.owner_email && <span>{company.owner_email}</span>}
+            {company.owner_email && <div className="mt-2 flex flex-wrap gap-2">
+              <Badge variant={company.owner_setup_pending || !company.administrators.length ? "hold" : "done"}>
+                {!company.administrators.length ? "Inactive" : company.owner_setup_pending ? "Password setup pending" : "Active"}
+              </Badge>
+              <Badge variant={company.owner_verified ? "done" : "hold"}>{company.owner_verified ? "Email verified" : "Email unverified"}</Badge>
+            </div>}
           </dd>
         </dl>
         {!company.administrators.length && (

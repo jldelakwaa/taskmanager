@@ -30,6 +30,7 @@ export function TeamPanel({ onEdit, onToggle, error }: {
   useEffect(() => {void ensureMonth(month);},[month,ensureMonth]);
   const summary=summaryFor(month);
   const tab=["members","invitations","access"].includes(params.get("tab") || "") ? params.get("tab")! : "members";
+  const pending = directory.settings.pendingRequests || 0;
   const [visited,setVisited]=useState(()=>new Set([tab]));
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
@@ -87,8 +88,8 @@ export function TeamPanel({ onEdit, onToggle, error }: {
 
   return <>
     {remote ? <Tabs value={tab} onValueChange={next=>{setVisited(previous=>new Set([...previous,next]));const query=new URLSearchParams(window.location.search);if(next==="members")query.delete("tab");else query.set("tab",next);replaceUrlQuery(window.location.pathname,query);}} className="min-w-0 gap-4">
-      <div className="min-w-0 overflow-x-auto p-1"><TabsList variant="brand" aria-label="Team management" className="w-full group-data-[orientation=horizontal]/tabs:h-10 sm:w-auto">
-        <TabsTrigger value="members" className="px-2 sm:px-4"><Users aria-hidden="true" className="hidden sm:block" />Members</TabsTrigger><TabsTrigger value="invitations" className="px-2 sm:px-4"><Mail aria-hidden="true" className="hidden sm:block" />Invitations</TabsTrigger><TabsTrigger value="access" aria-label="Account access" title="Account access" className="px-2 sm:px-4"><UserCheck aria-hidden="true" className="hidden sm:block" /><span className="sm:hidden">Access</span><span className="hidden sm:inline">Account access</span></TabsTrigger>
+      <div className="min-w-0 overflow-x-auto p-1"><TabsList variant="brand" aria-label="Team management" className="w-full group-data-[orientation=horizontal]/tabs:h-10 max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs sm:w-auto">
+        <TabsTrigger value="members" className="px-2 sm:px-4"><Users aria-hidden="true" className="hidden sm:block" />Members</TabsTrigger><TabsTrigger value="invitations" className="px-2 sm:px-4"><Mail aria-hidden="true" className="hidden sm:block" />Invitations</TabsTrigger><TabsTrigger value="access" aria-label="Account access" title={pending ? pending+" awaiting access" : "Account access"} className="gap-1 px-1 sm:px-4"><UserCheck aria-hidden="true" className="hidden sm:block" /><span className="sm:hidden">Access</span><span className="hidden sm:inline">Account access</span>{pending > 0 && <span aria-hidden className="rounded-full bg-background px-1.5 text-xs text-primary">{pending}</span>}</TabsTrigger>
       </TabsList></div>
       {/* Mount a panel on its first visit, then retain drafts and filters when hidden. */}
       <TabsContent variant="card" value="members" forceMount hidden={tab !== "members"} className="min-w-0">{memberContent}</TabsContent>

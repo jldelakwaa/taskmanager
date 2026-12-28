@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useUrlQuery, replaceUrlQuery } from "./use-url-query";
 import { plannedOnDate, workspaceToday, overviewWork } from "@/lib/workspace-client";
+import { TodayOperations } from "./today-operations";
 import { TaskDateNavigation } from "./task-date-navigation";
 import { ArrowUpRight, CalendarDays, CheckCheck, Clock3, FolderClosed, Pause, Users, AlertCircle, UserRoundX, type LucideIcon } from "lucide-react";
 import type { Task } from "@/lib/preview-tasks";
@@ -111,6 +112,7 @@ export function AdminOverview() {
       { label: "Tasks", value: summary?.total ?? null, icon: Clock3, href: link(), note: `${monthLabel} workload` },
       { label: "Completed", value: summary?.completed ?? null, icon: CheckCheck, href: link("&status=Done"), tone: "success", progress: summary ? (summary.total ? Math.round(summary.completed / summary.total * 100) : 0) : undefined, note: summary ? `${summary.total ? Math.round(summary.completed / summary.total * 100) : 0}% complete · ${monthLabel}` : monthLabel },
     ]} />
+    <TodayOperations />
     <section aria-label="Monthly workload" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="text-sm font-semibold">{monthLabel} workload</h2><span className="text-xs text-muted-foreground">Includes earlier unfinished tasks</span></div>
       <div aria-label="Tasks needing attention" className="grid gap-3 sm:grid-cols-3">

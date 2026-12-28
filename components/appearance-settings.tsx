@@ -14,7 +14,7 @@ export function AppearanceSettings() {
           <h2>Appearance</h2>
         </div>
       </header>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-1 sm:gap-3">
         {(
           [
             { id: "system", name: "System", icon: Monitor },
@@ -32,11 +32,11 @@ export function AppearanceSettings() {
         ).map((option) => (
           <Button variant="outline"
             key={option.id}
-            className="h-auto min-w-0 flex-col items-start gap-3 whitespace-normal p-4 text-left aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
+            className="h-auto min-w-0 flex-col gap-3 whitespace-normal p-2 sm:p-4 text-left aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             aria-pressed={option.id === selected}
             onClick={() => setTheme(option.id)}
           >
-            <span className="flex w-full flex-wrap items-center gap-2">
+            <span className="flex w-full flex-col items-center gap-2 sm:flex-row">
               <option.icon size={17} />
               <strong>{option.name}</strong>
             </span>

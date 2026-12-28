@@ -1,7 +1,7 @@
 import { authConfigured, getAuth } from "@/lib/auth";
 import { pool } from "@/lib/auth-options.mjs";
 import { passwordSetupRequired } from "@/lib/password-setup.mjs";
-import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, readTask, WorkspaceError } from "@/lib/workspace-store.mjs";
+import { listRecords, lookupAccount, mutateRecord, readWorkspaceSnapshot, readTask, readSeries, WorkspaceError } from "@/lib/workspace-store.mjs";
 import { readNotifications, updateNotifications } from "@/lib/notification-store.mjs";
 import { getSessionCookie } from "better-auth/cookies";
 import { readActivity } from "@/lib/workspace-reports.mjs";
@@ -45,13 +45,16 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
     const workspaceId = await selectedCompany(session.user.id,expectedCompany);
     const parts = (await context.params).path ?? [];
     const [resource = "workspace", id] = parts;
-    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot", "notifications", "resources"].includes(resource)) {
+    if (parts.length > 2 || !["workspace", "members", "directory", "projects", "tasks", "activity", "member-lookup", "report", "history", "accounts", "snapshot", "notifications", "resources", "operations"].includes(resource)) {
       return json({ message: "Resource not found." }, 404);
     }
     if (request.method === "GET") {
+      if (resource === "tasks" && id && new URL(request.url).searchParams.get("series")==="following")
+        return json(await readSeries(pool,workspaceId,session.user.id,id));
       if (resource === "tasks" && id) return json(await readTask(pool,workspaceId,session.user.id,id));
       if (id) return json({ message: "Use the paginated collection endpoint." }, 404);
       const query = Object.fromEntries(new URL(request.url).searchParams);
+      if (resource === "operations") return json(await listRecords(pool,workspaceId,session.user.id,resource));
       if (resource === "notifications") return json(await readNotifications(pool,workspaceId,session.user.id,query));
       if (resource === "snapshot") {
         if (Object.keys(query).some(key => key !== "month")) return json({ message: "Unexpected query parameters." }, 400);

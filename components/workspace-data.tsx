@@ -301,7 +301,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       if(base && (!latest || !progress.canRebase(desired.id,base.version,latest.version)))throw new WorkspaceRequestError(409,"This task changed. Reload before saving.");
       const task=base && latest ? rebaseTaskEdit(base,desired,latest) : desired;
       if(latest && content(task)===content(latest))return null;
-      const row=await workspaceRequest<TaskRow>(base ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks",base ? "PATCH" : "POST",taskMutation(task,latest,current.directory.settings.timezone || "Asia/Manila",current.role));
+      const row=await workspaceRequest<TaskRow>(base ? `/tasks/${encodeURIComponent(task.id)}` : "/tasks",base ? "PATCH" : "POST",taskMutation({...task,seriesVersions:desired.seriesVersions},latest,current.directory.settings.timezone || "Asia/Manila",current.role));
       const active=snapshotRef.current;
       if(alive.current && active?.directory.settings.companyId===current.directory.settings.companyId && active?.userId===current.userId && active?.role===current.role)progress.recordVersion(task.id,latest?.version,row.version);return row;
     },row=>{if(row)setSnapshot(current=>{
@@ -309,6 +309,7 @@ function RemoteData({ children, initialSnapshot }: { children: ReactNode; initia
       const first=applySavedTask(current,row,desired.id);
       return (row.occurrences || []).reduce((state,copy)=>applySavedTask(state,copy,copy.id),first);
     });} ));
+    if(saved && desired.seriesVersions) await refresh();
     return saved;
   }
   async function saveDirectory(next: Directory) {

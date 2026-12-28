@@ -4,12 +4,12 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { namedField, reportFieldError } from "@/lib/form-validation";
 
 
-export function PasswordSettings({ required = false }: { required?: boolean }) {
+export function PasswordSettings({ required = false, onBusy, onUpdated }: { required?: boolean; onBusy?: (busy: boolean) => void; onUpdated?: () => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [fieldError, setFieldError] = useState("");
   const [busy, setBusy] = useState(false),
@@ -25,7 +25,7 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
     if (busy) return;
     const element = event.currentTarget,
       form = new FormData(element);
-    setBusy(true);
+    setBusy(true); onBusy?.(true);
     setError("");
     setFieldError("");
     setDone(false);
@@ -53,21 +53,15 @@ export function PasswordSettings({ required = false }: { required?: boolean }) {
       }
       element.reset();
       setVisible({});
-      setDone(true);
+      setDone(true); onUpdated?.();
     } catch {
       setError("Unable to connect. Please try again.");
     } finally {
-      setBusy(false);
+      setBusy(false); onBusy?.(false);
     }
   }
   return (
-    <section className={required ? "min-w-0" : "space-y-5 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6"} id="password">
-      {!required && <header className="flex items-center gap-3 text-lg font-semibold">
-        <span className="text-primary">
-          <KeyRound size={21} />
-        </span>
-        <h2>Password</h2>
-      </header>}
+    <section className="min-w-0" id="password">
       <form ref={formRef} className="space-y-4" onSubmit={submit} onInput={() => setFieldError("")}>
         <fieldset className="grid min-w-0 gap-4" disabled={busy}>
           {(

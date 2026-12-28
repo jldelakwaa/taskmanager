@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { AccountTabs } from "@/components/account-tabs";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { listCompanies } from "@/lib/company-store.mjs";
 import { authEmailConfigured } from "@/lib/auth-email.mjs";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -10,9 +15,8 @@ import {
   ManagementShell,
   ManagementLoading,
 } from "@/components/management-shell";
-import { ProfileName, SecuritySettings, type DeviceSession } from "@/components/account-security";
-import { PasswordSettings } from "@/components/password-settings";
-import { BirthdaySettings, type BirthdayProfile } from "@/components/birthday-settings";
+import { SecuritySettings, type DeviceSession } from "@/components/account-security";
+import { ProfileSettings, type BirthdayProfile } from "@/components/birthday-settings";
 import { currentCompanyContext } from "@/lib/company-selection";
 import { WorkspaceError } from "@/lib/workspace-errors.mjs";
 import { NotificationSettings, type CompanyPreferences } from "@/components/notification-settings";
@@ -28,7 +32,8 @@ async function Content() {
   const { user, session } = await requireSession();
   let sessions: DeviceSession[] = [];
   let google = false;
-  let companyRole = "";
+  let memberships: { id: string; name: string; role: string; suspended: boolean }[] = [];
+  let requests: { id: string; name: string }[] = [];
   let birthday: BirthdayProfile = { birthday_month: null, birthday_day: null, share_birthday: true, version: 0 };
   let company: CompanyPreferences | undefined;
   let platformAdmin = false,
@@ -52,7 +57,9 @@ async function Content() {
         [user.id, context?.id ?? null],
       )
     ).rows[0];
-    companyRole = context?.role === "Admin" ? "Company Admin" : "Member";
+    const access = await listCompanies(pool, user.id);
+    memberships = access.items;
+    requests = access.requests;
     sessions = settings.sessions || [];
     google = settings.google;
     company = settings.company;
@@ -70,31 +77,43 @@ async function Content() {
       platformAdmin={platformAdmin}
       user={{ name: user.name, email: user.email }}
     >
-      <div className="space-y-5">
-        <section className="space-y-1 rounded-xl border border-border bg-card p-5 text-card-foreground">
-          <h2 className="font-semibold">Profile</h2>
-          <ProfileName initial={user.name} />
-          <p className="text-sm text-muted-foreground wrap-anywhere">{user.email}</p>
-          {user.emailVerified && <p className="text-sm text-muted-foreground">Email verified</p>}
-          {!user.emailVerified && (
-            <p className="text-sm text-muted-foreground">
-              Email not verified. {authEmailConfigured()
+      <AccountTabs
+        profile={<section className="space-y-5 rounded-xl border bg-card p-4 text-sm text-card-foreground sm:p-6">
+          <div className="flex items-center gap-3 border-b pb-5">
+            <Avatar className="size-12"><AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
+              {user.name.trim().split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}
+            </AvatarFallback></Avatar>
+            <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+              <h2 className="text-lg font-semibold">{user.name}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">{user.email}</span>
+                <Badge variant={user.emailVerified ? "done" : "hold"}>{user.emailVerified ? "Email verified" : "Email unverified"}</Badge>
+              </div>
+              {!user.emailVerified && (authEmailConfigured()
                 ? <Link className="text-primary underline" href="/verify-email">Verify email</Link>
-                : "Email verification is currently unavailable."}
-            </p>
-          )}
-        </section>
-        <BirthdaySettings initial={birthday} />
-        <AppearanceSettings />
-        <SecuritySettings sessions={sessions} current={session.id} google={google} />
-        {hasPassword && <PasswordSettings />}
-        {!platformAdmin && <section className="space-y-2 rounded-xl border bg-card p-5">
-          <h2 className="font-semibold">Companies</h2>
-          {company && <p className="text-sm wrap-anywhere">{company.name} · {companyRole}</p>}
-          <Link href="/companies?switch=1" className="text-sm text-primary underline">Manage companies and requests</Link>
+                : <p className="text-muted-foreground">Email verification is currently unavailable.</p>)}
+            </div>
+          </div>
+          <ProfileSettings initial={birthday} name={user.name} />
         </section>}
-        {company && <NotificationSettings key={company.id} company={company} />}
-      </div>
+        security={<SecuritySettings sessions={sessions} current={session.id} google={google} hasPassword={hasPassword} />}
+        preferences={<><AppearanceSettings />{company && <NotificationSettings key={company.id} company={company} />}</>}
+        companies={(!platformAdmin || memberships.length > 0 || requests.length > 0) && (
+          <section className="space-y-4 rounded-xl border bg-card p-4 text-sm text-card-foreground sm:p-6">
+            <h2 className="text-lg font-semibold">Companies</h2>
+            {!memberships.length && <p className="text-muted-foreground">No active memberships.</p>}
+            {memberships.map(item => <div key={item.id} className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <strong className="min-w-0 wrap-anywhere">{item.name}</strong>
+              <Badge variant="secondary">{item.role === "Admin" ? "Company Admin" : "Member"}</Badge>
+              {item.suspended ? <Badge variant="hold">Paused</Badge> : item.id === company?.id && <Badge variant="done">Current</Badge>}
+            </div>)}
+            {requests.map(item => <div className="flex flex-wrap items-center gap-2 border-t pt-3" key={item.id}>
+              <span className="wrap-anywhere">{item.name}</span><Badge variant="hold">Awaiting approval</Badge>
+            </div>)}
+            <Link href="/companies?switch=1" className={buttonVariants()}>Manage companies</Link>
+          </section>
+        )}
+      />
     </ManagementShell>
   );
 }

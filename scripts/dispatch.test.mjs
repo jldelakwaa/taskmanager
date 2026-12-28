@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { migrateWorkspace } from "./migrate-workspace.mjs";
-import { bootstrapWorkspace, mutateRecord, listRecords } from "../lib/workspace-store.mjs";
+import { bootstrapWorkspace, mutateRecord, listRecords, readSeries } from "../lib/workspace-store.mjs";
 test("dispatch checks access, resources, intervals and atomic recurrence", async () => {
   const db = await PGlite.create();
   const query = async (sql, args) => {
@@ -39,6 +39,9 @@ test("dispatch checks access, resources, intervals and atomic recurrence", async
       arrival: "09:30",
       completion: "16:00",
     };
+    const operations=await listRecords(pool,"one","admin","operations");
+    assert.ok(operations.workers>=2 && operations.drivers>=1 && operations.vehicles>=1);
+    await assert.rejects(listRecords(pool,"one","member","operations"),rejected(403));
     const job = {
       title: "Service",
       scheduledStart: "2027-01-31T00:00:00Z",
@@ -70,6 +73,26 @@ test("dispatch checks access, resources, intervals and atomic recurrence", async
     await assert.rejects(save("tasks", null, recurring), rejected(422));
     assert.equal((await day("2027-01-31")).jobs.length, 0);
     await save("resources", block.id, { action: "release" });
+    const example=await save("tasks",null,{...job,scheduledStart:"2029-03-01T00:00:00Z",scheduledEnd:"2029-03-01T09:00:00Z",repeat:{frequency:"daily",count:4}});
+    const [second,third,fourth]=example.occurrences;
+    assert.ok(example.series_id && second.series_id===example.series_id);
+    await assert.rejects(readSeries(pool,"one","member",example.id),rejected(403));
+    await assert.rejects(readSeries(pool,"two","other",example.id),rejected(404));
+    const stale=await readSeries(pool,"one","admin",second.id);
+    await save("tasks",third.id,{version:third.version,status:"Done"});
+    await assert.rejects(save("tasks",second.id,{version:second.version,seriesVersions:stale,title:"Stale"}),rejected(409));
+    const seriesVersions=await readSeries(pool,"one","admin",second.id);
+    assert.deepEqual(seriesVersions.map(row=>row.id),[second.id,fourth.id]);
+    const move={version:second.version,seriesVersions,title:"Rescheduled",scheduledStart:"2029-03-02T00:10:00Z",scheduledEnd:"2029-03-02T10:00:00Z",allDayDate:null};
+    const overlap=await save("resources",null,{action:"block",resource:vehicle,start:"2029-03-04T09:30:00Z",end:"2029-03-04T10:30:00Z",reason:"Maintenance"});
+    await assert.rejects(save("tasks",second.id,move),rejected(422));
+    assert.equal((await day("2029-03-02")).jobs[0].title,job.title);
+    await save("resources",overlap.id,{action:"release"});
+    const changed=await save("tasks",second.id,move);
+    assert.equal(changed.occurrences[0].scheduled_start.toISOString(),"2029-03-04T00:10:00.000Z");
+    assert.equal((await day("2029-03-01")).jobs[0].title,job.title);
+    assert.equal((await day("2029-03-03")).jobs[0].title,job.title);
+    assert.equal((await day("2029-03-04")).jobs[0].title,"Rescheduled");
     const task = await save("tasks", null, recurring);
     assert.equal(task.occurrences.length, 2);
     for (const date of ["2027-01-31", "2027-02-28", "2027-03-31"]) {

@@ -27,15 +27,15 @@ test("workspace database integration", async t => {
   const save = (actor, resource, id, body, ws = "company") => mutateRecord(pool, ws, actor, resource, id, body);
   const list = (actor, resource, params, ws = "company") => listRecords(pool, ws, actor, resource, params);
   try {
-    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now());
+    await db.exec(`CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now());
       CREATE TABLE "account" (id text PRIMARY KEY, "userId" text REFERENCES "user"(id), "providerId" text, "accessToken" text);
       CREATE TABLE "session" (id text PRIMARY KEY, "userId" text REFERENCES "user"(id));
       INSERT INTO "user" VALUES ('admin','Admin','admin@example.test'),('manager','Manager','manager@example.test'),('member','Member','member@example.test'),('outsider','Outsider','outsider@example.test'),('admin2','Second Admin','admin2@example.test');`);
 
     await t.test("migration preview is read-only; apply is repeatable and checksummed", async () => {
-      assert.equal((await migrateWorkspace(pool)).length, 17);
+      assert.equal((await migrateWorkspace(pool)).length, 18);
       assert.equal((await query("SELECT to_regclass('tm_workspace') AS name")).rows[0].name, null);
-      assert.equal((await migrateWorkspace(pool, true)).length, 17);
+      assert.equal((await migrateWorkspace(pool, true)).length, 18);
       assert.deepEqual(await migrateWorkspace(pool, true), []);
       const { name, checksum } = (await query("SELECT name, checksum FROM tm_migration ORDER BY name")).rows[0];
       await query("UPDATE tm_migration SET checksum='tampered' WHERE name=$1", [name]);
@@ -310,6 +310,15 @@ test("workspace database integration", async t => {
         await assert.rejects(save("admin","tasks",row.id,{version:custom.version,color}),rejected(400));
       }
     });
+    await t.test("combined profile edits commit together and reject stale names", async () => {
+      const profilePool = { ...pool, query };
+      const fields = {displayName:"New name",birthdayMonth:4,birthdayDay:15,shareBirthday:false,version:0};
+      await saveUserProfile(profilePool,"manager",fields);
+      await assert.rejects(saveUserProfile(profilePool,"manager",{...fields,displayName:"Stale",birthdayDay:14}),rejected(409));
+      const row = (await query(`SELECT name,birthday_day FROM "user" JOIN tm_user_profile p ON p.user_id=id WHERE id='manager'`)).rows[0];
+      assert.deepEqual(row,{name:"New name",birthday_day:15});
+    });
+
     await t.test("birthdays expose only shared month/day for active members in the selected company", async () => {
       const profilePool = { ...pool, query };
       assert.equal((await readUserProfile(profilePool,"member")).version,0);

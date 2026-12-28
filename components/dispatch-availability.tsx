@@ -143,12 +143,12 @@ export function AvailabilityPanel() {
       .filter(Boolean)
       .join("\n"),
   );
-  async function output(mode: "copy" | "print" | "pdf") {
-    const text = [heading, ...sheets].join("\n\n");
+  async function output(mode: "copy" | "print" | "pdf", index?: number) {
+    const text = index === undefined ? [heading, ...sheets].join("\n\n") : ["Dispatch · " + date + " · " + zone, sheets[index]].join("\n\n");
     if (mode === "copy") {
       try {
         await navigator.clipboard.writeText(text);
-        setMessage("Deployment sheet copied.");
+        setMessage(index === undefined ? "Deployment sheet copied." : "Dispatch copied.");
       } catch {
         setFallback(text);
         setMessage("Select the text below to copy.");
@@ -500,13 +500,13 @@ export function AvailabilityPanel() {
                     <TableHead scope="col" className="hidden md:table-cell">
                       Dispatch details
                     </TableHead>
-                    <TableHead scope="col" className="w-20 pr-3 text-right">
+                    <TableHead scope="col" className="w-16 pr-3 text-right sm:w-36">
                       Actions
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.jobs.map((j) => {
+                  {data.jobs.map((j,index) => {
                     const times = clock(j.scheduled_start) + " – " + clock(j.scheduled_end);
                     return (
                       <TableRow key={j.id}>
@@ -524,7 +524,7 @@ export function AvailabilityPanel() {
                         <TableCell className="hidden md:table-cell whitespace-normal wrap-anywhere py-3">
                           <DispatchSummary value={j.dispatch} />
                         </TableCell>
-                        <TableCell className="text-right pr-3">
+                        <TableCell className="text-right pr-3"><div className="flex flex-col items-end justify-end gap-1 sm:flex-row">
                           <Button
                             variant="ghost"
                             size="icon"
@@ -541,6 +541,10 @@ export function AvailabilityPanel() {
                           >
                             <Pencil />
                           </Button>
+                          {([["copy","Copy dispatch",Copy],["print","Print dispatch",Printer]] as const).map(([mode,label,Icon])=>
+                            <Button key={mode} variant="ghost" size="icon" title={label+" for "+j.title} aria-label={label+" for "+j.title}
+                              disabled={pending} onClick={()=>void run(()=>output(mode,index))}><Icon aria-hidden /></Button>)}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

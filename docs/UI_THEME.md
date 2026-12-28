@@ -747,3 +747,7 @@ all sites when editing older clients. Use the same form for project and dispatch
 The company creation dialog shows a new administrator’s temporary password once, with a copy action and explicit dismissal. Company ownership lists eligible members and explains exclusions. Account settings show verification status for unverified accounts.
 
 Account settings use the shared profile fields, confirmation prompts, and icon actions for session sign-out and passkey removal. System appearance follows the device preference. Pending requests can be withdrawn by the applicant or rejected by an administrator without creating an inactive membership.
+
+Account settings use the brand tabs for Profile, Security, Preferences and Companies. Keep unsaved fields when switching tabs. Display name and birthday share a single save. Team shows the pending count before the access tab opens, with a searchable table at desktop widths and compact cards on phones. Platform company details show initial password setup and email verification independently.
+
+The admin dashboard uses linked availability and approval counts alongside today's jobs. Daily deployment keeps single-job copy and print actions on each job, separate from the full-day actions. Resource pickers show booking conflicts inline. Repeatable tasks default to editing one occurrence and require an explicit choice to include following unfinished tasks.

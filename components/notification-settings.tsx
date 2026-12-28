@@ -65,7 +65,7 @@ export function NotificationSettings({ company }: { company: CompanyPreferences 
       <NotificationFields enabled={enabled} due={due} disabled={pending}
         onEnabled={value => { setEnabled(value); setSaved(false); }}
         onDue={value => { setDue(value); setSaved(false); }} />
-      <Button type="button" disabled={pending} pending={pending} onClick={save}>Save notifications</Button>
+      <div className="flex justify-end border-t pt-4"><Button type="button" disabled={pending} pending={pending} onClick={save}>Save changes</Button></div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {saved && <p role="status" className="text-sm text-status-success">Notification preferences saved.</p>}
     </section>

@@ -6,6 +6,7 @@ import { ClientPicker } from "./client-picker";
 import { Settings2 } from "lucide-react";
 import {
   busyResources,
+  localTime,
   selectedDrivers,
   selectedVehicles,
   dispatchText,
@@ -205,8 +206,7 @@ export function RepeatSettings({
                     />
                   </FormField>
                   <p className="text-xs text-muted-foreground sm:col-span-2">
-                    Creates 2–26 independent tasks including this one. Leave WBS blank. A conflict cancels the
-                    entire series.
+                    Create 2–26 linked tasks. A booking conflict cancels the entire series.
                   </p>
                 </>
               )}
@@ -245,6 +245,13 @@ export function DispatchFields({
 }: Props) {
   const { data, error, reload, zone } = schedule;
   const busy = data && date === endDate ? busyResources(data.bookings, date, start, end, zone, taskId) : null;
+  const reasons = new Map<string,string>();
+  if (busy && data) for (const b of data.bookings) {
+    if (!busy.has(b.resource_id) || b.task_id===taskId || reasons.has(b.resource_id)) continue;
+    const from = localTime(b.starts_at,zone), to = localTime(b.ends_at,zone);
+    if(from < to && (from>=end || to<=start)) continue;
+    reasons.set(b.resource_id,(b.title || b.reason || "Booked")+" · "+from+" – "+to);
+  }
   const active = data?.resources.filter((r) => r.active) || [];
   const clients = active.filter((r) => r.kind === "client");
   const workers = active.filter((r) => r.kind === "person");
@@ -374,6 +381,7 @@ export function DispatchFields({
               items={workers}
               selected={crewMembers(d)}
               disabled={!busy}
+              reasons={reasons}
               busy={busy}
               onChange={(rows) =>
                 update({
@@ -389,6 +397,7 @@ export function DispatchFields({
               items={workers.filter((w) => w.details.driver)}
               selected={drivers}
               disabled={!busy}
+              reasons={reasons}
               busy={busy}
               onChange={(drivers) => update({ drivers })}
             />
@@ -397,6 +406,7 @@ export function DispatchFields({
               items={vehicles}
               selected={vans}
               disabled={!busy}
+              reasons={reasons}
               busy={busy}
               onChange={(vehicles) => update({ vehicles })}
             />

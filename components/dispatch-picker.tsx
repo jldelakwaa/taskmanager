@@ -52,11 +52,12 @@ type Props = {
   items: Resource[];
   selected: CardProps["selected"];
   busy: Set<string> | null;
+  reasons: Map<string,string>;
   disabled: boolean;
   onChange: (rows: Selection[]) => void;
 };
 
-export function DispatchPicker({ label, items, selected, busy, disabled, onChange }: Props) {
+export function DispatchPicker({ label, items, selected, busy, reasons, disabled, onChange }: Props) {
   const [draft, setDraft] = useState<Selection[] | null>(null);
   const [query, setQuery] = useState("");
   const title = "Choose " + label.toLowerCase();
@@ -129,6 +130,7 @@ export function DispatchPicker({ label, items, selected, busy, disabled, onChang
                     />
                     <span className="min-w-0 flex-1 wrap-anywhere">
                       {row.name}
+                      {reasons.has(row.id) && <span className="block text-xs text-destructive">{reasons.get(row.id)}</span>}
                       {row.info && <span className="block text-xs text-muted-foreground">{row.info}</span>}
                     </span>
                     {row.unavailable && <Badge variant="hold">{row.unavailable}</Badge>}

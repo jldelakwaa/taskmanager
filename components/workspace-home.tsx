@@ -1,7 +1,7 @@
 "use client";
 import {ContactRound,CalendarClock} from "lucide-react";
 import {useSchedule} from "./use-schedule";
-import {workspaceToday} from "@/lib/workspace-client";
+import {workspaceRequest,workspaceToday} from "@/lib/workspace-client";
 import {resolveProjectDispatch} from "@/lib/dispatch";
 import {DispatchReadOnly,DispatchFields,RepeatSettings} from "./dispatch-fields";
 
@@ -398,6 +398,19 @@ function TaskDialog({
   const [chosenProject,setChosenProject]=useState(remote ? source ? source.projectId || "" : initialProject || "" : source ? source.project === "No project" ? "" : source.project : initialProject || "");
   const planningProject=directory.projects.find(project=>remote ? project.id===chosenProject : project.name===chosenProject);
   const dispatch=source?.dispatch===dispatchForm ? dispatchForm : resolveProjectDispatch(dispatchForm,schedule.data?.resources,planningProject?.clientId);
+  const [series,setSeries]=useState<{id:string;version:number;day:string|null}[]>();
+  const [checkingSeries,setCheckingSeries]=useState(false);
+  const [seriesError,setSeriesError]=useState("");
+  async function checkSeries(){
+    if(!task || checkingSeries)return;
+    setCheckingSeries(true);setSeriesError("");
+    try{
+      const rows=await workspaceRequest<{id:string;version:number;day:string|null}[]>("/tasks/"+task.id+"?series=following");
+      if(rows.length<2)setSeriesError("No later unfinished tasks in this series.");
+      else setSeries(rows);
+    }catch(cause){setSeriesError(cause instanceof Error ? cause.message : "Could not load this series.");}
+    finally{setCheckingSeries(false);}
+  }
   const [repeat,setRepeat]=useState<Task["repeat"]>();
   const [clock,setClock]=useState(task?.time ?? initialTime ?? "");
   const [finishClock,setFinishClock]=useState(task?.endTime ?? initialEndTime ?? "");
@@ -417,7 +430,7 @@ function TaskDialog({
     (project) => !project.archived || (remote ? project.id === task?.projectId : project.name === task?.project),
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();if(saving)return;
+    event.preventDefault();if(saving || checkingSeries)return;
     const form = new FormData(event.currentTarget);
     if (progressOnly && task) {
       await submitTask({ ...task, subtasks, status: form.get("status") as Status });
@@ -448,7 +461,7 @@ function TaskDialog({
     if(progressOnly&&task)return {...task,subtasks,status:derivedStatus};
     const projectValue=String(form.get("project") || ""),date=String(form.get("date") || ""),finish=String(form.get("endDate") || "");
     return {
-      ...task,dispatch,repeat,id:taskId,title:String(form.get("title") || "").trim(),description:description.trim(),descriptionDoc,color,
+      ...task,dispatch,repeat,seriesVersions:series?.map(({id,version})=>({id,version})),id:taskId,title:String(form.get("title") || "").trim(),description:description.trim(),descriptionDoc,color,
       subtasks:subtasks.map(item=>({...item,title:item.title.trim()})),status:task ? derivedStatus : "To do",priority:(form.get("priority") || source?.priority || "Low") as Task["priority"],
       assignee:canAssign ? String(form.get("assignee") || "") : userId || "",
       project:projectValue ? remote ? directory.projects.find(project=>project.id===projectValue)?.name || "Project" : projectValue : "No project",projectId:remote ? projectValue : undefined,
@@ -469,9 +482,9 @@ function TaskDialog({
   const selectedProject = source ? source.projectId || "" : initialProject || "";
   const projectField = <FormField variant="footer" label="Project"><SearchPicker compact icon={<FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />} aria-label="Project" name="project" closeLabel="Close project picker" emptyMessage="No projects found." title="Choose a project" searchLabel="Search projects" disabled={progressOnly || saving} onValueChange={value=>{dirty.current=true;setChosenProject(value);
     const next=directory.projects.find(p=>p.id===value);
-    if(dispatchForm && !dispatchForm.clientId && next)setDispatch({...dispatchForm,
-      client:!dispatchForm.client || dispatchForm.client===planningProject?.clientName ? next.clientName || "" : dispatchForm.client,
-      site:!dispatchForm.site || dispatchForm.site===planningProject?.siteAddress ? next.siteAddress || "" : dispatchForm.site});
+    if(dispatchForm && next && (!dispatchForm.clientId || dispatchForm.clientId===planningProject?.clientId) &&
+      (!dispatchForm.client || dispatchForm.client===planningProject?.clientName || dispatchForm.clientId===planningProject?.clientId))
+      setDispatch({...dispatchForm,clientId:"",client:next.clientName || "",site:next.siteAddress || "",contact:"",phone:""});
     }} defaultValue={remote ? selectedProject && projects.some(project => project.id === selectedProject) ? selectedProject : "" : source ? source.project === "No project" ? "" : source.project : initialProject || ""} options={projects.map(project => ({ value: remote ? project.id : project.name, label: project.name }))} /></FormField>;
   const taskFields = <>
         <FormField label="Task name"><Input
@@ -516,14 +529,25 @@ function TaskDialog({
         </fieldset>}
         {progressOnly && task?.dispatch && <DispatchReadOnly value={task.dispatch}/>}
         {(!progressOnly || subtasks.length > 0) && <ChecklistEditor wbsPrefix={wbs || undefined} items={subtasks} onChange={items=>{dirty.current=true;setSubtasks(items);}} progressOnly={progressOnly} disabled={saving} />}
+        {canAssign && task?.seriesId && task.status!=="Done" && <div className="space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong>Repeatable task</strong>
+            <Button type="button" variant="outline" disabled={saving || checkingSeries} pending={checkingSeries}
+              onClick={()=>series ? setSeries(undefined) : void checkSeries()}>
+              {series ? "Edit only this task" : "Edit this and following tasks"}
+            </Button>
+          </div>
+          {series && <p role="status">Updating {series.length} unfinished tasks through {series.at(-1)?.day || "the end of the series"}. Status and subtasks change only on this task.</p>}
+          {seriesError && <p role="status" className="text-muted-foreground">{seriesError}</p>}
+        </div>}
         {progressError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>Could not save checkbox changes. {progressError.message}</span><Button type="button" variant="outline" disabled={saving} onClick={()=>void retryProgress(progressError.id)}>Retry</Button><Button type="button" variant="ghost" disabled={saving} onClick={()=>discardProgress(progressError.id)}>Discard</Button></div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {conflict && <Button type="button" variant="outline" disabled={saving} onClick={() => { dirty.current=false;onClose(); void refresh(); }}>Reload latest task</Button>}
         <FormDialogFooter spread controlsClassName="gap-2">
           <div className={task || !canAssign ? "flex min-w-0 flex-1 items-center gap-1.5" : "flex min-w-0 flex-1 basis-full items-center gap-1.5 min-[380px]:basis-0"}>{assigneeField}{projectField}</div>
-          <Button type="submit" className="ml-auto" pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>
+          <Button type="submit" className="ml-auto" disabled={checkingSeries} pending={saving} pendingLabel={task ? "Saving…" : "Creating…"}>
             <Check size={16} />
-            {progressOnly ? "Save progress" : task ? "Save" : "Create task"}
+            {progressOnly ? "Save progress" : series ? "Save series" : task ? "Save" : "Create task"}
           </Button>
         </FormDialogFooter>
       </form>

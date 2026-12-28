@@ -4,6 +4,8 @@ export type Priority = "High" | "Medium" | "Low";
 export type Subtask = { id: string; title: string; done: boolean };
 export type Task = {
   dispatch?: import("./dispatch").Dispatch | null;
+  seriesId?: string;
+  seriesVersions?: {id:string;version:number}[];
   repeat?: import("./dispatch").Repeat;
   phase?: string; wbs?: string;
   color?: "blue" | "green" | "orange" | "red" | "purple" | "teal" | "gray" | `#${string}`;
